@@ -1300,3 +1300,40 @@ aside nav a:focus-visible {
 		font-size: 12px;
 	}
 }
+@media (max-width: 1023px) {
+	.fleet .identity > .quick {
+		justify-self: stretch;
+		width: 100%;
+		max-width: none;
+		flex-wrap: wrap;
+		padding-inline: 8px;
+	}
+	.fleet .identity > .quick :is(a, button) {
+		white-space: nowrap;
+		overflow-wrap: normal;
+		min-width: max-content;
+		max-width: 200px;
+	}
+	.fleet .identity > .quick span {
+		font-size: 12px;
+	}
+	.fleet .identity > .quick {
+		justify-content: space-evenly;
+	}
+	.fleet .quick :is(a, button):focus-visible {
+		outline-offset: -2px;
+	}
+}
+.fleet .identity > h1 {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.fleet .cards.engine strong {
+	font-size: clamp(14px, 1.5vw, 20px);
+}
+.fleet .cards.kpis strong {
+	font-size: clamp(14px, 1.8vw, 24px);
+}
+.fleet .kpis > div {
+	min-width: 0;
+}

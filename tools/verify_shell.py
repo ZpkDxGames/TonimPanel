@@ -152,7 +152,7 @@ with tempfile.TemporaryDirectory() as temp:
             page.get_by_text("Running", exact=True).wait_for()
             if "--slice7" in sys.argv:
                 from verify_seven import check
-                check(page,origin,ctx,violations,sockets,frames,lab)
+                check(page,origin,ctx,violations,sockets,frames,lab,pause_frames,interrupt_stream)
                 browser.close()
                 sys.exit(0)
             if "--stale" in sys.argv:

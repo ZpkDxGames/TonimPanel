@@ -2,7 +2,8 @@
 from playwright.sync_api import expect
 
 def reach(page, locator, name):
-    for _ in range(55):
+    locator.wait_for(timeout=5000)
+    for _ in range(90):
         if locator.count()==1 and locator.evaluate("e=>e===document.activeElement"):
             expect(locator).to_have_accessible_name(name)
             assert locator.evaluate("e=>e.matches(':focus-visible') && getComputedStyle(e).outlineStyle==='solid'"), name

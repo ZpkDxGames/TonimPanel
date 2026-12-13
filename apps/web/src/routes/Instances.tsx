@@ -279,7 +279,10 @@ function Library({ servers }: { servers: Server[] }) {
 				<button
 					type="button"
 					className="primary"
-					onClick={()=>{modal.current?.showModal();modal.current?.querySelector<HTMLInputElement>("input")?.focus()}}
+					onClick={() => {
+						modal.current?.showModal();
+						modal.current?.querySelector<HTMLInputElement>("input")?.focus();
+					}}
 				>
 					+ New Instance
 				</button>
