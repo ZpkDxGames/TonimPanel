@@ -1,0 +1,9 @@
+{
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "changes": [
+    {
+      "key": "motd",
+      "value": "Welcome"
+    }
+  ]
+}

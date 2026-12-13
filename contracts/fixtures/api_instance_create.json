@@ -1,0 +1,14 @@
+{
+  "id": "survival-main",
+  "name": "Survival Main",
+  "edition": "java",
+  "software": "vanilla",
+  "version": "1.21",
+  "jar_file": "server.jar",
+  "min_ram_mb": 512,
+  "max_ram_mb": 2048,
+  "extra_args": [],
+  "port": 25565,
+  "exposure": "private",
+  "auto_restart": false
+}

@@ -1,0 +1,5 @@
+{
+  "username": "owner",
+  "password": "fixture-only-example",
+  "totp": "123456"
+}

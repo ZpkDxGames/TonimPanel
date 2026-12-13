@@ -1,0 +1,34 @@
+{
+  "range": "6h",
+  "bucket_seconds": 60,
+  "points": [
+    {
+      "timestamp": "2026-12-12T15:00:00Z",
+      "cpu_avg_percent": 21.4,
+      "cpu_min_percent": 16.0,
+      "cpu_max_percent": 34.2,
+      "ram_used_avg_bytes": 6710886400,
+      "ram_used_max_bytes": 7012352000,
+      "net_rx_avg_bps": 210000,
+      "net_tx_avg_bps": 540000
+    },
+    {
+      "timestamp": "2026-12-12T15:01:00Z",
+      "cpu_avg_percent": null,
+      "cpu_min_percent": null,
+      "cpu_max_percent": null,
+      "ram_used_avg_bytes": null,
+      "ram_used_max_bytes": null,
+      "net_rx_avg_bps": null,
+      "net_tx_avg_bps": null
+    }
+  ],
+  "markers": [
+    {
+      "timestamp": "2026-12-12T15:01:12Z",
+      "kind": "restart",
+      "instance_id": "survival-main",
+      "label": "Survival Main restarted"
+    }
+  ]
+}

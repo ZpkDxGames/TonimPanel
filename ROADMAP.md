@@ -1,0 +1,106 @@
+# ROADMAP.md — Vertical Execution Slices
+
+Execute slices strictly in order on scoped feature branches (`slice-1-foundation`, `slice-2-vps-telemetry`, etc.). A slice is complete ONLY when every acceptance criterion, every verification gate in `AGENTS.md`, and the `SKILL.md` Section 9 Pre-Flight Checklist pass cleanly.
+
+---
+
+## Slice 1 — Foundation, Single-Owner Auth & Embedded Shell
+**Status:** `[x] Completed`
+
+### Scope
+- Initialize monorepo layout (`apps/daemon`, `apps/web`, `contracts/fixtures`, `deploy`).
+- Configure Go binary embedding the Vite output in `apps/daemon/internal/webui/dist` via `//go:embed` with SPA fallback routing and `/api/*` + `/ws/*` handlers bound strictly to `127.0.0.1`.
+- Implement SQLite (`WAL` mode) bootstrap and schema migrations (`sessions`, `audit_logs`, `telemetry_rollups`, `instances`, `instance_events`).
+- Implement single-owner CLI bootstrap (`mcpanel init-owner`) generating Argon2id password hash + TOTP secret stored outside Git.
+- Implement `/api/auth/login`, `/api/auth/logout`, `/api/auth/me` with `HttpOnly` secure session cookies and login rate-limiting.
+- Implement golden fixture parity tests in both Go (`go test`) and TypeScript (`vitest` + Zod) covering all initial fixtures in `contracts/fixtures/`.
+- Implement the full `SKILL.md` CSS token system (both `[data-theme="dark"]` and `[data-theme="light"]`), self-hosted Geist Sans/Mono fonts, shared health threshold config module, and the authenticated application shell (collapsible grouped sidebar, sticky 56px glass top bar, `Ctrl/⌘+K` command palette foundation, bottom host pill showing hostname and live daemon status from the authenticated health endpoint, and login + TOTP screen). The overview shows host telemetry as “Not collected” until the Slice 2 collector supplies measurements.
+
+### Verification Gate
+- `go test -race ./...` (includes unauthorized route rejection + fixture validation).
+- From `apps/daemon`, run `go vet ./...` and cross-build the embedded binary with `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" ./cmd/mcpanel`.
+- `pnpm typecheck && pnpm lint && pnpm test && pnpm build`.
+- Full embedded binary compiles and serves the authenticated SPA cleanly.
+- `SKILL.md` Section 9 checklist verified at 1440/1024/768/375px in dark and light modes.
+
+---
+
+## Slice 2 — Live VPS Telemetry (Hot Path + Historical Rollups)
+**Status:** `[x] Completed`
+
+### Scope
+- Implement Linux `/proc` telemetry collector in Go: CPU total + per-core, load averages, RAM based on `MemAvailable` (plus `used_bytes`, `total_bytes`, swap used/total, and active swap-in/out rates from `/proc/vmstat`), disk capacity + read/write throughput, and network RX/TX bytes/sec.
+- Implement 1-second hot-path sampler feeding a 15-minute in-memory ring buffer and an authenticated WebSocket pub/sub hub (Same-Origin cookie + `Origin` validation).
+- Implement cold-path downsampler persisting `1m`, `15m`, and `1h` rollups preserving `avg`, `min`, and `max` into SQLite with automated retention pruning.
+- Add REST endpoint `/api/vps/telemetry/history?range=15m|1h|6h|24h|7d` returning explicit `null` gap buckets and restart/crash event markers (validated against `api_telemetry_history.json`).
+- Build the centralized frontend WebSocket manager (single shared connection, exponential backoff + jitter reconnect banner, 3-interval stale detector, hidden-tab pause) and the **VPS Overview** view using lightweight SVG sparklines/donuts and Recharts historical charts with "View as table" accessibility toggles.
+
+### Verification Gate
+- Verify direct native Chromium frames over same-origin HTTPS/WSS, zero healthy-stream polling, fallback on an induced outage and switchback.
+- Zero race conditions or goroutine leaks under WebSocket churn (`go test -race`).
+- Live metrics use `.numeric` (`tabular-nums`), binary `GiB` / decimal `GB` conventions, and threshold hysteresis (15s / 5%).
+
+---
+
+## Slice 3 — Java Edition Only: Instance Supervisor, Crash Diagnostics & Live Console
+**Status:** `[x] Completed`
+
+### Scope
+- Implement `RuntimeDriver` interface in Go with `LocalProcessDriver` as the default (direct `os/exec` argument arrays, real `stdin`/`stdout`/`stderr` pipes, graceful `stop` + optional player countdown broadcast + SIGTERM fallback + guarded `SIGKILL`).
+- Track full server state machine (`offline`, `starting`, `online`, `degraded`, `stopping`, `restarting`, `crashed`), per-instance PID, uptime, CPU%, RSS RAM from `/proc/<pid>`, last crash record (`exit_code`, `signal`, `crashed_at`, last 50 log lines), and append-only `audit_logs`.
+- Stream batched console frames (`ws_console_batch.json`) over the shared WebSocket multiplexed by `instance_id`, with server-side ring buffer replay on attach.
+- Build **Instance Library** (card grid + dense table toggle, search/filter/sort) and **Instance Dashboard + Full Console** views per `SKILL.md`: control header with state wash, inline confirm / online-player dialog / hold-1.5s Kill (with keyboard + typed fallback), one-click IP copy bar with `aria-live` feedback, crash diagnostic panel, and a 10,000-line virtualized console (`@tanstack/react-virtual`) with level filtering, stack-trace grouping, `×N` repeat collapse, ANSI/`§` safe rendering, and sticky command input with history.
+- Render TPS/MSPT KPI slots cleanly using `SKILL.md`'s designed "Not collected" (`—`) state whenever `capabilities.deep_metrics_adapter` is `false`.
+
+### Verification Gate
+- Unit tests verify zero `sh -c` usage, forced confirmation on `kill`, crash diagnostic capture, audit log writes, and non-blocking console bursts.
+- Console stays responsive with 10,000 lines and high-frequency bursts.
+
+---
+
+## Slice 4 — Native Minecraft Management Protocol & Player Ops
+**Status:** `[x] Completed`
+
+### Scope
+- Implement Go client for Minecraft's native Server Management Protocol (JSON-RPC 2.0 over localhost WebSocket) with clean degradation when disabled or on older MC versions.
+- Sync real-time online players, player count trends, allowlist, operators, bans, and gamerules.
+- Expose typed REST endpoints and WebSocket events for player management actions (kick, ban, op/deop, allowlist add/remove) with confirmation friction and audit logging.
+- Build the **Players** virtualized table view and live player-count sparkline inside the Instance Dashboard.
+
+### Verification Gate
+- Mock JSON-RPC server tests in Go verify reconnects, timeouts, and graceful offline degradation.
+- All operator mutations create audit log records and surface typed error feedback on failure.
+
+---
+
+## Slice 5 — Sandboxed File, World, Backup & Mod/Plugin Management
+**Status:** `[x] Completed`
+
+### Scope
+- Build hardened `PathJail` utility in Go using pinned directory handles and `openat2` to confine all file reads, edits, uploads, deletions, and archives strictly inside each instance's root directory.
+- Implement endpoints for: directory listing, safe text editing, structured `server.properties` editing (with diff preview), mod/plugin upload and `.disabled` toggle ("restart required" indicator), and tar/zst world backup snapshots + verification + restore.
+- Enforce server-side `"confirm_name"` validation for backup/instance deletion and world restore.
+- Build **Worlds & Backups**, **Mods/Plugins** (list + detail drawer), and **Settings** (grouped form, sticky unsaved-changes bar with diff summary, raw mono view) strictly per `SKILL.md`.
+
+### Verification Gate
+- Mandatory security unit test suite proving `../`, encoded traversal, null bytes, and symlink escapes outside the instance root are rejected with HTTP `403`.
+- Verify protected browser downloads, typed confirmation, checksum and bounded extraction before atomic offline world exchange. Run frozen web checks, Go race, vet, benchmarks, Linux static amd64 and ARM64 builds and HTTPS Chromium regressions.
+
+---
+
+## Slice 6 — Velocity, optional measurements, operator navigation and deployment
+**Status:** `[x] Completed (not deployed)`
+
+### Scope
+- Velocity profile, protected forwarding configuration, public offline-mode warnings and Paper dimension snapshots.
+- Optional authenticated push contract and private listener for TPS, mean and p95 MSPT, loaded chunks and entities. Operators supply the sender.
+- Build the **Activity (Audit Log)** and **Preferences** pages, plus complete `Ctrl/⌘+K` command palette actions with matching destructive safeguards.
+- Ubuntu 24.04 ARM64 templates, offline build instructions and a staged installer.
+- Verify protected interfaces, reconnect behavior, keyboard and responsive layouts. Track remaining host and accessibility limitations in the final review.
+
+### Verification Gate
+- Clean build from scratch, all Go + TS + fixture + security test suites green, full `SKILL.md` pre-flight checklist passed.
+
+## Deferred — Bedrock Edition runtime
+
+Slice 3 supervises Java Edition instances only. The instance schema retains both edition values. The official Bedrock Dedicated Server has no native Linux ARM64 build for Oracle Ampere. Assess emulation feasibility and design the Bedrock runtime separately under ADR-010. Expose Bedrock controls only when a working runtime supports them.

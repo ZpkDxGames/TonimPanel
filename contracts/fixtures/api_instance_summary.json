@@ -1,0 +1,37 @@
+{
+  "id": "survival-main",
+  "name": "Survival Main",
+  "edition": "java",
+  "software": "paper",
+  "version": "1.21.11",
+  "runtime_driver": "local_process",
+  "status": "online",
+  "status_reason": null,
+  "exposure": "public",
+  "address": "play.example.com:25565",
+  "uptime_seconds": 14820,
+  "players": {
+    "online": 4,
+    "max": 20
+  },
+  "resources": {
+    "cpu_percent": 14.3,
+    "ram_used_bytes": 2362232012,
+    "ram_allocated_bytes": 4294967296
+  },
+  "capabilities": {
+    "management_protocol": true,
+    "deep_metrics_adapter": false
+  },
+  "game_metrics": {
+    "tps": null,
+    "mspt_avg": null,
+    "configured_tick_rate": 20,
+    "mspt_p95": null,
+    "loaded_chunks": null,
+    "entity_count": null
+  },
+  "last_crash": null,
+  "pid": 1234,
+  "headroom_warning": false
+}

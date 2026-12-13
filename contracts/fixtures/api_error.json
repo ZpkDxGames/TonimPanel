@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "PATH_OUTSIDE_SANDBOX",
+    "message": "Requested file path escapes the instance directory boundary.",
+    "request_id": "req_01JFD8X2K9M4N7P2Q5R8T1V3W6"
+  }
+}

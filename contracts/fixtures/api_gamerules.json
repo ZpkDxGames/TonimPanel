@@ -1,0 +1,10 @@
+{
+  "connected": true,
+  "rules": [
+    {
+      "key": "minecraft:keep_inventory",
+      "type": "boolean",
+      "value": "false"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "action": "stop",
+  "confirm": true,
+  "confirm_name": null,
+  "countdown_seconds": 30,
+  "reason": "Scheduled plugin update"
+}

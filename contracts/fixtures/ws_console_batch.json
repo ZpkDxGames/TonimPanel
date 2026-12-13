@@ -1,0 +1,26 @@
+{
+  "type": "instance.console.batch",
+  "timestamp": "2026-12-12T16:20:02Z",
+  "payload": {
+    "instance_id": "survival-main",
+    "dropped_count": 0,
+    "lines": [
+      {
+        "seq": 1042,
+        "timestamp": "2026-12-12T16:20:01.812Z",
+        "stream": "stdout",
+        "level": "INFO",
+        "source": "Server thread",
+        "message": "Done (1.761s)! For help, type \"help\""
+      },
+      {
+        "seq": 1043,
+        "timestamp": "2026-12-12T16:20:02.015Z",
+        "stream": "stdout",
+        "level": "WARN",
+        "source": "Server thread",
+        "message": "Can't keep up! Is the server overloaded? Running 2048ms behind"
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+# Same-origin TLS reverse proxy template.
+# Copy to /etc/caddy/Caddyfile and replace panel.example.com with your real domain.
+
+panel.example.com {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        ?X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://{host}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+        Referrer-Policy "no-referrer"
+    }
+
+    respond /api/internal/* 404
+    reverse_proxy 127.0.0.1:8080 {
+        flush_interval -1
+    }
+}

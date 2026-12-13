@@ -1,0 +1,12 @@
+{
+  "folder": "plugins",
+  "restart_required": true,
+  "items": [
+    {
+      "name": "Example.jar",
+      "version": "1.0",
+      "enabled": true,
+      "size": 1234
+    }
+  ]
+}

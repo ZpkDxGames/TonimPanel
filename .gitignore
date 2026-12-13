@@ -1,0 +1,63 @@
+# Secrets & local environment files (CRITICAL for public GitHub repo)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+panel.env
+owner-auth.json
+
+# SQLite databases & runtime state
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+data/
+var/
+
+# Go build outputs & test caches
+bin/
+dist/
+/apps/daemon/mcpanel
+*.exe
+*.out
+coverage.txt
+
+# Node / Frontend
+node_modules/
+apps/web/dist/
+apps/daemon/internal/webui/dist/*
+!apps/daemon/internal/webui/dist/.gitkeep
+.vite/
+*.tsbuildinfo
+
+# Minecraft instance runtimes (never commit worlds, logs, or server jars)
+/instances/
+worlds/
+backups/
+*.jar
+logs/
+crash-reports/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+owner-enrollment
+
+# Local secrets, snapshots, distribution and QA outputs
+*.p12
+*.secret
+forwarding.secret
+adapter-*.secret
+*.tar.zst
+*.bundle
+mcpanel-linux-arm64
+mcpanel-linux-amd64
+/evidence/
+/qa-output/
+__pycache__/

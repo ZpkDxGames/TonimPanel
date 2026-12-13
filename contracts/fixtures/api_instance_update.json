@@ -1,0 +1,6 @@
+{
+  "name": "Survival",
+  "min_ram_mb": 512,
+  "max_ram_mb": 1024,
+  "auto_restart": false
+}

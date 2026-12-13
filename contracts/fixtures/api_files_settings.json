@@ -1,0 +1,16 @@
+{
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "entries": [
+    {
+      "key": "motd",
+      "value": "Welcome"
+    }
+  ],
+  "locked": [
+    "server-port",
+    "server-ip",
+    "management-server-*"
+  ],
+  "eula": false,
+  "restart_required": false
+}

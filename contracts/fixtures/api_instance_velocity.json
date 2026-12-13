@@ -1,0 +1,14 @@
+{
+  "id": "proxy",
+  "name": "Proxy",
+  "edition": "java",
+  "software": "velocity",
+  "version": "3.4",
+  "jar_file": "server.jar",
+  "min_ram_mb": 512,
+  "max_ram_mb": 2048,
+  "extra_args": [],
+  "port": 25565,
+  "exposure": "private",
+  "auto_restart": false
+}

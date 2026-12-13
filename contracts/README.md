@@ -1,0 +1,35 @@
+# Golden JSON Contracts (`contracts/fixtures/`)
+
+These JSON files are the **single source of truth** for API and WebSocket payloads shared between `apps/daemon` (Go) and `apps/web` (TypeScript + Zod).
+
+## Enforcement Rules
+1. Every `.json` file in `contracts/fixtures/` MUST have:
+   - A Go unit test in `apps/daemon` verifying lossless `json.Unmarshal` -> `json.Marshal` round-trip against the Go struct.
+   - A Vitest unit test in `apps/web` verifying `schema.parse(fixture)` passes with strict Zod schemas.
+2. Never add, rename, or remove a JSON field in Go or TypeScript without updating the matching fixture file first and running both test suites.
+3. Timestamps are always RFC 3339 UTC strings (`YYYY-MM-DDTHH:MM:SS[.fraction]Z, 1–9 fractional digits when present`). Memory/disk/network sizes are unsigned integers in raw bytes (formatted in UI as binary `GiB` or decimal `GB` per `SKILL.md`).
+
+## Canonical Enums
+- **Instance Status (server-confirmed):** `offline` | `starting` | `online` | `degraded` | `stopping` | `restarting` | `crashed` (Note: `unknown` is strictly client-derived when WebSocket/API connectivity is lost).
+- **Telemetry History Ranges:** `15m` | `1h` | `6h` | `24h` | `7d`
+- **Log Levels:** `DEBUG` | `INFO` | `WARN` | `ERROR` | `FATAL`
+
+## Slice 2 availability
+
+The live frame permits null CPU utilization, memory and storage readings, throughput, and uptime when their source or a valid prior counter is unavailable. Per-core readings can be null independently. Missing load or CPU series are empty arrays. Instance supervision is deferred and the live instance summary is null. Host lifecycle markers use an empty instance_id and identify clean restart or inferred unclean exit in the label. History contains completed UTC buckets; missing measurements are null.
+
+## Slice 3
+Use api_instance_create for POST /api/instances. List and detail GETs use api_instance_list and api_instance_summary. PATCH and DELETE accept api_instance_update and api_instance_delete. POST action and command use api_instance_action_request and api_instance_command. Successful creation returns a summary. Other successful writes return 204. A missing player count, PID or process sample is null. Console subscriptions select one instance on the shared telemetry WebSocket. Sequences are per-instance, daemon-lifetime values. On reconnect, discard duplicate replayed sequences. dropped_count describes unavailable ring history.
+
+## Slice 4
+GET /api/instances/{id}/players returns api_players with online, allowlist, operators, bans and UTC history. GET /api/instances/{id}/gamerules returns api_gamerules. A disconnected result has connected=false and empty collections. Summary counts become null. Total players is null when any active instance lacks a count. POST /api/instances/{id}/players/action uses api_player_action. Ban, deop and allowlist_remove require explicit true confirmation. PATCH /api/instances/{id}/gamerules uses api_gamerule_change. The daemon checks the current rule type and converts the canonical text value to boolean or signed 32-bit integer. Successful mutations return 204. A rejection returns 409 and unavailable management returns 503. ADR-014 documents the protocol version and trust boundary.
+
+## Slice 5
+All paths below are relative to /api/instances/{id}/. GET files?path= returns api_files_listing (empty path means root). GET text?path= and PUT text share api_files_text. DELETE text takes api_files_delete. GET settings returns api_files_settings. PATCH settings takes api_files_patch with a matching revision. POST eula takes api_files_acceptance. GET mods returns api_files_mods. POST toggle takes api_files_toggle. POST upload?path= accepts raw JAR bytes up to 256 MiB. Use server.jar for the launcher or a basename in the software-specific folder. GET backups returns api_files_backups. POST backups takes api_files_backup_action with a world name for create or archive filename for verify, restore and delete. Send an empty confirm_name unless restoring (exact instance name) or deleting (exact archive filename). GET download?path= returns verified zstd bytes via same-origin fetch. Successful mutations return 204. Protected paths and rejected confirmations return 403. Invalid payloads return 400. Conflicts, checksum failures or busy operations return 409. GET requires exactly one same-origin Sec-Fetch-Site, optional single exact Origin and a read-only authenticated lookup. Mutations require both exact headers and authentication.
+
+## Slice 6 adapter
+Disabled unless PANEL_ADAPTER_PORT is a numeric port 1024–65535. Use a distinct unused port. The daemon binds tcp4 127.0.0.1 only. Never reverse-proxy this port. On the host, as the service user with the correct PANEL_DATA_DIR, run `/opt/mcpanel/mcpanel init-adapter INSTANCE_ID` after creating the instance. This generates a per-instance 256-bit random credential in `PANEL_DATA_DIR/adapter-INSTANCE_ID.secret` (0600, no overwrite). SQLite holds only its SHA-256 verifier. Let the trusted adapter read that file directly outside the instance tree. Never put its contents in browser settings, arguments, logs or instance files. For rotation stop the sender, securely move the enrollment file aside, rerun enrollment, restart the sender, then destroy the old copy. Deleting the instance removes the verifier. Remove obsolete enrollment files separately.
+
+From a trusted process every 1–5 seconds send POST /api/internal/adapter/metrics to the dedicated loopback listener with Content-Type application/json and Authorization Bearer followed by one space and the exact file contents. See fixtures/api_adapter_metrics.json for the complete flat object. No cookies or Origin. Maximum 4096 bytes. Supply nonnegative TPS up to 10000, mean and 95th percentile milliseconds per tick up to 3600000, and safe nonnegative integer chunk and entity counts. Success returns 204, invalid data 400, denied or inactive 403. No plugin dependency. At ten seconds without a valid sample or on process exit, readings become null. The panel projects values through authenticated summaries only.
+
+GET /api/audit follows the protected passive read policy. Optional instance_id, action and outcome filters are exact matches. Results use api_audit_page, ordered by descending insertion ID. When more is true supply before equal to the last ID to fetch the next 20 rows. Panel-wide events have an empty instance_id. Outcomes are requested, success or failure. Summaries omit command contents and file data.

@@ -1,0 +1,10 @@
+{
+  "entries": [
+    {
+      "name": "example.txt",
+      "directory": false,
+      "size": 8,
+      "editable": true
+    }
+  ]
+}

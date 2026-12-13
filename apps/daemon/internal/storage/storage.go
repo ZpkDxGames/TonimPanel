@@ -1,0 +1,249 @@
+package storage
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha1"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/base32"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/argon2"
+	_ "modernc.org/sqlite"
+)
+
+type Store struct{ DB *sql.DB }
+
+var ErrAuth = errors.New("authentication failed")
+
+const schema = `
+CREATE TABLE owner(id INTEGER PRIMARY KEY CHECK(id=1),username TEXT UNIQUE NOT NULL,salt BLOB NOT NULL,digest BLOB NOT NULL,seed BLOB NOT NULL,last_step INTEGER NOT NULL DEFAULT -1);
+CREATE TABLE sessions(hash BLOB PRIMARY KEY,owner_id INTEGER NOT NULL REFERENCES owner(id),expires INTEGER NOT NULL,idle INTEGER NOT NULL);
+CREATE TABLE audit_logs(id INTEGER PRIMARY KEY,timestamp TEXT NOT NULL,instance_id TEXT,action TEXT NOT NULL,summary TEXT NOT NULL,outcome TEXT NOT NULL);
+CREATE TABLE telemetry_rollups(bucket_start TEXT NOT NULL,bucket_seconds INTEGER NOT NULL,metric TEXT NOT NULL,avg REAL,min REAL,max REAL,PRIMARY KEY(bucket_start,bucket_seconds,metric));
+CREATE TABLE instances(id TEXT PRIMARY KEY,name TEXT NOT NULL,edition TEXT NOT NULL CHECK(edition IN ('java','bedrock')));
+CREATE TABLE instance_events(id INTEGER PRIMARY KEY,instance_id TEXT NOT NULL REFERENCES instances(id),timestamp TEXT NOT NULL,kind TEXT NOT NULL,summary TEXT NOT NULL);
+PRAGMA user_version=1;`
+
+func Open(dir string) (*Store, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err = os.MkdirAll(abs, 0700); err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(abs)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("data directory must be private")
+	}
+	path := filepath.Join(abs, "panel.db")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	f.Close()
+	info, err = os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("database must be private")
+	}
+	uri := url.URL{Scheme: "file", Path: path}
+	q := uri.Query()
+	for _, v := range []string{"busy_timeout(5000)", "journal_mode(WAL)", "foreign_keys(ON)", "synchronous(NORMAL)"} {
+		q.Add("_pragma", v)
+	}
+	q.Set("_txlock", "immediate")
+	uri.RawQuery = q.Encode()
+	db, err := sql.Open("sqlite", uri.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	err = migrate(db)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{db}, nil
+}
+func migrate(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var version int
+	if err = tx.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
+		return err
+	}
+	switch version {
+	case 0:
+		if _, err = tx.Exec(schema); err != nil {
+			return err
+		}
+		fallthrough
+	case 1:
+		_, err = tx.Exec(`ALTER TABLE telemetry_rollups RENAME TO telemetry_v1;
+ CREATE TABLE telemetry_rollups(bucket_seconds INTEGER NOT NULL,bucket_start TEXT NOT NULL,metric TEXT NOT NULL,avg REAL,min REAL,max REAL,PRIMARY KEY(bucket_seconds,bucket_start,metric)) WITHOUT ROWID;
+ INSERT INTO telemetry_rollups SELECT bucket_seconds,bucket_start,metric,avg,min,max FROM telemetry_v1;
+ DROP TABLE telemetry_v1; PRAGMA user_version=2;`)
+		if err != nil {
+			return err
+		}
+		fallthrough
+	case 2:
+		_, err = tx.Exec(`CREATE TABLE IF NOT EXISTS daemon_runs(id INTEGER PRIMARY KEY,started TEXT,clean INTEGER DEFAULT 0);CREATE TABLE IF NOT EXISTS telemetry_markers(timestamp TEXT,kind TEXT,label TEXT);CREATE TABLE IF NOT EXISTS telemetry_counts(bucket_seconds INTEGER,bucket_start TEXT,metric TEXT,n INTEGER,PRIMARY KEY(bucket_seconds,bucket_start,metric)) WITHOUT ROWID;
+ALTER TABLE instances ADD COLUMN software TEXT;
+ALTER TABLE instances ADD COLUMN version TEXT;
+ALTER TABLE instances ADD COLUMN directory TEXT;
+ALTER TABLE instances ADD COLUMN java_path TEXT;
+ALTER TABLE instances ADD COLUMN jar_file TEXT;
+ALTER TABLE instances ADD COLUMN min_ram_mb INTEGER;
+ALTER TABLE instances ADD COLUMN max_ram_mb INTEGER;
+ALTER TABLE instances ADD COLUMN extra_args TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE instances ADD COLUMN port INTEGER;
+ALTER TABLE instances ADD COLUMN exposure TEXT NOT NULL DEFAULT 'private';
+ALTER TABLE instances ADD COLUMN auto_restart INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE instances ADD COLUMN last_crash TEXT;
+ALTER TABLE instances ADD COLUMN directory_dev INTEGER;
+ALTER TABLE instances ADD COLUMN directory_ino INTEGER;
+PRAGMA user_version=3;`)
+		if err != nil {
+			return err
+		}
+		fallthrough
+	case 3:
+		_, err = tx.Exec(`ALTER TABLE instances ADD COLUMN mgmt_enabled INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE instances ADD COLUMN mgmt_port INTEGER;
+ ALTER TABLE instances ADD COLUMN mgmt_secret TEXT;
+ ALTER TABLE instances ADD COLUMN mgmt_cert BLOB;
+ CREATE UNIQUE INDEX management_ports ON instances(mgmt_port);
+ PRAGMA user_version=4;`)
+		if err != nil {
+			return err
+		}
+		fallthrough
+	case 4:
+		if _, err = tx.Exec(`ALTER TABLE instances ADD COLUMN adapter_hash BLOB; PRAGMA user_version=5;`); err != nil {
+			return err
+		}
+	case 5:
+	default:
+		return errors.New("unsupported schema version")
+	}
+	return tx.Commit()
+}
+func digest(password, salt []byte) []byte {
+	key := argon2.IDKey(password, salt, 3, 64*1024, 1, 32)
+	// Owner authentication is infrequent; return its large transient allocation promptly.
+	debug.FreeOSMemory()
+	return key
+}
+func (s *Store) CreateOwner(name string, password []byte, seed string) error {
+	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ToUpper(seed))
+	if err != nil || len(secret) < 20 || len(password) < 12 || len(password) > 1024 || name == "" || len(name) > 128 {
+		return errors.New("invalid owner details")
+	}
+	salt := make([]byte, 16)
+	if _, err = rand.Read(salt); err != nil {
+		return err
+	}
+	_, err = s.DB.Exec("INSERT INTO owner(id,username,salt,digest,seed) VALUES(1,?,?,?,?)", name, salt, digest(password, salt), secret)
+	if err != nil {
+		return errors.New("owner creation failed")
+	}
+	return nil
+}
+func code(seed []byte, step int64) string {
+	var counter [8]byte
+	binary.BigEndian.PutUint64(counter[:], uint64(step))
+	h := hmac.New(sha1.New, seed)
+	h.Write(counter[:])
+	sum := h.Sum(nil)
+	i := sum[len(sum)-1] & 15
+	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(sum[i:i+4])&0x7fffffff)%1000000)
+}
+
+const Lifetime = 12 * time.Hour
+const Idle = 30 * time.Minute
+
+func hash(token string) []byte { x := sha256.Sum256([]byte(token)); return x[:] }
+func (s *Store) Login(ctx context.Context, name, password, otp string, now time.Time) (string, error) {
+	var username string
+	var salt, stored, seed []byte
+	err := s.DB.QueryRowContext(ctx, "SELECT username,salt,digest,seed FROM owner WHERE id=1").Scan(&username, &salt, &stored, &seed)
+	if err != nil {
+		return "", ErrAuth
+	}
+	valid := subtle.ConstantTimeCompare(digest([]byte(password), salt), stored)
+	if valid != 1 || name != username {
+		return "", ErrAuth
+	}
+	step := now.Unix() / 30
+	accepted := int64(-1)
+	for _, offset := range []int64{0, -1, 1} {
+		n := step + offset
+		if hmac.Equal([]byte(code(seed, n)), []byte(otp)) {
+			accepted = n
+			break
+		}
+	}
+	if accepted < 0 {
+		return "", ErrAuth
+	}
+	raw := make([]byte, 32)
+	if _, err = rand.Read(raw); err != nil {
+		return "", err
+	}
+	token := hex.EncodeToString(raw)
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	r, err := tx.Exec("UPDATE owner SET last_step=? WHERE id=1 AND last_step<?", accepted, accepted)
+	if err != nil {
+		return "", err
+	}
+	count, err := r.RowsAffected()
+	if err != nil || count != 1 {
+		return "", ErrAuth
+	}
+	if _, err = tx.Exec("DELETE FROM sessions WHERE expires<=? OR idle<=?", now.Unix(), now.Unix()); err != nil {
+		return "", err
+	}
+	if _, err = tx.Exec("INSERT INTO sessions VALUES(?,1,?,?)", hash(token), now.Add(Lifetime).Unix(), now.Add(Idle).Unix()); err != nil {
+		return "", err
+	}
+	return token, tx.Commit()
+}
+func (s *Store) Identity(token string, now time.Time) (string, error) {
+	var name string
+	err := s.DB.QueryRow("SELECT username FROM sessions JOIN owner ON owner.id=sessions.owner_id WHERE hash=? AND expires>? AND idle>?", hash(token), now.Unix(), now.Unix()).Scan(&name)
+	return name, err
+}
+func (s *Store) Logout(token string) error {
+	_, err := s.DB.Exec("DELETE FROM sessions WHERE hash=?", hash(token))
+	return err
+}
+func (s *Store) Trace(action, outcome string) error {
+	_, err := s.DB.Exec("INSERT INTO audit_logs(timestamp,action,summary,outcome) VALUES(?,?,?,?)", time.Now().UTC().Format(time.RFC3339Nano), action, "Owner authentication", outcome)
+	return err
+}
+
+func (s *Store) Activity(token string, now time.Time) error {
+	_, err := s.DB.Exec("UPDATE sessions SET idle=min(expires,?) WHERE hash=? AND idle>? AND expires>? AND idle<expires AND idle<=?", now.Add(Idle).Unix(), hash(token), now.Unix(), now.Unix(), now.Add(Idle-5*time.Minute).Unix())
+	return err
+}

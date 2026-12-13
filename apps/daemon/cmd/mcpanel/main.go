@@ -1,0 +1,171 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/base32"
+	"errors"
+	"fmt"
+	"golang.org/x/term"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+	"tonimpanel/daemon/internal/instances"
+	"tonimpanel/daemon/internal/panel"
+	"tonimpanel/daemon/internal/storage"
+	"tonimpanel/daemon/internal/telemetry"
+	"tonimpanel/daemon/internal/webui"
+)
+
+func hidden(label string) ([]byte, error) {
+	fmt.Fprint(os.Stderr, label)
+	value, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Fprintln(os.Stderr)
+	return value, err
+}
+func cookieSecure(value string, set bool) (bool, error) {
+	if !set || value == "true" {
+		return true, nil
+	}
+	if value == "false" {
+		return false, nil
+	}
+	return false, errors.New("PANEL_COOKIE_SECURE must be true or false")
+}
+func run() error {
+	serve := len(os.Args) == 2 && os.Args[1] == "serve"
+	if !serve && (len(os.Args) != 3 || (os.Args[1] != "init-owner" && os.Args[1] != "init-adapter")) {
+		return errors.New("usage: mcpanel serve | init-owner USERNAME | init-adapter ID")
+	}
+	dir := os.Getenv("PANEL_DATA_DIR")
+	if dir == "" {
+		dir = "/var/lib/mcpanel"
+	}
+	db, err := storage.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer db.DB.Close()
+	if !serve && os.Args[1] == "init-adapter" {
+		return instances.Enroll(db.DB, dir, os.Args[2])
+	}
+	if serve {
+		addr := os.Getenv("PANEL_LISTEN_ADDR")
+		if addr == "" {
+			addr = "127.0.0.1:8080"
+		}
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil || !net.ParseIP(host).IsLoopback() {
+			return errors.New("loopback listener required")
+		}
+		secure, err := cookieSecure(os.LookupEnv("PANEL_COOKIE_SECURE"))
+		if err != nil {
+			return err
+		}
+		handler, err := panel.New(db, os.Getenv("PANEL_PUBLIC_ORIGIN"), os.Getenv("PANEL_LOCAL_DEVELOPMENT") == "true", secure, webui.Handler())
+		if err != nil {
+			return err
+		}
+		if root := os.Getenv("PANEL_INSTANCES_DIR"); root != "" {
+			layout, err := instances.OpenLayout(root)
+			if err != nil {
+				return err
+			}
+			defer layout.Close()
+			java := os.Getenv("PANEL_JAVA_PATH")
+			manager, err := instances.New(db.DB, layout, instances.LocalProcessDriver{JavaPath: java})
+			if err != nil {
+				return err
+			}
+			handler.Instances = manager
+			handler.JavaPath = java
+			handler.Console = manager
+			defer func() {
+				shutdown, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+				defer cancel()
+				if err := manager.Shutdown(shutdown); err != nil {
+					fmt.Fprintln(os.Stderr, "Instance shutdown deadline expired")
+				}
+			}()
+		}
+		if port := os.Getenv("PANEL_ADAPTER_PORT"); port != "" {
+			if handler.Instances == nil {
+				return errors.New("instances required for adapter")
+			}
+			bridge, e := handler.Instances.ListenAdapter(port)
+			if e != nil {
+				return e
+			}
+			defer bridge.Close()
+		}
+		server := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
+		svc := &telemetry.Service{DB: db.DB, Publish: handler.Hub.Publish}
+		if handler.Instances != nil {
+			svc.Instances = handler.Instances.Totals
+		}
+		if err := svc.Start(); err != nil {
+			return err
+		}
+		handler.Telemetry = svc
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		done := make(chan struct{})
+		go func() { svc.Run(ctx); close(done) }()
+		go func() { <-ctx.Done(); server.Close() }()
+		err = server.ListenAndServe()
+		cancel()
+		<-done
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	}
+	password, err := hidden("Password (12 or more characters): ")
+	if err != nil {
+		return err
+	}
+	defer clear(password)
+	raw := make([]byte, 20)
+	if _, err := rand.Read(raw); err != nil {
+		return err
+	}
+	seed := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(raw)
+	enrollment := filepath.Join(dir, "owner-enrollment")
+	f, err := os.OpenFile(enrollment, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return errors.New("cannot create private enrollment file")
+	}
+	ok := false
+	defer func() {
+		if !ok {
+			os.Remove(enrollment)
+		}
+	}()
+	if _, err = f.WriteString(seed + "\n"); err != nil {
+		f.Close()
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	if err = db.CreateOwner(os.Args[2], password, seed); err != nil {
+		return err
+	}
+	ok = true
+	fmt.Fprintln(os.Stderr, "Add the secret from owner-enrollment in the private data directory to your authenticator, then remove that file.")
+	return nil
+}
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

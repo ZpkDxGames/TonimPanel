@@ -1,0 +1,123 @@
+# DECISIONS.md — Architectural Decision Records (ADRs)
+
+Record every major technical, architectural, or dependency decision here so any human or AI agent understands *why* the system is shaped this way.
+
+---
+
+## ADR-001: Go Single Static Binary Daemon
+- **Status:** Accepted
+- **Context:** Previous architecture ran a Java host relayer (`.jar`) alongside Minecraft JVMs on the VPS, consuming 150–300 MB of idle RAM just to proxy telemetry and commands.
+- **Decision:** Build the VPS daemon in Go as a single static binary using pure-Go SQLite (`modernc.org/sqlite`) to avoid CGO build friction.
+- **Consequences:** Idle daemon footprint drops to ~20–30 MB RAM, concurrent WebSocket fan-out is native, and deployment to Linux VPS is a single binary replacement.
+
+## ADR-002: Embedded Vite + React + TypeScript SPA (`//go:embed`)
+- **Status:** Accepted
+- **Context:** Hosting the frontend separately on Vercel behind cross-origin Caddy OTP created CORS complexity, cookie friction, and prevented proxying long-lived WebSockets through serverless functions. Since the panel is private/authenticated, SSR provides no SEO value.
+- **Decision:** Build the frontend as a Vite + React + TypeScript SPA compiled into static assets and embedded directly into the Go binary via `//go:embed`, served on the same origin behind Caddy.
+- **Consequences:** Zero Node.js runtime on the VPS, zero CORS issues, clean `SameSite` `HttpOnly` cookie sessions, and atomic frontend+backend deploys.
+
+## ADR-003: Single-Owner Authentication (Argon2id + TOTP)
+- **Status:** Accepted
+- **Context:** This is a private personal VPS control plane (even though source code may live in a public GitHub repo). Multi-tenant registration, invite flows, and RBAC add large attack surface and engineering drag with zero value.
+- **Decision:** Enforce a strict single-owner lock initialized via CLI on the VPS, backed by Argon2id password hashing, mandatory TOTP 2FA, aggressive rate limiting, and server-side `HttpOnly` session cookies.
+- **Consequences:** Minimal auth surface, fast implementation in Slice 1, and clean protection behind a public domain.
+
+## ADR-004: Direct Linux Process Supervision Behind `RuntimeDriver` Interface
+- **Status:** Accepted
+- **Context:** Relying on an in-game Minecraft plugin for console logs and lifecycle controls leaves the dashboard blind during JVM boot, tick deadlocks, OOM crashes, or Vanilla/modded runs.
+- **Decision:** Have the Go daemon directly spawn and supervise instances via a `RuntimeDriver` interface, implementing `LocalProcessDriver` first (zero container overhead, direct filesystem access) while keeping the boundary clean enough to add a rootless Docker driver later if multi-Java container isolation is desired.
+- **Consequences:** Immediate `stdin`/`stdout`/`stderr` visibility from millisecond 0 through crashes, accurate `/proc` resource telemetry, and zero Docker overhead by default.
+
+## ADR-005: Native Minecraft Server Management Protocol First
+- **Status:** Accepted
+- **Context:** Modern Java Edition servers (1.21.9 through 26.x) expose a built-in JSON-RPC 2.0 Management Protocol over WebSocket for players, allowlists, operators, bans, and gamerules.
+- **Decision:** Query and mutate structured Minecraft state via the native localhost Management Protocol first. Keep any Paper/Fabric companion plugin (`packages/mc-adapter`) strictly optional and additive for deep JVM/MSPT/chunk internals.
+- **Consequences:** Works out of the box with Vanilla, Paper, Fabric, and NeoForge without maintaining heavy plugin logic.
+
+## ADR-006: Golden JSON Fixtures for Cross-Language Contract Parity
+- **Status:** Accepted
+- **Context:** Complex OpenAPI/AsyncAPI codegen pipelines often break across autonomous coding sessions, while hand-written duplicate types drift silently between Go and TypeScript.
+- **Decision:** Maintain canonical JSON payloads in `contracts/fixtures/` and enforce parity via unit tests in both `apps/daemon` (`go test`) and `apps/web` (Vitest + Zod).
+- **Consequences:** Zero fragile codegen tooling, immediate CI failure on any schema drift, and human-readable contract documentation.
+
+## ADR-007: Hot/Cold Telemetry Split (Ring Buffer + SQLite WAL Rollups)
+- **Status:** Accepted
+- **Context:** Writing raw 1-second metrics permanently to disk bloats VPS storage and wears SSDs, while having no historical store breaks multi-hour/multi-day charts.
+- **Decision:** Keep 1-second samples strictly in memory (15-minute ring buffer + live WebSocket pub/sub) and persist downsampled `1m`, `15m`, and `1h` aggregates (preserving `avg`, `min`, and `max`) into SQLite (`WAL` mode) with automated retention pruning, explicit gap buckets, and restart/crash markers.
+- **Consequences:** Crisp real-time sparklines, truthful historical charts without fake interpolation, and bounded predictable disk usage.
+
+## ADR-008: Recharts + Custom SVG Visualization Split
+- **Status:** Accepted
+- **Context:** `SKILL.md` requires lightweight SVG sparklines/donuts and rich multi-series historical charts bound to CSS variables without mixing heavy charting libraries.
+- **Decision:** Implement KPI sparklines and bounded radial/donut gauges as lightweight pure-SVG components, and standardize on **Recharts** as the single charting library for all time-series and stacked composition charts (with `isAnimationActive={false}` for live updates).
+- **Consequences:** Small bundle size, zero live-update frame jank on KPI cards, and one consistent charting dependency across the repo.
+
+## ADR-009: Oracle Ampere ARM64 target
+Build mcpanel as a static linux/arm64 executable. Record the architecture of each memory measurement. Cross-compilation establishes build compatibility only.
+
+## ADR-010: Defer Bedrock runtime
+Instances declare edition as java or bedrock. Slice 3 implements the Java runtime first. Bedrock Dedicated Server requires emulation on Ampere and needs a separate design.
+
+## Slice 1 interface decisions
+Use mcpanel for the command, executable, service and installation directories. Pin UTC RFC 3339 timestamps with up to nine fractional digits. Authenticated owner identity exposes the username. Shell health describes the daemon process. Owner setup requires Argon2id and TOTP, with replay protection in SQLite. Sessions use opaque random credentials and server-side expiration. Serve the embedded shell over same-origin HTTPS.
+
+## ADR-011 — Session activity and telemetry transports
+
+Sampling, health checks, historical queries and transport authentication use read-only identity checks. Navigation and chart range selection send an explicit authenticated activity request. The database limits idle refreshes to one per five minutes and caps them at absolute expiry. Route-local read/write deadlines apply to ordinary REST. Streaming uses a bounded per-write deadline.
+
+HTTP mutations require exactly one matching Origin and exactly one Sec-Fetch-Site value of same-origin. For a GET WebSocket upgrade under /ws/, Chromium may omit Sec-Fetch-Site. Accept an absent field only at that boundary. Any supplied value must be exactly one same-origin field. Empty, duplicate, combined and foreign values are rejected. The exact public Origin and a valid authenticated session cookie remain mandatory. Session expiry and revocation are rechecked before sending and during quiet periods.
+
+Chromium uses a native WebSocket for live readings. A capacity-one subscriber queue coalesces stale frames. During transport failure the client retries with jitter and may fetch the latest sample over authenticated same-origin HTTPS. A healthy stream suppresses polling. Hidden tabs pause fallback requests and subscription notifications.
+
+## ADR-012 — Linux telemetry storage and missing values
+
+Sample Linux counters once per second and retain 900 immutable samples in memory. Use MemAvailable for memory utilization, the default IPv4 route for network selection and the root mount's device number for block I/O attribution. Missing or reset counters yield unavailable rates. An overlay root may expose capacity without a corresponding block device.
+
+A bounded queue separates the one-second sampler from SQLite writes. The writer persists weighted averages and extrema for complete or gracefully flushed partial buckets at one minute, fifteen minutes and one hour. Prune data older than eight days. Completed-bucket history includes explicit null gaps. Store daemon startup markers separately from instance events. A prior unclosed run supports an inference of unclean exit at discovery time; it cannot identify the cause or exact time of termination.
+
+### Protected reads and console transport (Slice 3)
+All protected API GETs require a read-only session lookup and one Sec-Fetch-Site value of same-origin. Origin may be absent. When supplied it must occur exactly once and equal PANEL_PUBLIC_ORIGIN. Empty, mixed and duplicate values fail. Mutations require both exact headers. Static navigation is separate. Actual WebSocket upgrades retain the Slice 2 exact Origin and session rule with optional, strictly validated fetch metadata. The shared socket rechecks identity every five seconds and replays up to 10,000 lines per instance, reporting overwritten sequences.
+
+## ADR-013 — Trusted Java processes, fresh directories and offline retirement
+
+Use a dedicated non-root Linux account and an existing private root at PANEL_INSTANCES_DIR (0700, owned by the service). Set PANEL_JAVA_PATH to the canonical executable in a system-managed JDK under /usr/lib/jvm. Reject symlinks, writable installations and service-owned executable paths. An independent read-only /usr mount anchors the trust check on containers with a user-owned root. Require Linux openat2. The daemon creates a direct child directory and pins the device and inode. Existing paths cannot be imported. An operator supplies a trusted server.jar and handles Minecraft license acceptance before starting a server. The working directory and path checks protect provisioning and launch. Java code inherits the service UID and must be trusted with its filesystem privileges.
+
+Only Java launches are enabled. Private instances bind loopback. Public instances listen on all interfaces at the configured port and are reachable by anyone allowed by host networking. The displayed public address assumes the panel hostname resolves to the game host. No firewall or DNS changes are performed. A confirmed offline DELETE retires the directory under a hidden .retired- name. Operators can inspect retained files. PATCH edits name, memory bounds and automatic restart while stopped.
+
+Process readiness uses a fresh startup message and listening port. Unknown players stay null and get the countdown dialog. An absent adapter leaves TPS and MSPT unavailable. Process RAM is RSS. The 21 GiB warning uses configured maximum heaps. Confirmed force exit can discard unsaved changes. Command audit records omit all command contents. In-memory command recall ends on workspace unmount.
+
+## ADR-014 — Versioned management over authenticated loopback WSS
+
+Mojang documents TLS by default, a private PKCS#12 keystore, an environment password and a 40-character alphanumeric bearer credential. The Java 1.21.11 offline generator returned Minecraft Server JSON-RPC 2.0.0. Its schema identifies positional arrays for player operations, player wrappers for kick, operator grants and bans, and boolean or integer values for gamerules. See https://www.minecraft.net/en-us/article/minecraft-java-edition-1-21-9.
+
+New Java instances labelled 1.21.11 provision management automatically. Version is operator-supplied. Older, unverified and previously created instances retain the disabled default. Schema v4 stores a unique local port, a random 160-bit secret encoded as 40 hex characters, and the public certificate. Java reads the secret from private server.properties. Management binds 127.0.0.1 and uses a private management.p12 with a separate derived password supplied through the documented child environment variable. Each client trusts only its own generated leaf and validates the loopback IP and validity period. The certificate lasts five years. Automatic renewal and enabling migrated instances are outside this implementation. The service account must remain private and all launched JARs trusted. Relative JAR names allow bootstrap loaders to examine the filename. Keep instance directories inaccessible to unrelated writers.
+
+The daemon starts the client on confirmed readiness, reconciles all six queries about once a second and tolerates interleaved notifications. Connection failures clear capability and counts. Only reads reconnect with exponential backoff. Writes use confirmed roster targets and bounded waits, record intent and outcome, and never automatically retry. A timed-out write may have reached Java. Recheck structured state before retrying. Re-adding a removed allowlist entry accepts a validated UUID and name even after that player leaves the cached lists. Telemetry publishes real supervisor totals. The Players tab refreshes structured REST snapshots, while the existing browser socket continues telemetry and console delivery. Count history is bounded to 900 points and fifteen minutes in memory.
+
+## ADR-015 — Version eligibility, private files and world recovery
+
+Supersedes ADR-014’s exact release gate for new instances. [Mojang Java 1.21.9](https://www.minecraft.net/en-us/article/minecraft-java-edition-1-21-9) introduces server management. [Java 26.2](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-2) describes protocol 3.0.0 and earlier management availability during startup. Numeric 1.21.9 and later 1.x releases and numeric 26.x or later releases are eligible for provisioning. Operators supply version labels. Readiness and authenticated compatible responses still determine actual capability. Unrecognized versions and incompatible implementations may have no player data. No schema compatibility promise beyond the tested 1.21.11 mock. Existing instances keep their provisioning.
+
+Retain ADR-013 private ownership and trusted Java requirement. Uploading server code grants the JVM the daemon account’s filesystem permissions. Never install untrusted mods. Require Linux openat2 with BENEATH, NO_SYMLINKS, NO_MAGICLINKS and NO_XDEV inside pinned instance roots. Reject multi-link and special files. Hide protected files, hidden paths and secret-bearing text. Structured edits allow only selected gameplay settings, compare a revision and preserve daemon keys. Raw preview contains only the editable projection. Explicit EULA acceptance is independent. Text edits use atomic replacement. JAR staging checks a ZIP signature and readable directory and does not authenticate publishers. Restart hints are in memory and clear on launch.
+
+A single daemon per host serializes archive work. A private sibling vault keyed by instance ID and directory identity retains snapshots outside the active tree. Discover direct world directories with level.dat. Take one world per archive using single-worker fastest zstd. Online copies can span game writes. Stop Java before taking a consistency-sensitive snapshot. Restore requires a matching instance name, an existing recognizable world and offline status. Reserve the workspace against start, edit and retirement through verification and exchange. Reject unsafe entries and cap regular payload at 16 GiB, 100,000 entries and 48 path components. Stage privately, sync files and exchange directories with renameat2. No cross-filesystem fallback. The old tree is removed after success. Failures before exchange leave the original in place. Allow disk headroom for both trees. Power loss during cleanup can leave private staging or metadata remnants. No automatic retention policy. Delete requires the complete archive filename.
+
+Protected downloads use same-origin fetch, with a Blob up to 256 MiB and a streaming file picker for larger archives where supported. The API maintains the prior read, mutation and WebSocket rules. Transfers have 30-minute socket deadlines. The UI shows operation progress, not an estimated completion time.
+
+## ADR-016 — Velocity, backend identity and dimension roots
+
+Keep edition java, restrict software to vanilla, paper, fabric, neoforge and velocity. The proxy gets a private minimal velocity.toml with an exposure-specific bind and the forwarding.secret filename. The daemon uses a pure-Go TOML parser to validate both before launch, omits server-only arguments and treats Done plus port reachability as readiness. The command end is a shutdown alias registered by PaperMC’s [VelocityServer](https://github.com/PaperMC/Velocity/blob/dev/3.0.0/proxy/src/main/java/com/velocitypowered/proxy/VelocityServer.java). Stop ignores broadcast delays. No Mojang protocol, EULA or properties files are generated for proxies. The daemon does not configure backend destinations or distribute forwarding secrets. Keep forwarding credentials and proxy settings outside generic file access and archives. Follow [PaperMC’s forwarding guidance](https://docs.papermc.io/velocity/player-information-forwarding/) and verify routes and forwarding on the chosen proxy release before exposure.
+
+Server online-mode defaults to true. A public offline-mode backend permits impersonation. The form warns both by the field and at save. There is no automatic firewall change or automatic authentication downgrade. Dimension discovery and extraction also recognize _nether/DIM-1 and _the_end/DIM1 directory markers. Other restore checks remain as in ADR-015.
+
+## ADR-017 — Optional host-only measurements
+
+SQLite v5 stores a per-instance SHA-256 verifier of a 256-bit random bearer. The only plaintext enrollment is an exclusive 0600 file under the private data directory. Refer to contracts/README.md. Keep adapters and Java processes trusted, as they may share the service UID. Never log HTTP authorization or move the file into the browser-visible tree. Dedicated tcp4 127.0.0.1 listener, no CORS, no browser authentication, no route on the main mux. Caddy denies the internal prefix independently. No listener by default. Receipt time is daemon-local, expiry is ten seconds and a child exit clears the sample. An absent adapter never blocks supervision. No gameplay plugin or persistent adapter history is bundled.
+
+## ADR-018 — Private operations and deployment
+
+Activity uses passive authenticated cursor reads, descending SQLite IDs and exact filter values. A missing instance maps to a panel-wide event. Appearance and wrap defaults stay in browser storage. The command palette searches pages and live instance destinations, with no power or destructive actions. Search failure leaves global navigation usable. HTTP and WebSocket origin and session boundaries remain unchanged.
+
+The ARM64 target is Ubuntu 24.04. The supplied installer stages a static AArch64 ELF and unit in their destination directories before rename, preserves operator configuration and data, and requires explicit production prerequisites. See deploy/README.md for upstream references, host checks and recovery. A systemd restart interrupts supervision. Drain instances and take a compatible offline backup first. No host changes are part of code review.
+
+On one Ubuntu 24.04 ARM64 installation with the 7.0.0-oracle kernel, openat2 returned ENOSYS under systemd with RestrictSUIDSGID=true. The unit omits that directive for compatibility with this observed configuration. This finding is specific to that environment. Keep the unprivileged account, NoNewPrivileges, ProtectSystem=strict, UMask=0077 and descriptor-based confinement. The Caddy template defaults X-Content-Type-Options only when the upstream omits it.

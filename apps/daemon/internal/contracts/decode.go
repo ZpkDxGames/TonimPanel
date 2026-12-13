@@ -1,0 +1,160 @@
+package contracts
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"tonimpanel/daemon/internal/mcproto"
+)
+
+// Decode checks field presence and nullability before decoding into the wire type.
+func Decode(data []byte, target interface{}) error {
+	var value interface{}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	if err := dec.Decode(&value); err != nil {
+		return err
+	}
+	if err := validate(value, reflect.TypeOf(target).Elem(), "", ""); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, target); err != nil {
+		return err
+	}
+	switch v := target.(type) {
+	case *AdapterMetrics:
+		if !InstanceID.MatchString(v.ID) || v.TPS > 10000 || v.Avg > 3600000 || v.P95 > 3600000 {
+			return errors.New("invalid adapter reading")
+		}
+	case *mcproto.Action:
+		if !mcproto.ValidPlayer(v.Player) {
+			return errors.New("invalid player")
+		}
+	case *mcproto.Change:
+		if !mcproto.ValidKey(v.Key) {
+			return errors.New("invalid rule")
+		}
+	case *mcproto.Roster:
+		for _, list := range [][]mcproto.Player{v.Online, v.Allowlist, v.Operators, v.Bans} {
+			for _, player := range list {
+				if !mcproto.ValidPlayer(player) {
+					return errors.New("invalid player")
+				}
+			}
+		}
+	case *mcproto.Rules:
+		for _, rule := range v.Rules {
+			if !mcproto.ValidKey(rule.Key) {
+				return errors.New("invalid rule")
+			}
+		}
+	}
+	return nil
+}
+
+var enums = map[string]string{
+	"software": "vanilla paper fabric neoforge velocity",
+	"edition":  "java bedrock", "status": "offline starting online degraded stopping restarting crashed",
+	"stream": "stdout stderr", "level": "DEBUG INFO WARN ERROR FATAL", "kind": "restart crash",
+	"range": "15m 1h 6h 24h 7d", "exposure": "private public", "runtime_driver": "local_process",
+	"outcome": "success failure requested",
+}
+var utc = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`)
+var otp = regexp.MustCompile(`^[0-9]{6}$`)
+
+func validate(v interface{}, typ reflect.Type, parent, key string) error {
+	invalid := errors.New("invalid contract field: " + key)
+	if typ.Kind() == reflect.Pointer {
+		if v == nil {
+			return nil
+		}
+		typ = typ.Elem()
+	}
+	if v == nil {
+		return invalid
+	}
+	switch typ.Kind() {
+	case reflect.Struct:
+		fields, ok := v.(map[string]interface{})
+		if !ok || len(fields) != typ.NumField() {
+			return invalid
+		}
+		for i := 0; i < typ.NumField(); i++ {
+			f := typ.Field(i)
+			k := f.Tag.Get("json")
+			x, exists := fields[k]
+			if !exists {
+				return invalid
+			}
+			if err := validate(x, f.Type, typ.Name(), k); err != nil {
+				return err
+			}
+		}
+	case reflect.Slice:
+		list, ok := v.([]interface{})
+		if !ok {
+			return invalid
+		}
+		for _, x := range list {
+			if err := validate(x, typ.Elem(), parent, key); err != nil {
+				return err
+			}
+		}
+	case reflect.String:
+		s, ok := v.(string)
+		if !ok {
+			return invalid
+		}
+		choices := enums[key]
+		switch {
+		case key == "type" && parent == "Rule":
+			choices = "boolean integer"
+		case key == "action" && parent == "Action":
+			choices = "kick ban unban op deop allowlist_add allowlist_remove"
+		case key == "operation" && parent == "BackupAction":
+			choices = "create verify delete restore"
+		case key == "verified_at" || key == "timestamp" || key == "crashed_at":
+			if _, err := time.Parse(time.RFC3339Nano, s); err != nil || !utc.MatchString(s) {
+				return invalid
+			}
+		case key == "totp":
+			if !otp.MatchString(s) {
+				return invalid
+			}
+		case key == "status" && parent == "ApiShellHealth":
+			choices = "running"
+		case key == "action" && parent == "ApiInstanceActionRequest":
+			choices = "start stop restart kill"
+		case key == "type" && parent == "ConsoleSubscription":
+			choices = "subscribe unsubscribe"
+		case key == "instance_id" && parent == "ConsoleSubscription":
+			if !InstanceID.MatchString(s) {
+				return invalid
+			}
+		case key == "type" && parent == "WsConsoleBatch":
+			choices = "instance.console.batch"
+		case key == "type" && parent == "WsVpsTelemetry":
+			choices = "vps.telemetry"
+		}
+		if choices != "" && !slices.Contains(strings.Fields(choices), s) {
+			return invalid
+		}
+	case reflect.Float64, reflect.Uint64:
+		n, ok := v.(json.Number)
+		if !ok {
+			return invalid
+		}
+		f, err := n.Float64()
+		if err != nil || f < 0 || (typ.Kind() == reflect.Uint64 && f > 9007199254740991) {
+			return invalid
+		}
+	}
+	return nil
+}
+
+var InstanceID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
