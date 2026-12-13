@@ -185,3 +185,50 @@ func TestV5Sliding(t *testing.T) {
 		t.Fatal("absolute")
 	}
 }
+
+func TestRevocationAudit(t *testing.T) {
+	db, e := sql.Open("sqlite", ":memory:")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	if _, e = db.Exec(schema+"INSERT INTO owner VALUES(1,'owner',x'01',x'02',x'03',44); INSERT INTO sessions VALUES(?,1,2000000000,1999999900),(?,1,2000000000,1999999900)", hash("one"), hash("two")); e != nil {
+		t.Fatal(e)
+	}
+	if e = migrate(db); e != nil {
+		t.Fatal(e)
+	}
+	now := time.Unix(1999999800, 0)
+	s := Store{DB: db}
+	if e = s.Activity("one", now); e != nil {
+		t.Fatal(e)
+	}
+	l, e := s.Sessions("one", now)
+	if e != nil || len(l.Sessions) != 2 {
+		t.Fatal(e)
+	}
+	for _, x := range l.Sessions {
+		if x.Idle != time.Unix(1999999900, 0).UTC().Format(time.RFC3339) {
+			t.Fatal("legacy extended")
+		}
+		if !x.Current && s.Revoke(x.ID) != nil {
+			t.Fatal("single")
+		}
+	}
+	if _, e = s.Identity("one", now); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Identity("two", now); e == nil {
+		t.Fatal("revoked")
+	}
+	if s.Revoke("*") != nil {
+		t.Fatal("all")
+	}
+	var n int
+	if e = db.QueryRow("SELECT count(*) FROM audit_logs WHERE action='auth.revoke' AND outcome='success'").Scan(&n); e != nil || n != 2 {
+		t.Fatal(n, e)
+	}
+	if _, e = s.Identity("one", now); e == nil {
+		t.Fatal("revoked")
+	}
+}

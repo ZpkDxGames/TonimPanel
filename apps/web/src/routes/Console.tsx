@@ -311,6 +311,7 @@ export default function Console({
 						}
 					}}
 				>
+					<span aria-hidden="true">&gt;</span>
 					<input
 						aria-label="Command"
 						enterKeyHint="send"
@@ -338,6 +339,9 @@ export default function Console({
 							e.currentTarget.value = history.current[index.current] ?? "";
 						}}
 					/>
+					<button type="submit" disabled={!writable}>
+						Send
+					</button>
 				</form>
 			</div>
 			{error && <p role="alert">{error}</p>}

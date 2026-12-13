@@ -15,7 +15,9 @@ if (root)
 	);
 
 if (import.meta.env.PROD && "serviceWorker" in navigator)
-	void navigator.serviceWorker.register("/sw.js");
+	void navigator.serviceWorker
+		.register("/sw.js")
+		.catch(() => console.warn("Static shell cache unavailable"));
 function viewport() {
 	const v = window.visualViewport;
 	document.documentElement.style.setProperty(

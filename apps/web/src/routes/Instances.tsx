@@ -185,6 +185,23 @@ function Library({ servers }: { servers: Server[] }) {
 						e.preventDefault();
 						if (busy) return;
 						const f = new FormData(e.currentTarget);
+						if (
+							Number(f.get("min")) > Number(f.get("max")) ||
+							Number(f.get("max")) > 64
+						) {
+							report("Choose a maximum between the minimum and 64 GiB.");
+							return;
+						}
+						if (
+							servers.some(
+								(item) =>
+									item.id === f.get("id") ||
+									item.address.endsWith(":" + f.get("port")),
+							)
+						) {
+							report("Choose an unused ID and port.");
+							return;
+						}
 						setBusy(true);
 						try {
 							const item = ApiInstanceSummary.parse(
@@ -321,7 +338,7 @@ function Library({ servers }: { servers: Server[] }) {
 						form="create"
 						disabled={busy}
 					>
-						Create instance
+						{busy ? "Creating…" : "Create instance"}
 					</button>
 				</footer>
 			</dialog>
@@ -448,7 +465,7 @@ function Workspace({
 	useEffect(() => {
 		if (pending)
 			dialog.current
-				?.querySelector<HTMLButtonElement>('button[type="button"]')
+				?.querySelector<HTMLButtonElement>('button[type="button"]:last-child')
 				?.focus();
 	}, [pending]);
 	const base = `/instances/${s.id}`,
@@ -498,17 +515,30 @@ function Workspace({
 	const r = s.resources;
 	const metric = (n: number | null, unit = "") =>
 		s.capabilities.deep_metrics_adapter && n !== null
-			? String(n) + unit
+			? (unit || n === s.game_metrics.tps ? n.toFixed(1) : String(n)) + unit
 			: "— Not collected";
 	return (
 		<>
 			<section className="server identity" data-state={s.status}>
-				<h2>{s.name}</h2>
+				<h1>{s.name}</h1>
 				<strong className="state">{s.status}</strong>
+				<small>
+					{s.software} · {s.version} · {s.exposure}
+				</small>
 				<button
 					type="button"
-					onClick={async () => {
-						await navigator.clipboard.writeText(s.address);
+					onClick={async (event) => {
+						const chip = event.currentTarget;
+						try {
+							await navigator.clipboard.writeText(s.address);
+						} catch {
+							const range = document.createRange();
+							range.selectNodeContents(chip.firstChild ?? chip);
+							const sel = window.getSelection();
+							sel?.removeAllRanges();
+							sel?.addRange(range);
+							return;
+						}
 						copy(true);
 						setTimeout(() => copy(false), 1600);
 					}}
@@ -520,7 +550,12 @@ function Workspace({
 				</button>
 				<div className="tools power">
 					{!alive && s.status !== "restarting" && (
-						<button type="button" disabled={busy} onClick={() => act("start")}>
+						<button
+							type="button"
+							className="primary"
+							disabled={busy}
+							onClick={() => act("start")}
+						>
 							Start
 						</button>
 					)}
@@ -547,33 +582,12 @@ function Workspace({
 							<button
 								type="button"
 								disabled={busy}
-								className={holding ? "holding" : undefined}
-								onPointerDown={(e) => {
-									if (e.button === 0) hold();
-								}}
-								onPointerLeave={cancel}
-								onPointerUp={cancel}
-								onPointerCancel={cancel}
-								onBlur={cancel}
-								onKeyDown={(e) => {
-									if ([" ", "Enter"].includes(e.key)) {
-										e.preventDefault();
-										if (!e.repeat) hold();
-									}
-								}}
-								onKeyUp={cancel}
-							>
-								Hold Kill · 1.5s
-							</button>
-							<button
-								type="button"
-								disabled={busy}
 								onClick={() => {
 									ask("kill");
 									dialog.current?.showModal();
 								}}
 							>
-								Type to kill
+								Kill…
 							</button>
 							<small>Kill discards unsaved world changes.</small>
 						</>
@@ -601,10 +615,34 @@ function Workspace({
 					>
 						<h2>Confirm {pending}</h2>
 						{pending === "kill" ? (
-							<label>
-								Type {s.name} to force exit
-								<input name="name" autoComplete="off" required />
-							</label>
+							<>
+								<p>Unsaved world changes will be lost.</p>
+								<button
+									type="button"
+									disabled={busy}
+									className={holding ? "holding" : undefined}
+									onPointerDown={(e) => {
+										if (e.button === 0) hold();
+									}}
+									onPointerLeave={cancel}
+									onPointerUp={cancel}
+									onPointerCancel={cancel}
+									onBlur={cancel}
+									onKeyDown={(e) => {
+										if ([" ", "Enter"].includes(e.key)) {
+											e.preventDefault();
+											if (!e.repeat) hold();
+										}
+									}}
+									onKeyUp={cancel}
+								>
+									Hold Kill · 1.5s
+								</button>
+								<label>
+									Type {s.name} to force exit
+									<input name="name" autoComplete="off" required />
+								</label>
+							</>
 						) : (
 							<>
 								<p>
@@ -716,7 +754,9 @@ function Workspace({
 									: `${(r.ram_used_bytes / 1073741824).toFixed(1)} GiB`,
 							CPU:
 								r.cpu_percent === null ? "—" : `${r.cpu_percent.toFixed(0)}%`,
-							Uptime: alive ? `${s.uptime_seconds}s` : "—",
+							Uptime: alive
+								? `${Math.floor(s.uptime_seconds / 86400)}d ${String(Math.floor(s.uptime_seconds / 3600) % 24).padStart(2, "0")}h ${String(Math.floor(s.uptime_seconds / 60) % 60).padStart(2, "0")}m`
+								: "—",
 						}).map(([key, value]) => (
 							<div key={key}>
 								{key}
@@ -796,7 +836,12 @@ function Workspace({
 						Copy report
 					</button>
 					{s.status === "crashed" && (
-						<button type="button" disabled={busy} onClick={() => act("start")}>
+						<button
+							type="button"
+							className="primary"
+							disabled={busy}
+							onClick={() => act("start")}
+						>
 							Restart
 						</button>
 					)}

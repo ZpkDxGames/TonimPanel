@@ -121,3 +121,15 @@ Activity uses passive authenticated cursor reads, descending SQLite IDs and exac
 The ARM64 target is Ubuntu 24.04. The supplied installer stages a static AArch64 ELF and unit in their destination directories before rename, preserves operator configuration and data, and requires explicit production prerequisites. See deploy/README.md for upstream references, host checks and recovery. A systemd restart interrupts supervision. Drain instances and take a compatible offline backup first. No host changes are part of code review.
 
 On one Ubuntu 24.04 ARM64 installation with the 7.0.0-oracle kernel, openat2 returned ENOSYS under systemd with RestrictSUIDSGID=true. The unit omits that directive for compatibility with this observed configuration. This finding is specific to that environment. Keep the unprivileged account, NoNewPrivileges, ProtectSystem=strict, UMask=0077 and descriptor-based confinement. The Caddy template defaults X-Content-Type-Options only when the upstream omits it.
+
+## ADR-019 — Java management identity and offline recovery
+
+A new self-signed leaf has CN tonimpanel-{id}, loopback IP SAN and server authentication usage. Under the lifecycle lock, after verifying the pinned private directory and before creating the child, repair only legacy empty DNs. Retain the password and port. Exchange the synced private keystore with renameat2, then compare and swap the old DER pin in SQLite. A failed write exchanges it back. A filesystem and SQLite cannot share a single atomic transaction. After interruption reconcile a signed replacement on the next offline start, never while a child is running.
+
+## ADR-020 — Active devices
+
+Schema 6 separates random public revocation IDs from authentication hashes. Legacy timestamps are derived from the former limits and existing expiry boundaries stay fixed. For new sessions use a 90-day absolute cookie ceiling and a 30-day sliding database deadline. Reads and WS validation are passive. Browser input and the store each throttle refresh to five minutes. Revocation and its audit record commit together.
+
+## ADR-021 — Static-only progressive shell
+
+Use a system-aware local pre-paint script and external fonts. The worker fetches only same-origin static paths without credentials. Never intercept API calls, upgrades or document navigation. Report disconnection in an already loaded app. Cold offline authenticated access is intentionally unavailable. Future routes have no navigation until backed by actual features.

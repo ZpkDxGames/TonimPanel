@@ -10,7 +10,7 @@ Execute slices strictly in order on scoped feature branches (`slice-1-foundation
 | 4 | Management Protocol and players | `v0.1.0` | `[x] Completed` |
 | 5 | Files, worlds, backups, plugins | `v0.1.0` | `[x] Completed` |
 | 6 | Velocity, measurements, deployment | `v0.1.0` | `[x] Completed` |
-| 7 | Hardening, sessions, UI overhaul | `v0.2.0` | `[ ] Planned` |
+| 7 | Hardening, sessions, UI overhaul | `v0.2.0` | `[ ] In review` |
 | 8 | Unattended automation | `v0.3.0` | `[ ] Planned` |
 | 9 | Alerting, log archive, config editor | `v0.4.0` | `[ ] Planned` |
 | 10 | TonimBridge companion plugins | `v1.0.0` | `[ ] Planned` |
@@ -132,7 +132,7 @@ Execute slices strictly in order on scoped feature branches (`slice-1-foundation
 ---
 
 ## Slice 7 — Production Hardening, 30-Day Sliding Sessions & UI Overhaul
-**Status:** `[ ] Planned` · **Branch:** `slice-7-hardening-ui` · **Release:** `v0.2.0`
+**Status:** `[ ] In review` · **Branch:** `slice-7-hardening-ui` · **Release:** `v0.2.0`
 
 ### Scope
 

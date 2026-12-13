@@ -76,14 +76,8 @@ export default function Settings({
 							checked={agree}
 							onChange={(e) => accept(e.target.checked)}
 						/>
-						I agree to the{" "}
-						<a
-							href="https://www.minecraft.net/eula"
-							target="_blank"
-							rel="noreferrer"
-						>
-							Minecraft EULA
-						</a>
+						I agree to the Minecraft EULA, which I have read separately on the
+						official Minecraft site.
 					</label>
 					<button
 						type="button"

@@ -115,8 +115,11 @@ with tempfile.TemporaryDirectory() as temp:
             return next(line for line in Path(f"/proc/{proc.pid}/status").read_text().splitlines() if line.startswith("VmRSS:"))
         print(platform.machine(), "single daemon, two seconds after startup, zero clients", rss(), flush=True)
         with sync_playwright() as driver:
-            browser = driver.chromium.launch(executable_path=os.environ.get("CHROMIUM_EXECUTABLE") or shutil.which("chromium"), args=["--no-sandbox"])
-            ctx = browser.new_context(ignore_https_errors=True, reduced_motion="reduce")
+            pub=subprocess.check_output(["openssl","x509","-in",cert,"-pubkey","-noout"])
+            der=subprocess.check_output(["openssl","pkey","-pubin","-outform","DER"],input=pub)
+            pin=base64.b64encode(hashlib.sha256(der).digest()).decode()
+            browser = driver.chromium.launch(executable_path=os.environ.get("CHROMIUM_EXECUTABLE") or shutil.which("chromium"), args=["--no-sandbox","--ignore-certificate-errors-spki-list="+pin])
+            ctx = browser.new_context(ignore_https_errors=False, reduced_motion="reduce")
             page = ctx.new_page()
             frames=[]
             sockets=[]
@@ -149,7 +152,7 @@ with tempfile.TemporaryDirectory() as temp:
             page.get_by_text("Running", exact=True).wait_for()
             if "--slice7" in sys.argv:
                 from verify_seven import check
-                check(page,origin,ctx,violations,sockets,frames)
+                check(page,origin,ctx,violations,sockets,frames,lab)
                 browser.close()
                 sys.exit(0)
             if "--stale" in sys.argv:

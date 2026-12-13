@@ -35,7 +35,7 @@ export const Sessions = z
 					last_active_at: timestamp,
 					expires_at: timestamp,
 					idle_expires_at: timestamp,
-					user_agent: z.string().max(320),
+					user_agent: z.string().refine((v) => Array.from(v).length <= 160),
 				})
 				.strict(),
 		),

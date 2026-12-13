@@ -301,7 +301,7 @@ export function App() {
 					</button>
 				</header>
 				<main id="content" tabIndex={-1}>
-					<h1>{page}</h1>
+					{!path.startsWith("/instances/") && <h1>{page}</h1>}
 					{error && <p role="alert">{error}</p>}
 					{page === "Activity" || page === "Preferences" ? (
 						<Suspense fallback={<p>Loading…</p>}>

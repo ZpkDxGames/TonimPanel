@@ -1,7 +1,7 @@
 from pathlib import Path
 from playwright.sync_api import expect
 
-def check(p,origin,ctx,errors,sockets,frames):
+def check(p,origin,ctx,errors,sockets,frames,lab):
     p.set_default_timeout(6500)
     out=Path('qa-output/seven')
     out.mkdir(exist_ok=True,parents=True)
@@ -29,6 +29,39 @@ def check(p,origin,ctx,errors,sockets,frames):
     key("Control+k")
     expect(p.get_by_label("Find a page")).to_be_focused()
     key("Escape")
+    import subprocess,zipfile,time
+    subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-d",str(lab),"tools/Fixture.java"],check=True)
+    with zipfile.ZipFile(lab/"instances/river/server.jar","w") as jar:
+        jar.writestr("META-INF/MANIFEST.MF","Manifest-Version: 1.0\nMain-Class: Fixture\n\n")
+        jar.write(lab/"Fixture.class","Fixture.class")
+    button("Start").press("Enter")
+    p.locator(".identity[data-state=online]").wait_for(timeout=15000)
+    p.locator(".segments").get_by_text("Console").press("Enter")
+    cmd=p.get_by_label("Command",exact=True)
+    cmd.fill("burst")
+    start=time.monotonic()
+    cmd.press("Enter")
+    p.get_by_text("10000 lines",exact=False).wait_for(timeout=15000)
+    assert 0<p.locator("[data-index]").count()<100
+    print("10k lines",round(time.monotonic()-start,2),flush=True)
+    p.get_by_label("Search logs").fill("line 1234")
+    button("Next").press("Enter")
+    p.get_by_text("Fixture line 1234",exact=False).first.wait_for()
+    button("Jump to latest").press("Enter")
+    cmd.fill("crash")
+    cmd.press("Enter")
+    p.locator(".identity[data-state=crashed]").wait_for()
+    p.get_by_text("Exit 42",exact=False).wait_for()
+    button("Restart").press("Enter")
+    p.locator(".identity[data-state=online]").wait_for(timeout=15000)
+    button("Kill…").press("Enter")
+    button("Hold Kill · 1.5s").focus()
+    key("Space")
+    expect(p.locator(".identity")).to_have_attribute("data-state","online")
+    p.keyboard.down("Enter")
+    p.wait_for_timeout(1800)
+    p.keyboard.up("Enter")
+    p.locator(".identity[data-state=offline]").wait_for()
     for w in (375,768,1024,1440):
         p.set_viewport_size({"width":w,"height":880})
         for theme in ("dark","light"):
@@ -61,7 +94,9 @@ def check(p,origin,ctx,errors,sockets,frames):
     p.get_by_role("heading",name="Offline").wait_for()
     ctx.set_offline(False)
     nav("Preferences")
-    p.once("dialog",lambda d:d.accept())
+
     button("Revoke all sessions").click()
+    expect(button("Cancel")).to_be_focused()
+    button("Confirm revocation").press("Enter")
     p.get_by_label("Username").wait_for()
     print("PASS cache",len(urls),"offline, revocation, CSP, shared WS frames",len(frames))
