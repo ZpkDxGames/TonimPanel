@@ -1080,3 +1080,223 @@ header.floating {
 		padding: 12px;
 	}
 }
+.pins {
+	overflow: auto;
+	min-width: 0;
+}
+.pins :is(span, a) {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.pins b {
+	color: var(--signal, var(--idle));
+	border: 1px solid;
+	border-radius: 100%;
+	width: 22px;
+	text-align: center;
+	flex: none;
+}
+aside nav a:focus-visible {
+	outline-offset: -2px;
+}
+.sheet {
+	width: min(480px, 96vw);
+	max-height: 88dvh;
+	overflow: auto;
+	background: var(--bg-surface-solid);
+	margin: auto;
+	padding: 16px;
+}
+.sheet h2 {
+	font-size: 18px;
+	margin-block: 12px;
+	font-weight: 600;
+}
+.sheet :is(nav, .tiles) {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	padding-block: 8px;
+}
+.sheet :is(nav a, .tiles button) {
+	white-space: normal;
+	min-height: 56px;
+	background: var(--bg-inset);
+	color: var(--text-1);
+}
+.sheet fieldset {
+	border-top: 1px solid var(--line-default);
+	padding-top: 12px;
+	display: flex;
+	gap: 8px;
+}
+.sheet legend,
+.fieldError,
+.budget strong,
+[data-severity="Critical"] {
+	color: var(--crit);
+}
+[data-severity="Warning"] {
+	color: var(--warn);
+}
+.budget {
+	grid-column: 1 / -1;
+}
+.fleet [aria-invalid="true"] {
+	border-color: var(--crit);
+}
+.fleet {
+	container-type: inline-size;
+}
+.fleet .cards:has(article) {
+	grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+}
+.fleet .kpis strong,
+.fleet .engine strong {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.fleet .engine > div {
+	min-height: 88px;
+}
+.engine[data-stale="true"] {
+	color: var(--text-2);
+}
+@container (max-width: 960px) {
+	.fleet .kpis {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.fleet .engine {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+@container (max-width: 674px) {
+	.fleet .engine {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.engine > div:last-child {
+		grid-column: 1 / -1;
+	}
+}
+.mobilePower,
+.quick {
+	display: none;
+}
+@media (max-width: 1023px) {
+	.fleet .desktopPower,
+	.fleet .segments {
+		display: none;
+	}
+	.sheet {
+		margin: auto auto 0;
+		border-radius: 18px 18px 0 0;
+		padding-bottom: calc(16px + env(safe-area-inset-bottom));
+	}
+	.mobilePower {
+		display: flex;
+	}
+	.fleet .quick {
+		display: flex;
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: var(--dock, 0px);
+		justify-content: center;
+		align-items: center;
+		gap: 8px;
+		padding: 8px;
+		background: var(--bg-surface-solid);
+		border-top: 1px solid var(--line-default);
+		z-index: 8;
+	}
+	.fleet .quick :is(a, button) {
+		font-size: 13px;
+		padding: 6px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 44px;
+		flex: 1;
+		max-width: 160px;
+		background-color: var(--bg-inset);
+		border-radius: 10px;
+	}
+	.fleet .quick button.primary {
+		color: var(--on-accent);
+	}
+	.fleet .changes {
+		bottom: calc(var(--dock, 0px) + 64px);
+	}
+	.workspace main {
+		padding-bottom: calc(var(--dock, 0px) + 84px);
+	}
+	.fleet .console form {
+		bottom: max(var(--dock, 0px), var(--keyboard, 0px));
+	}
+	.fleet .console {
+		padding: 8px;
+	}
+	.fleet .identity:has(.mobilePower) {
+		position: sticky;
+		top: 56px;
+		background: var(--bg-surface-solid);
+		z-index: 4;
+		grid-template-columns: 1fr auto;
+		padding: 8px;
+		gap: 4px;
+	}
+	.identity:has(.mobilePower) > :is(small, p, button, .state) {
+		display: none;
+	}
+	.fleet .identity > .mobilePower {
+		grid-column: 2;
+		grid-row: 1;
+	}
+	.identity:has(.mobilePower) h1 {
+		font-size: 16px;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		overflow: hidden;
+		max-width: 100%;
+	}
+	.fleet .console .logs {
+		height: 42dvh;
+	}
+}
+@media (max-width: 639px) {
+	:root {
+		--dock: calc(64px + env(safe-area-inset-bottom));
+	}
+	.bottom.phone {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 8px;
+	}
+	.bottom.phone button {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		font-size: 12px;
+		padding: 0;
+		min-height: 64px;
+	}
+	.bottom.phone small {
+		max-width: 100%;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	[data-keyboard] {
+		--dock: 0px;
+	}
+	[data-keyboard] :is(.bottom.phone, .fleet .quick) {
+		display: none;
+	}
+	.sheet {
+		width: 100%;
+		max-width: 100vw;
+	}
+	.fleet .quick span {
+		font-size: 12px;
+	}
+}

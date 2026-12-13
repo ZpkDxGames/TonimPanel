@@ -20,6 +20,10 @@ if (import.meta.env.PROD && "serviceWorker" in navigator)
 		.catch(() => console.warn("Static shell cache unavailable"));
 function viewport() {
 	const v = window.visualViewport;
+	document.documentElement.toggleAttribute(
+		"data-keyboard",
+		innerHeight - (v?.height ?? innerHeight) > 120,
+	);
 	document.documentElement.style.setProperty(
 		"--keyboard",
 		Math.max(

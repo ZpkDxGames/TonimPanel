@@ -199,6 +199,11 @@ export function connect() {
 	}
 	const refresh = () => {
 		if (!document.hidden) {
+			emit({ stale: true });
+			if (socket?.readyState === WebSocket.CLOSED) {
+				clearTimeout(retry);
+				open();
+			}
 			for (const watch of watchers) watch();
 		}
 	};

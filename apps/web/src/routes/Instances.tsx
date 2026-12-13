@@ -1,3 +1,7 @@
+import { z } from "zod";
+import { usePins, pin } from "../stores/pins";
+import { useStream } from "../stores/telemetry";
+import { limits, severity, tickSeverity, sustained } from "./readings";
 import {
 	LayoutDashboard,
 	Terminal,
@@ -37,6 +41,7 @@ export async function submit(path: string, body: unknown) {
 }
 function go(path: string) {
 	history.pushState(null, "", path);
+	window.scrollTo(0, 0);
 	window.dispatchEvent(new PopStateEvent("popstate"));
 }
 function Link(
@@ -105,13 +110,71 @@ export default function Instances({ path }: { path: string }) {
 		</div>
 	);
 }
+const creation = z
+	.object({
+		name: z
+			.string()
+			.trim()
+			.min(1, "Enter a display name")
+			.refine(
+				(n) => new TextEncoder().encode(n).length <= 100,
+				"Use at most 100 UTF-8 bytes",
+			),
+		id: z
+			.string()
+			.regex(
+				/^[a-z0-9][a-z0-9_-]{0,62}$/,
+				"Use 1–63 lowercase letters, digits, dashes or underscores. Start with a letter or digit.",
+			),
+		version: z
+			.string()
+			.trim()
+			.min(1, "Enter the installed server version")
+			.max(64),
+		min: z.coerce.number().min(0.0625).max(64).multipleOf(0.0625),
+		max: z.coerce.number().min(0.0625).max(64).multipleOf(0.0625),
+		port: z.coerce.number().int().min(1024).max(65535),
+	})
+	.refine((v) => v.max >= v.min, {
+		path: ["max"],
+		message: "Maximum must cover minimum memory",
+	});
 function Library({ servers }: { servers: Server[] }) {
+	const pins = usePins();
+	const available = useStream((st) =>
+		st.stale ? null : st.sample?.payload.memory.available_bytes,
+	);
+	const [heap, setHeap] = useState(2);
+	const [issues, setIssues] = useState<Record<string, string>>({});
+	const [starting, start] = useState("");
+	function validate(form: HTMLFormElement, field?: string) {
+		const f = new FormData(form);
+		const result = creation.safeParse(Object.fromEntries(f));
+		const problems: Record<string, string> = {};
+		if (!result.success)
+			for (const issue of result.error.issues)
+				problems[String(issue.path[0])] = issue.message;
+		if (servers.some((i) => i.id === f.get("id")))
+			problems.id = "Instance ID already exists";
+		if (servers.some((i) => i.address.endsWith(":" + Number(f.get("port")))))
+			problems.port = "Port is assigned to another instance";
+		setIssues((prev) =>
+			field ? { ...prev, [field]: problems[field] ?? "" } : problems,
+		);
+		if (!field && Object.keys(problems).length)
+			form
+				.querySelector<HTMLElement>(`[name="${Object.keys(problems)[0]}"]`)
+				?.focus();
+		return !Object.keys(problems).length;
+	}
 	const modal = useRef<HTMLDialogElement>(null);
 	const [restart, setRestart] = useState(false);
 	const [search, find] = useState(""),
 		[filter, setFilter] = useState(""),
 		[sort, order] = useState<"name" | "status">("status"),
-		[dense, toggle] = useState(false),
+		[dense, toggle] = useState(
+			() => localStorage.getItem("fleet-view") === "table",
+		),
 		[error, report] = useState(""),
 		[busy, setBusy] = useState(false);
 	const rows = servers
@@ -127,8 +190,8 @@ function Library({ servers }: { servers: Server[] }) {
 				"starting",
 				"stopping",
 				"restarting",
-				"offline",
 				"online",
+				"offline",
 			];
 			return (
 				(sort === "status"
@@ -138,6 +201,48 @@ function Library({ servers }: { servers: Server[] }) {
 		});
 	return (
 		<>
+			<p className="summary">
+				{servers.length} instances ·{" "}
+				{servers.filter((i) => i.status === "online").length} online ·{" "}
+				{servers.filter((i) => i.status === "offline").length} offline ·{" "}
+				{servers.filter((i) => i.status === "crashed").length} crashed
+			</p>
+			{servers
+				.filter((i) => i.status === "crashed")
+				.map((i) => (
+					<section key={i.id} className="server" data-state="crashed">
+						<strong>{i.name} crashed</strong>
+						<div className="tools">
+							<button
+								type="button"
+								className="primary"
+								disabled={!!starting}
+								onClick={async () => {
+									start(i.id);
+									report("");
+									try {
+										await submit(`/${i.id}/action`, {
+											action: "start",
+											confirm: true,
+											confirm_name: null,
+											countdown_seconds: 0,
+											reason: "Owner request",
+										});
+										go(`/instances/${i.id}`);
+									} catch {
+										report("Start rejected. Check the server configuration.");
+									} finally {
+										start("");
+									}
+								}}
+							>
+								Start {i.name}
+							</button>
+							<Link href={`/instances/${i.id}/console`}>View log</Link>
+						</div>
+					</section>
+				))}
+			{error && !modal.current?.open && <p role="alert">{error}</p>}
 			<div className="tools">
 				<input
 					type="search"
@@ -162,13 +267,19 @@ function Library({ servers }: { servers: Server[] }) {
 					<option value="name">Name</option>
 					<option value="status">Needs attention</option>
 				</select>
-				<button type="button" onClick={() => toggle(!dense)}>
+				<button
+					type="button"
+					onClick={() => {
+						localStorage.setItem("fleet-view", dense ? "cards" : "table");
+						toggle(!dense);
+					}}
+				>
 					{dense ? "Cards" : "Table"}
 				</button>
 				<button
 					type="button"
 					className="primary"
-					onClick={() => modal.current?.showModal()}
+					onClick={()=>{modal.current?.showModal();modal.current?.querySelector<HTMLInputElement>("input")?.focus()}}
 				>
 					+ New Instance
 				</button>
@@ -181,27 +292,16 @@ function Library({ servers }: { servers: Server[] }) {
 				<h2 id="new-title">New instance</h2>
 				<form
 					id="create"
+					noValidate
+					onBlur={(e) => {
+						if (e.target instanceof HTMLInputElement)
+							validate(e.currentTarget, e.target.name);
+					}}
 					onSubmit={async (e) => {
 						e.preventDefault();
 						if (busy) return;
 						const f = new FormData(e.currentTarget);
-						if (
-							Number(f.get("min")) > Number(f.get("max")) ||
-							Number(f.get("max")) > 64
-						) {
-							report("Choose a maximum between the minimum and 64 GiB.");
-							return;
-						}
-						if (
-							servers.some(
-								(item) =>
-									item.id === f.get("id") ||
-									item.address.endsWith(":" + f.get("port")),
-							)
-						) {
-							report("Choose an unused ID and port.");
-							return;
-						}
+						if (!validate(e.currentTarget)) return;
 						setBusy(true);
 						try {
 							const item = ApiInstanceSummary.parse(
@@ -231,11 +331,29 @@ function Library({ servers }: { servers: Server[] }) {
 				>
 					<label>
 						Name
-						<input name="name" required maxLength={100} />
+						<input
+							aria-describedby="error-name"
+							aria-invalid={!!issues.name}
+							name="name"
+							required
+							maxLength={100}
+						/>
+						<small id="error-name" className="fieldError">
+							{issues.name}
+						</small>
 					</label>
 					<label>
 						Instance ID
-						<input name="id" required pattern="[a-z0-9][a-z0-9_\-]{0,62}" />
+						<input
+							aria-describedby="error-id"
+							aria-invalid={!!issues.id}
+							name="id"
+							required
+							pattern="[a-z0-9][a-z0-9_\-]{0,62}"
+						/>
+						<small id="error-id" className="fieldError">
+							{issues.id}
+						</small>
 					</label>
 					<label>
 						Java software
@@ -249,9 +367,18 @@ function Library({ servers }: { servers: Server[] }) {
 					</label>
 					<label>
 						Version
-						<input name="version" required placeholder="1.21.11" />
+						<input
+							aria-describedby="error-version"
+							aria-invalid={!!issues.version}
+							name="version"
+							required
+							placeholder="1.21.11"
+						/>
 						<small>
 							Management available on compatible 1.21.9+ and 26.x servers
+						</small>
+						<small id="error-version" className="fieldError">
+							{issues.version}
 						</small>
 					</label>
 					<label>
@@ -259,6 +386,8 @@ function Library({ servers }: { servers: Server[] }) {
 						<span className="unit">
 							<input
 								type="number"
+								aria-describedby="error-port"
+								aria-invalid={!!issues.port}
 								name="port"
 								min={1024}
 								max={65535}
@@ -267,12 +396,17 @@ function Library({ servers }: { servers: Server[] }) {
 							/>
 							TCP
 						</span>
+						<small id="error-port" className="fieldError">
+							{issues.port}
+						</small>
 					</label>
 					<label>
 						Minimum memory
 						<span className="unit">
 							<input
 								type="number"
+								aria-describedby="error-min"
+								aria-invalid={!!issues.min}
 								name="min"
 								min={0.0625}
 								step={0.0625}
@@ -281,12 +415,18 @@ function Library({ servers }: { servers: Server[] }) {
 							/>
 							GiB
 						</span>
+						<small id="error-min" className="fieldError">
+							{issues.min}
+						</small>
 					</label>
 					<label>
 						Maximum memory
 						<span className="unit">
 							<input
 								type="number"
+								onChange={(e) => setHeap(e.target.valueAsNumber)}
+								aria-describedby="error-max"
+								aria-invalid={!!issues.max}
 								name="max"
 								min={0.0625}
 								step={0.0625}
@@ -295,7 +435,22 @@ function Library({ servers }: { servers: Server[] }) {
 							/>
 							GiB
 						</span>
+						<small id="error-max" className="fieldError">
+							{issues.max}
+						</small>
 					</label>
+					{available != null && Number.isFinite(heap) && (
+						<p className="budget">
+							{(available / 2 ** 30).toFixed(1)} GiB currently available ·
+							reserve 3 GiB for the host.
+							{heap + 3 > available / 2 ** 30 && (
+								<strong role="alert">
+									{" "}
+									Warning: heap plus reserve exceeds available RAM.
+								</strong>
+							)}
+						</p>
+					)}
 					<fieldset>
 						<legend>Exposure</legend>
 						<label>
@@ -382,8 +537,16 @@ function Library({ servers }: { servers: Server[] }) {
 								<strong>{s.name}</strong>
 							</Link>
 							<span className="state">{s.status}</span>
+							<button
+								type="button"
+								aria-pressed={pins.includes(s.id)}
+								onClick={() => pin(s.id)}
+							>
+								{pins.includes(s.id) ? "Unpin" : "Pin"} {s.name}
+							</button>
 							<small>
-								{s.software} · {s.version}
+								{s.software} · {s.version} · {s.exposure} · TCP{" "}
+								{s.address.split(":").pop()}
 							</small>
 							<span>{s.players.online ?? "—"} players</span>
 							{(
@@ -513,10 +676,44 @@ function Workspace({
 			? roster.data
 			: undefined;
 	const r = s.resources;
-	const metric = (n: number | null, unit = "") =>
-		s.capabilities.deep_metrics_adapter && n !== null
-			? (unit || n === s.game_metrics.tps ? n.toFixed(1) : String(n)) + unit
-			: "— Not collected";
+	const more = useRef<HTMLDialogElement>(null);
+	const cores = useStream((st) =>
+		st.stale ? null : st.sample?.payload.cpu.core_count,
+	);
+	const level = severity(r.cpu_percent, ...limits.cpu);
+	const [cpu, setCpu] = useState({ from: sampledAt, last: sampledAt, level });
+	useEffect(() => {
+		setCpu((old) => sustained(old, sampledAt, level));
+	}, [sampledAt, level]);
+	const memory = severity(
+		r.ram_used_bytes === null || !r.ram_allocated_bytes
+			? null
+			: (100 * r.ram_used_bytes) / r.ram_allocated_bytes,
+		...limits.memory,
+	);
+	const [last, remember] = useState<{
+		pid: number | null;
+		at: number;
+		metrics: Server["game_metrics"];
+	}>();
+	useEffect(() => {
+		if (s.capabilities.deep_metrics_adapter)
+			remember({ pid: s.pid, at: sampledAt, metrics: s.game_metrics });
+		else if (!s.pid) remember(undefined);
+	}, [sampledAt, s.capabilities.deep_metrics_adapter, s.game_metrics, s.pid]);
+	const stale =
+		!s.capabilities.deep_metrics_adapter && last && last.pid === s.pid && alive
+			? last
+			: undefined;
+	const values = stale?.metrics ?? s.game_metrics;
+
+	const game: Record<string, number | null> = {
+		TPS: values.tps,
+		MSPT: values.mspt_avg,
+		"MSPT p95": values.mspt_p95,
+		Chunks: values.loaded_chunks,
+		Entities: values.entity_count,
+	};
 	return (
 		<>
 			<section className="server identity" data-state={s.status}>
@@ -548,7 +745,7 @@ function Workspace({
 						{copied ? "Copied" : "Copy"}
 					</span>
 				</button>
-				<div className="tools power">
+				<div className="tools power desktopPower">
 					{!alive && s.status !== "restarting" && (
 						<button
 							type="button"
@@ -593,6 +790,115 @@ function Workspace({
 						</>
 					)}
 				</div>
+				<div className={consoleOpen ? "mobilePower" : "quick"}>
+					{!consoleOpen && (
+						<>
+							{!alive && s.status !== "restarting" && (
+								<button
+									type="button"
+									className="primary"
+									disabled={busy}
+									onClick={() => act("start")}
+								>
+									Start
+								</button>
+							)}
+							{["online", "degraded"].includes(s.status) && (
+								<button
+									type="button"
+									disabled={busy}
+									onClick={() => {
+										ask("restart");
+										dialog.current?.showModal();
+									}}
+								>
+									Restart
+								</button>
+							)}
+							{["starting", "stopping", "restarting"].includes(s.status) && (
+								<span>{s.status}</span>
+							)}
+							<Link href={base + "/console"}>
+								{s.status === "crashed" ? "Crash log" : "Console"}
+							</Link>
+							{section !== "worlds" && s.status === "online" && (
+								<Link href={base + "/worlds"}>Back up</Link>
+							)}
+						</>
+					)}
+					<button type="button" onClick={() => more.current?.showModal()}>
+						{consoleOpen ? "Power & sections" : "Sections"}
+					</button>
+				</div>
+				<dialog className="sheet" ref={more} aria-label="Instance sections">
+					<h2>{s.name}</h2>
+					<button type="button" onClick={() => more.current?.close()}>
+						Close
+					</button>
+					<div className="tiles">
+						{[
+							"Dashboard",
+							"Console",
+							"Players",
+							"Worlds",
+							"Mods",
+							"Settings",
+						].map((t) => (
+							<button
+								type="button"
+								key={t}
+								onClick={() => {
+									more.current?.close();
+									go(base + (t === "Dashboard" ? "" : "/" + t.toLowerCase()));
+								}}
+							>
+								{t === "Mods" ? "Mods & files" : t}
+							</button>
+						))}
+					</div>
+					{consoleOpen && !alive && s.status !== "restarting" && (
+						<button
+							type="button"
+							disabled={busy}
+							onClick={() => {
+								more.current?.close();
+								void act("start");
+							}}
+						>
+							Start
+						</button>
+					)}
+					{alive && (
+						<fieldset>
+							<legend>Power · unsaved changes may be lost</legend>
+							{["restart", "stop", "kill"]
+								.filter(
+									(a) =>
+										a === "kill" ||
+										(!["stopping", "restarting"].includes(s.status) &&
+											(a !== "restart" || s.status !== "starting")),
+								)
+								.map((a) => (
+									<button
+										key={a}
+										type="button"
+										disabled={busy}
+										onClick={() => {
+											more.current?.close();
+											ask(a);
+											dialog.current?.showModal();
+										}}
+									>
+										{a === "kill"
+											? "Kill…"
+											: a === "restart"
+												? "Restart"
+												: "Stop"}
+									</button>
+								))}
+						</fieldset>
+					)}
+				</dialog>
 				{pending && pending !== "kill" && s.players.online === 0 && (
 					<div>
 						<button type="button" onClick={() => act(pending)}>
@@ -745,6 +1051,7 @@ function Workspace({
 			</Suspense>
 			{!section && (
 				<>
+					<h2>Live</h2>
 					<div className="cards kpis">
 						{Object.entries({
 							Players: s.players.online ?? "—",
@@ -762,6 +1069,21 @@ function Workspace({
 								{key}
 								<br />
 								<strong>{value}</strong>
+								{key === "Memory" && (
+									<small>
+										Process RSS · {(r.ram_allocated_bytes / 2 ** 30).toFixed(1)}{" "}
+										GiB heap limit <b data-severity={memory}>{memory}</b>
+									</small>
+								)}
+								{key === "CPU" && (
+									<small>
+										100% per core{cores ? ` · ${cores} cores` : ""}{" "}
+										<b data-severity={cpu.level}>
+											{cpu.last - cpu.from >= limits.duration ? cpu.level : ""}
+										</b>
+									</small>
+								)}
+								{key === "Uptime" && !alive && <small>Stopped</small>}
 								{key === "Players" && <PlayerTrend data={live} />}
 								{key === "CPU" && (
 									<ProcessTrend
@@ -788,26 +1110,48 @@ function Workspace({
 							</div>
 						))}
 					</div>
-					{!s.capabilities.deep_metrics_adapter ? (
+					<h2>Game engine</h2>
+					{!s.capabilities.deep_metrics_adapter && !stale ? (
 						<div className="surface device">
-							Deep metrics unavailable · No adapter heartbeat
+							Deep metrics unavailable ·{" "}
+							{alive
+								? "No adapter heartbeat"
+								: "Start the server to collect metrics."}
 						</div>
 					) : (
-						<div className="cards engine">
-							{Object.entries({
-								TPS: metric(s.game_metrics.tps),
-								MSPT: metric(s.game_metrics.mspt_avg, " ms"),
-								"MSPT p95": metric(s.game_metrics.mspt_p95, " ms"),
-								Chunks: metric(s.game_metrics.loaded_chunks),
-								Entities: metric(s.game_metrics.entity_count),
-							}).map(([key, value]) => (
-								<div key={key}>
-									{key}
-									<br />
-									<strong>{value}</strong>
-								</div>
-							))}
-						</div>
+						<>
+							{stale && (
+								<output>
+									Last observed {Math.floor((sampledAt - stale.at) / 1000)}s ago
+									· adapter stale
+								</output>
+							)}
+							<div className="cards engine" data-stale={!!stale}>
+								{Object.entries(game).map(([key, n]) => {
+									const status = stale
+										? ""
+										: tickSeverity(key, n, values.configured_tick_rate);
+									return (
+										<div key={key}>
+											{key}
+											<br />
+											<strong>
+												{n === null
+													? "—"
+													: key.startsWith("MSPT")
+														? n.toFixed(1) + " ms"
+														: key === "TPS"
+															? n.toFixed(1)
+															: n}
+											</strong>
+											<small data-severity={status}>
+												{n === null ? "Not collected" : status}
+											</small>
+										</div>
+									);
+								})}
+							</div>
+						</>
 					)}
 				</>
 			)}

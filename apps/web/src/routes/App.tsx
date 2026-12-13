@@ -1,3 +1,4 @@
+import { usePins } from "../stores/pins";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	Activity,
@@ -45,14 +46,37 @@ export function App() {
 			ApiShellHealth.parse(await request("/api/shell/health")),
 		refetchInterval: 30000,
 	});
-	const [searching, search] = useState(false);
+	const [, search] = useState(false);
 	const servers = useQuery({
 		queryKey: ["palette"],
-		enabled: searching && !!me.data,
+		enabled: !!me.data,
+		refetchInterval: 10000,
 		queryFn: async () => ApiInstanceList.parse(await request("/api/instances")),
 		retry: false,
 	});
 	const [path, setPath] = useState(location.pathname);
+	const pins = usePins();
+	const fleet = servers.data?.instances ?? [];
+	const current =
+		path.split("/")[1] === "instances" ? path.split("/")[2] : undefined;
+	const active = fleet.find(
+		(i) => i.id === (current || localStorage.getItem("recent-instance")),
+	);
+	const [pick, picker] = useState("");
+	useEffect(() => {
+		if (current) {
+			localStorage.setItem("recent-instance", current);
+			void client.invalidateQueries({ queryKey: ["palette"] });
+		}
+	}, [current, client]);
+	useEffect(() => {
+		const refresh = () => {
+			if (!document.hidden)
+				void client.invalidateQueries({ refetchType: "active" });
+		};
+		document.addEventListener("visibilitychange", refresh);
+		return () => document.removeEventListener("visibilitychange", refresh);
+	}, [client]);
 	const [page, setPage] = useState<Page>(selected),
 		[light, applyLight] = useState(
 			() => document.documentElement.dataset.theme === "light",
@@ -185,6 +209,8 @@ export function App() {
 		setPage(p);
 		dialog.current?.close();
 		drawerRef.current?.close();
+		picker("");
+		window.scrollTo(0, 0);
 	};
 	const navigation = (
 		<nav aria-label="Infrastructure">
@@ -225,6 +251,13 @@ export function App() {
 			setBusy(false);
 		}
 	}
+	function shortcut(tab: string) {
+		if (active) navigate("Instances", "/instances/" + active.id + "/" + tab);
+		else {
+			picker(tab);
+			setDrawer(true);
+		}
+	}
 	const h = health.isError ? undefined : health.data;
 	return (
 		<div className={`shell ${collapsed ? "compact" : ""}`}>
@@ -234,8 +267,52 @@ export function App() {
 			<aside>
 				<Brand />
 				{navigation}
+				{pins.length > 0 && (
+					<nav className="pins" aria-label="Pinned instances">
+						{fleet
+							.filter((i) => pins.includes(i.id))
+							.map((i) => (
+								<a
+									key={i.id}
+									href={`/instances/${i.id}`}
+									title={i.name + " · " + i.status}
+									aria-label={i.name + " · " + i.status}
+									data-state={i.status}
+									onClick={(e) => {
+										if (!e.metaKey && !e.ctrlKey) {
+											e.preventDefault();
+											navigate("Instances", e.currentTarget.pathname);
+										}
+									}}
+								>
+									<b>{i.name.slice(0, 1)}</b>
+									<span>
+										{i.name}
+										<small>{i.status}</small>
+									</span>
+								</a>
+							))}
+					</nav>
+				)}
 			</aside>
-			<div className="bottom">{navigation}</div>
+			<nav className="bottom phone" aria-label="Remote operations">
+				<button type="button" onClick={() => navigate("Instances")}>
+					<LayoutDashboard />
+					Fleet
+				</button>
+				<button type="button" onClick={() => shortcut("console")}>
+					<Terminal />
+					Console<small>{active?.name ?? "Choose"}</small>
+				</button>
+				<button type="button" onClick={() => shortcut("worlds")}>
+					<History />
+					Backups<small>{active?.name ?? "Choose"}</small>
+				</button>
+				<button type="button" onClick={() => setDrawer(true)}>
+					<Menu />
+					More
+				</button>
+			</nav>
 			<div className="workspace">
 				<header className="floating">
 					<button
@@ -448,12 +525,68 @@ export function App() {
 				</button>
 			</dialog>
 			<dialog
+				className="sheet"
 				aria-label="Navigation"
 				ref={drawerRef}
-				onClose={() => setDrawer(false)}
+				onClose={() => {
+					setDrawer(false);
+					picker("");
+				}}
 			>
 				<Brand />
-				{navigation}
+				{pick ? (
+					<>
+						<h2>Choose an instance</h2>
+						{fleet.map((i) => (
+							<button
+								type="button"
+								key={i.id}
+								onClick={() =>
+									navigate("Instances", `/instances/${i.id}/${pick}`)
+								}
+							>
+								{i.name}
+							</button>
+						))}
+						{!fleet.length && (
+							<button type="button" onClick={() => navigate("Instances")}>
+								Open fleet
+							</button>
+						)}
+					</>
+				) : (
+					<>
+						{navigation}
+						{active && (
+							<>
+								<h2>{active.name}</h2>
+								<div className="tiles">
+									{[
+										"Dashboard",
+										"Console",
+										"Players",
+										"Worlds",
+										"Mods",
+										"Settings",
+									].map((t) => (
+										<button
+											key={t}
+											type="button"
+											onClick={() =>
+												navigate(
+													"Instances",
+													`/instances/${active.id}${t === "Dashboard" ? "" : "/" + t.toLowerCase()}`,
+												)
+											}
+										>
+											{t === "Mods" ? "Mods & files" : t}
+										</button>
+									))}
+								</div>
+							</>
+						)}
+					</>
+				)}
 				<button type="button" onClick={() => drawerRef.current?.close()}>
 					Close navigation
 				</button>
