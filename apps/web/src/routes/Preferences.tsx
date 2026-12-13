@@ -1,3 +1,4 @@
+import {useQuery} from "@tanstack/react-query";import {Sessions} from "../contracts";import {request} from "../api/request";
 import { useState } from "react";
 import "./admin.css";
 export default function Preferences(p: {
@@ -46,9 +47,23 @@ export default function Preferences(p: {
 				Signed in as <strong>{p.owner}</strong> · Daemon {p.version}
 			</p>
 			<p>
-				Sessions expire after 30 minutes of inactivity or 12 hours from sign-in.
+				Sessions expire after 30 days of inactivity or 90 days from sign-in.
 				Background updates do not extend the session.
 			</p>
-		</section>
+<Devices/></section>
 	);
+}
+
+function Devices(){
+ const list=useQuery({queryKey:["sessions"],queryFn:async()=>Sessions.parse(await request("/api/auth/sessions")),refetchInterval:60000})
+ const [error,fail]=useState(false)
+ async function revoke(id?:string,current=false){
+ if(!confirm(id?"Revoke this session?":"Revoke all sessions, including this one?"))return
+ try{fail(false);await request("/api/auth/sessions/"+(id??"revoke-all"),{method:id?"DELETE":"POST"})
+ if(!id||current)location.reload();else await list.refetch()
+ }catch{fail(true)}
+ }
+ return <section><h2>Active sessions</h2>{list.isPending&&<p>Loading sessions…</p>}{(list.isError||error)&&<p role="alert">Could not update sessions.</p>}
+ {list.data?.sessions.map(s=><article className="surface device" key={s.id}><strong>{s.current?"This device":"Other session"}</strong><p>{s.user_agent||"Unknown browser"}</p><p>Created {s.created_at} · Active {s.last_active_at}</p><p>Idle expiry {s.idle_expires_at} · Absolute expiry {s.expires_at}</p><button type="button" onClick={()=>void revoke(s.id,s.current)}>Revoke session</button></article>)}
+ <button type="button" onClick={()=>void revoke()}>Revoke all sessions</button></section>
 }

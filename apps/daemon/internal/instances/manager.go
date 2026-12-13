@@ -504,6 +504,10 @@ func (m *Manager) launch(en *entry) error {
 	if e = verifyProperties(dir, c); e != nil {
 		return e
 	}
+	if e = m.repair(en, dir); e != nil {
+		return e
+	}
+	c = en.config
 	ctx, cancel := context.WithCancel(context.Background())
 	logs := &tail{proxy: c.Software == "velocity", console: &en.console, secret: c.secret, pass: password(c.secret)}
 	out, er := &lineWriter{tail: logs, stream: "stdout"}, &lineWriter{tail: logs, stream: "stderr"}

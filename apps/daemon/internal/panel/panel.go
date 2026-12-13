@@ -2,6 +2,7 @@ package panel
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -96,7 +97,7 @@ func (p *Panel) login(w http.ResponseWriter, r *http.Request, now time.Time) {
 		reject(w, 400)
 		return
 	}
-	token, err := p.db.Login(r.Context(), in.Username, in.Password, in.Totp, now)
+	token, err := p.db.Login(r.Context(), in.Username, in.Password, in.Totp, now, r.UserAgent())
 	if err != nil {
 		p.trace("auth.login", "failure")
 		reject(w, 401)
@@ -127,6 +128,9 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	instancePath := path == "/api/instances" || strings.HasPrefix(path, "/api/instances/")
 	deadlinePath := path
+	if strings.HasPrefix(path, "/api/auth/sessions") {
+		deadlinePath = "/api/auth/me"
+	}
 	if instancePath {
 		deadlinePath = "/api/instances"
 		if longTransfer(r) {
@@ -234,6 +238,36 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(204)
+	case path == "/api/auth/sessions" && r.Method == "GET":
+		list, e := p.db.Sessions(c.Value, now)
+		if e != nil {
+			reject(w, 500)
+			return
+		}
+		output(w, 200, list)
+	case path == "/api/auth/sessions/revoke-all" && r.Method == "POST", strings.HasPrefix(path, "/api/auth/sessions/") && r.Method == "DELETE":
+		id := strings.TrimPrefix(path, "/api/auth/sessions/")
+		if r.Method == "POST" {
+			id = "*"
+		} else if len(id) != 32 || strings.Trim(id, "0123456789abcdef") != "" {
+			reject(w, 400)
+			return
+		}
+		if e := p.db.Revoke(id); e != nil {
+			if e == sql.ErrNoRows {
+				reject(w, 404)
+			} else {
+				reject(w, 500)
+			}
+			return
+		}
+		if _, e := p.db.Identity(c.Value, now); e != nil {
+			p.cookie(w, "", -1, time.Unix(1, 0))
+		} else if p.db.Activity(c.Value, now) != nil {
+			reject(w, 500)
+			return
+		}
+		w.WriteHeader(204)
 	case path == "/api/auth/me" && r.Method == "GET":
 		output(w, 200, contracts.ApiAuthMe{Username: username})
 	case path == "/api/auth/logout" && r.Method == "POST":
@@ -245,7 +279,7 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.cookie(w, "", -1, time.Unix(1, 0))
 		w.WriteHeader(204)
 	case path == "/api/shell/health" && r.Method == "GET":
-		output(w, 200, contracts.ApiShellHealth{Status: "running", Hostname: p.hostname, Version: "0.1.0", UptimeSeconds: uint64(now.Sub(p.start).Seconds())})
+		output(w, 200, contracts.ApiShellHealth{Status: "running", Hostname: p.hostname, Version: "0.2.0", UptimeSeconds: uint64(now.Sub(p.start).Seconds())})
 	default:
 		reject(w, 404)
 	}

@@ -86,9 +86,6 @@ function History() {
 					value={range}
 					onChange={(e) => {
 						setRange(e.target.value);
-						void request("/api/auth/activity", { method: "POST" }).catch(() =>
-							q.refetch(),
-						);
 					}}
 				>
 					{["15m", "1h", "6h", "24h", "7d"].map((v) => (

@@ -141,9 +141,6 @@ export function App() {
 		history.pushState(null, "", url);
 		setPath(location.pathname);
 		setPage(p);
-		request("/api/auth/activity", { method: "POST" }).catch(() =>
-			setError("Session activity could not be saved."),
-		);
 		dialog.current?.close();
 		drawerRef.current?.close();
 	};

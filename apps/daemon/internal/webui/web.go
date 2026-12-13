@@ -24,7 +24,9 @@ func Handler() http.Handler {
 		}
 		file := "index.html"
 		cache := "no-cache"
-		if strings.HasPrefix(name, "assets/") {
+		if name == "theme.js" || name == "sw.js" || name == "manifest.webmanifest" || name == "icon.svg" || name == "icon-192.png" || name == "icon-512.png" {
+			file = name
+		} else if strings.HasPrefix(name, "assets/") {
 			file = name
 			cache = "public, max-age=31536000, immutable"
 		} else if name == "assets" || name != "index.html" && path.Ext(name) != "" {
@@ -38,6 +40,12 @@ func Handler() http.Handler {
 		}
 		w.Header().Set("Cache-Control", cache)
 		switch path.Ext(file) {
+		case ".webmanifest":
+			w.Header().Set("Content-Type", "application/manifest+json")
+		case ".svg":
+			w.Header().Set("Content-Type", "image/svg+xml")
+		case ".png":
+			w.Header().Set("Content-Type", "image/png")
 		case ".html":
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		case ".js":

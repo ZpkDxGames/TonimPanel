@@ -29,7 +29,6 @@ export async function submit(path: string, body: unknown) {
 function go(path: string) {
 	history.pushState(null, "", path);
 	window.dispatchEvent(new PopStateEvent("popstate"));
-	void request("/api/auth/activity", { method: "POST" }).catch(() => undefined);
 }
 function Link(
 	props: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string },

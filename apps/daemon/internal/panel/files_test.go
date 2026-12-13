@@ -41,7 +41,7 @@ func TestFilePolicy(t *testing.T) {
 	}
 	sum := sha256.Sum256([]byte("local-only"))
 	exp := time.Now().Add(time.Hour).Unix()
-	if _, e = store.DB.Exec("INSERT INTO sessions VALUES(?,1,?,?)", sum[:], exp, exp); e != nil {
+	if _, e = store.DB.Exec("INSERT INTO sessions(hash,owner_id,expires,idle) VALUES(?,1,?,?)", sum[:], exp, exp); e != nil {
 		t.Fatal(e)
 	}
 	p, e := New(store, "https://panel.example.com", false, true, nil)
@@ -127,7 +127,7 @@ func TestAuditReads(t *testing.T) {
 	}
 	hash := sha256.Sum256([]byte("lab"))
 	expiry := time.Now().Add(time.Hour).Unix()
-	if _, e = s.DB.Exec("INSERT INTO owner VALUES(1,'lab',x'00',x'00',x'00',-1); INSERT INTO sessions VALUES(?,1,?,?)", hash[:], expiry, expiry); e != nil {
+	if _, e = s.DB.Exec("INSERT INTO owner VALUES(1,'lab',x'00',x'00',x'00',-1); INSERT INTO sessions(hash,owner_id,expires,idle) VALUES(?,1,?,?)", hash[:], expiry, expiry); e != nil {
 		t.Fatal(e)
 	}
 	for i := 0; i < 22; i++ {

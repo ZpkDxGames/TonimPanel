@@ -12,3 +12,11 @@ if (root)
 			<App />
 		</QueryClientProvider>,
 	);
+
+if(import.meta.env.PROD && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js");
+function viewport(){
+ const v=window.visualViewport;
+ document.documentElement.style.setProperty("--keyboard",Math.max(0,innerHeight-(v?.height??innerHeight)-(v?.offsetTop??0))+"px")
+}
+window.visualViewport?.addEventListener("resize",viewport);
+window.visualViewport?.addEventListener("scroll",viewport);

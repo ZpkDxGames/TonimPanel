@@ -258,3 +258,16 @@ type AuditPage struct {
 	Items []ApiAuditEvent `json:"items"`
 	More  bool            `json:"more"`
 }
+
+type Sessions struct {
+	Sessions []Session `json:"sessions"`
+}
+type Session struct {
+	ID      string `json:"id"`
+	Current bool   `json:"current"`
+	Created string `json:"created_at"`
+	Active  string `json:"last_active_at"`
+	Expires string `json:"expires_at"`
+	Idle    string `json:"idle_expires_at"`
+	Agent   string `json:"user_agent"`
+}

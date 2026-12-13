@@ -9,7 +9,7 @@ panel.example.com {
         ?X-Content-Type-Options "nosniff"
         X-Frame-Options "DENY"
         Permissions-Policy "camera=(), microphone=(), geolocation=()"
-        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://{host}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' wss://{host}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
         Referrer-Policy "no-referrer"
     }
 

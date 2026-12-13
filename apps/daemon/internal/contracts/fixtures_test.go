@@ -37,6 +37,7 @@ func TestFixtures(t *testing.T) {
 		"api_audit_event":             &ApiAuditEvent{},
 		"api_auth_login_request":      &ApiAuthLoginRequest{},
 		"api_auth_me":                 &ApiAuthMe{},
+		"api_sessions":                &Sessions{},
 		"api_error":                   &ApiError{},
 		"api_instance_action_request": &ApiInstanceActionRequest{},
 		"api_instance_summary":        &ApiInstanceSummary{},
