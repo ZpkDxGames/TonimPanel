@@ -1,3 +1,12 @@
+import {
+	LayoutDashboard,
+	Terminal,
+	Users,
+	Globe,
+	Folder,
+	Settings2,
+	Server as Rack,
+} from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
 	lazy,
@@ -36,6 +45,7 @@ function Link(
 	return (
 		<a
 			{...props}
+			aria-current={location.pathname === props.href ? "page" : undefined}
 			href={props.href}
 			onClick={(e) => {
 				if (
@@ -96,9 +106,11 @@ export default function Instances({ path }: { path: string }) {
 	);
 }
 function Library({ servers }: { servers: Server[] }) {
+	const modal = useRef<HTMLDialogElement>(null);
+	const [restart, setRestart] = useState(false);
 	const [search, find] = useState(""),
 		[filter, setFilter] = useState(""),
-		[sort, order] = useState<"name" | "status">("name"),
+		[sort, order] = useState<"name" | "status">("status"),
 		[dense, toggle] = useState(false),
 		[error, report] = useState(""),
 		[busy, setBusy] = useState(false);
@@ -108,7 +120,22 @@ function Library({ servers }: { servers: Server[] }) {
 				(!filter || s.status === filter) &&
 				s.name.toLowerCase().includes(search.toLowerCase()),
 		)
-		.sort((a, b) => a[sort].localeCompare(b[sort]));
+		.sort((a, b) => {
+			const priority = [
+				"crashed",
+				"degraded",
+				"starting",
+				"stopping",
+				"restarting",
+				"offline",
+				"online",
+			];
+			return (
+				(sort === "status"
+					? priority.indexOf(a.status) - priority.indexOf(b.status)
+					: 0) || a.name.localeCompare(b.name)
+			);
+		});
 	return (
 		<>
 			<div className="tools">
@@ -128,20 +155,32 @@ function Library({ servers }: { servers: Server[] }) {
 					))}
 				</select>
 				<select
+					value={sort}
 					aria-label="Sort"
 					onChange={(e) => order(e.target.value === "name" ? "name" : "status")}
 				>
 					<option value="name">Name</option>
-					<option value="status">Status</option>
+					<option value="status">Needs attention</option>
 				</select>
 				<button type="button" onClick={() => toggle(!dense)}>
 					{dense ? "Cards" : "Table"}
 				</button>
+				<button
+					type="button"
+					className="primary"
+					onClick={() => modal.current?.showModal()}
+				>
+					+ New Instance
+				</button>
 			</div>
-			<details>
-				<summary>Create instance</summary>
+			<dialog
+				ref={modal}
+				className="creation floating"
+				aria-labelledby="new-title"
+			>
+				<h2 id="new-title">New instance</h2>
 				<form
-					className="tools"
+					id="create"
 					onSubmit={async (e) => {
 						e.preventDefault();
 						if (busy) return;
@@ -156,8 +195,8 @@ function Library({ servers }: { servers: Server[] }) {
 									software: f.get("software"),
 									version: f.get("version"),
 									jar_file: "server.jar",
-									min_ram_mb: Number(f.get("min")),
-									max_ram_mb: Number(f.get("max")),
+									min_ram_mb: Number(f.get("min")) * 1024,
+									max_ram_mb: Number(f.get("max")) * 1024,
 									port: Number(f.get("port")),
 									extra_args: [],
 									exposure: f.get("exposure"),
@@ -200,53 +239,92 @@ function Library({ servers }: { servers: Server[] }) {
 					</label>
 					<label>
 						Port
+						<span className="unit">
+							<input
+								type="number"
+								name="port"
+								min={1024}
+								max={65535}
+								defaultValue={25565}
+								required
+							/>
+							TCP
+						</span>
+					</label>
+					<label>
+						Minimum memory
+						<span className="unit">
+							<input
+								type="number"
+								name="min"
+								min={0.0625}
+								step={0.0625}
+								defaultValue={0.5}
+								required
+							/>
+							GiB
+						</span>
+					</label>
+					<label>
+						Maximum memory
+						<span className="unit">
+							<input
+								type="number"
+								name="max"
+								min={0.0625}
+								step={0.0625}
+								defaultValue={2}
+								required
+							/>
+							GiB
+						</span>
+					</label>
+					<fieldset>
+						<legend>Exposure</legend>
+						<label>
+							<input
+								type="radio"
+								name="exposure"
+								value="private"
+								defaultChecked
+							/>
+							Private loopback
+						</label>
+						<label>
+							<input type="radio" name="exposure" value="public" />
+							Public · reachable from the network
+						</label>
+					</fieldset>
+					<label className="switch">
 						<input
-							type="number"
-							name="port"
-							min={1024}
-							max={65535}
-							defaultValue={25565}
-							required
+							type="checkbox"
+							role="switch"
+							aria-checked={restart}
+							checked={restart}
+							onChange={(e) => setRestart(e.target.checked)}
+							name="restart"
+							aria-label="Auto restart"
 						/>
+						<span>
+							Auto restart<small>Restart automatically after a crash</small>
+						</span>
 					</label>
-					<label>
-						Min MiB
-						<input
-							type="number"
-							name="min"
-							min={64}
-							defaultValue={512}
-							required
-						/>
-					</label>
-					<label>
-						Max MiB
-						<input
-							type="number"
-							name="max"
-							min={64}
-							defaultValue={2048}
-							required
-						/>
-					</label>
-					<label>
-						Exposure
-						<select name="exposure">
-							<option>private</option>
-							<option value="public">
-								public · anyone reaching this host on the selected port
-							</option>
-						</select>
-					</label>
-					<label>
-						<input type="checkbox" name="restart" /> Auto restart
-					</label>
-					<button type="submit" disabled={busy}>
-						Create directory
-					</button>
+					{error && <p role="alert">{error}</p>}
 				</form>
-				{error && <p role="alert">{error}</p>}
-			</details>
+				<footer>
+					<button type="button" onClick={() => modal.current?.close()}>
+						Cancel
+					</button>
+					<button
+						className="primary"
+						type="submit"
+						form="create"
+						disabled={busy}
+					>
+						Create instance
+					</button>
+				</footer>
+			</dialog>
 			{!rows.length ? (
 				<p>
 					{servers.length
@@ -277,18 +355,54 @@ function Library({ servers }: { servers: Server[] }) {
 			) : (
 				<div className="cards">
 					{rows.map((s) => (
-						<Link
-							className="server"
+						<article
+							className="server surface"
 							data-state={s.status}
 							key={s.id}
-							href={`/instances/${s.id}`}
 						>
-							<strong>{s.name}</strong>
-							<span>{s.status}</span>
+							<Link href={`/instances/${s.id}`}>
+								<Rack size={18} />
+								<strong>{s.name}</strong>
+							</Link>
+							<span className="state">{s.status}</span>
 							<small>
-								{s.software} · {s.version} · {s.players.online ?? "—"} players
+								{s.software} · {s.version}
 							</small>
-						</Link>
+							<span>{s.players.online ?? "—"} players</span>
+							{(
+								[
+									["CPU", s.resources.cpu_percent],
+									[
+										"RAM",
+										s.resources.ram_used_bytes === null ||
+										!s.resources.ram_allocated_bytes
+											? null
+											: (100 * s.resources.ram_used_bytes) /
+												s.resources.ram_allocated_bytes,
+									],
+								] as const
+							).map(([label, value]) => (
+								<div key={label}>
+									{label}{" "}
+									{value === null ? (
+										"— Not collected"
+									) : (
+										<>
+											{Math.round(value)}%{" "}
+											<meter
+												max={100}
+												value={Math.min(value, 100)}
+												aria-label={label}
+											/>
+										</>
+									)}
+								</div>
+							))}
+							<div className="tools">
+								<Link href={`/instances/${s.id}/console`}>Logs</Link>
+								<Link href={`/instances/${s.id}/worlds`}>Backups</Link>
+							</div>
+						</article>
 					))}
 				</div>
 			)}
@@ -388,42 +502,9 @@ function Workspace({
 			: "— Not collected";
 	return (
 		<>
-			<div className="tools">
-				<Link href="/instances">Library</Link>
-				<Link href={base}>Dashboard</Link>
-				<Link href={`${base}/console`}>Console</Link>
-				<Link href={`${base}/players`}>Players</Link>
-				<Link href={`${base}/worlds`}>Worlds</Link>
-				<Link href={`${base}/mods`}>Mods &amp; files</Link>
-				<Link href={`${base}/settings`}>Settings</Link>
-			</div>
-			<Suspense fallback={<p>Loading workspace…</p>}>
-				{section === "worlds" && (
-					<Worlds
-						base={`/api${base}`}
-						name={s.name}
-						offline={s.status === "offline"}
-					/>
-				)}
-				{section === "mods" && <Mods base={`/api${base}`} />}
-				{section === "settings" &&
-					(s.software === "velocity" ? (
-						<section className="server">
-							<h2>Velocity settings</h2>
-							<p>
-								Locked proxy bind ·{" "}
-								{s.exposure === "private" ? "127.0.0.1" : "0.0.0.0"}:
-								{s.address.split(":").pop()}
-							</p>
-							<p>Configure routing in velocity.toml on the host.</p>
-						</section>
-					) : (
-						<Settings isPublic={s.exposure === "public"} base={`/api${base}`} />
-					))}
-			</Suspense>
-			<section className="server" data-state={s.status}>
+			<section className="server identity" data-state={s.status}>
 				<h2>{s.name}</h2>
-				<strong>{s.status}</strong>
+				<strong className="state">{s.status}</strong>
 				<button
 					type="button"
 					onClick={async () => {
@@ -437,7 +518,7 @@ function Workspace({
 						{copied ? "Copied" : "Copy"}
 					</span>
 				</button>
-				<div className="tools">
+				<div className="tools power">
 					{!alive && s.status !== "restarting" && (
 						<button type="button" disabled={busy} onClick={() => act("start")}>
 							Start
@@ -570,49 +651,126 @@ function Workspace({
 					<p role="alert">Allocated heaps exceed 21 GiB.</p>
 				)}
 			</section>
-			<div className="cards kpis">
-				{Object.entries({
-					Players: s.players.online ?? "—",
-					Memory:
-						r.ram_used_bytes === null
-							? "—"
-							: `${Math.round(r.ram_used_bytes / 1048576)} MiB`,
-					CPU: r.cpu_percent === null ? "—" : `${r.cpu_percent.toFixed(1)}%`,
-					Uptime: alive ? `${s.uptime_seconds}s` : "—",
-					TPS: metric(s.game_metrics.tps),
-					MSPT: metric(s.game_metrics.mspt_avg, " ms"),
-					"MSPT p95": metric(s.game_metrics.mspt_p95, " ms"),
-					Chunks: metric(s.game_metrics.loaded_chunks),
-					Entities: metric(s.game_metrics.entity_count),
-				}).map(([key, value]) => (
-					<div key={key}>
-						{key}
-						<br />
-						<strong>{value}</strong>
-						{key === "Players" && !consoleOpen && <PlayerTrend data={live} />}
-						{key === "CPU" && (
-							<ProcessTrend
-								key={s.pid ?? "idle"}
-								label={key}
-								unit="%"
-								at={sampledAt}
-								value={r.cpu_percent}
-							/>
-						)}
-						{key === "Memory" && (
-							<ProcessTrend
-								key={s.pid ?? "idle"}
-								label={key}
-								unit="MiB"
-								at={sampledAt}
-								value={
-									r.ram_used_bytes === null ? null : r.ram_used_bytes / 1048576
-								}
-							/>
-						)}
+			<nav className="segments" aria-label="Instance tabs">
+				<Link href="/instances">
+					<Rack size={16} />
+					Library
+				</Link>
+				<Link href={base}>
+					<LayoutDashboard size={16} />
+					Dashboard
+				</Link>
+				<Link href={`${base}/console`}>
+					<Terminal size={16} />
+					Console
+				</Link>
+				<Link href={`${base}/players`}>
+					<Users size={16} />
+					Players
+				</Link>
+				<Link href={`${base}/worlds`}>
+					<Globe size={16} />
+					Worlds
+				</Link>
+				<Link href={`${base}/mods`}>
+					<Folder size={16} />
+					Mods &amp; files
+				</Link>
+				<Link href={`${base}/settings`}>
+					<Settings2 size={16} />
+					Settings
+				</Link>
+			</nav>
+			<Suspense fallback={<p>Loading workspace…</p>}>
+				{section === "worlds" && (
+					<Worlds
+						base={`/api${base}`}
+						name={s.name}
+						offline={s.status === "offline"}
+					/>
+				)}
+				{section === "mods" && <Mods base={`/api${base}`} />}
+				{section === "settings" &&
+					(s.software === "velocity" ? (
+						<section className="server">
+							<h2>Velocity settings</h2>
+							<p>
+								Locked proxy bind ·{" "}
+								{s.exposure === "private" ? "127.0.0.1" : "0.0.0.0"}:
+								{s.address.split(":").pop()}
+							</p>
+							<p>Configure routing in velocity.toml on the host.</p>
+						</section>
+					) : (
+						<Settings isPublic={s.exposure === "public"} base={`/api${base}`} />
+					))}
+			</Suspense>
+			{!section && (
+				<>
+					<div className="cards kpis">
+						{Object.entries({
+							Players: s.players.online ?? "—",
+							Memory:
+								r.ram_used_bytes === null
+									? "—"
+									: `${(r.ram_used_bytes / 1073741824).toFixed(1)} GiB`,
+							CPU:
+								r.cpu_percent === null ? "—" : `${r.cpu_percent.toFixed(0)}%`,
+							Uptime: alive ? `${s.uptime_seconds}s` : "—",
+						}).map(([key, value]) => (
+							<div key={key}>
+								{key}
+								<br />
+								<strong>{value}</strong>
+								{key === "Players" && <PlayerTrend data={live} />}
+								{key === "CPU" && (
+									<ProcessTrend
+										key={s.pid ?? "idle"}
+										label={key}
+										unit="%"
+										at={sampledAt}
+										value={r.cpu_percent}
+									/>
+								)}
+								{key === "Memory" && (
+									<ProcessTrend
+										key={s.pid ?? "idle"}
+										label={key}
+										unit="MiB"
+										at={sampledAt}
+										value={
+											r.ram_used_bytes === null
+												? null
+												: r.ram_used_bytes / 1048576
+										}
+									/>
+								)}
+							</div>
+						))}
 					</div>
-				))}
-			</div>
+					{!s.capabilities.deep_metrics_adapter ? (
+						<div className="surface device">
+							Deep metrics unavailable · No adapter heartbeat
+						</div>
+					) : (
+						<div className="cards engine">
+							{Object.entries({
+								TPS: metric(s.game_metrics.tps),
+								MSPT: metric(s.game_metrics.mspt_avg, " ms"),
+								"MSPT p95": metric(s.game_metrics.mspt_p95, " ms"),
+								Chunks: metric(s.game_metrics.loaded_chunks),
+								Entities: metric(s.game_metrics.entity_count),
+							}).map(([key, value]) => (
+								<div key={key}>
+									{key}
+									<br />
+									<strong>{value}</strong>
+								</div>
+							))}
+						</div>
+					)}
+				</>
+			)}
 			{playersOpen && (
 				<Suspense fallback={<p>Loading players…</p>}>
 					<Players

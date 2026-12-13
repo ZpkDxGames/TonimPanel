@@ -313,6 +313,9 @@ export default function Console({
 				>
 					<input
 						aria-label="Command"
+						enterKeyHint="send"
+						autoCorrect="off"
+						autoCapitalize="off"
 						placeholder={
 							writable
 								? "Enter command"

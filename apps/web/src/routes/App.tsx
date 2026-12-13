@@ -54,8 +54,8 @@ export function App() {
 	});
 	const [path, setPath] = useState(location.pathname);
 	const [page, setPage] = useState<Page>(selected),
-		[light, setLight] = useState(
-			() => localStorage.getItem("theme") === "light",
+		[light, applyLight] = useState(
+			() => document.documentElement.dataset.theme === "light",
 		),
 		[collapsed, setCollapsed] = useState(
 			() => localStorage.getItem("sidebar") === "compact",
@@ -64,11 +64,46 @@ export function App() {
 		[filter, setFilter] = useState(""),
 		[error, setError] = useState(""),
 		[busy, setBusy] = useState(false);
+	function setLight(value: boolean) {
+		localStorage.setItem("theme", value ? "light" : "dark");
+		applyLight(value);
+	}
+	const [offline, network] = useState(!navigator.onLine);
+	useEffect(() => {
+		const sync = () => network(!navigator.onLine);
+		window.addEventListener("online", sync);
+		window.addEventListener("offline", sync);
+		return () => {
+			window.removeEventListener("online", sync);
+			window.removeEventListener("offline", sync);
+		};
+	}, []);
+	useEffect(() => {
+		if (!me.data) return;
+		let last = -Infinity;
+		const touch = (event: Event) => {
+			if (
+				!event.isTrusted ||
+				document.hidden ||
+				performance.now() - last < 300000
+			)
+				return;
+			last = performance.now();
+			void request("/api/auth/activity", { method: "POST" }).catch(() =>
+				setError("Session refresh failed."),
+			);
+		};
+		window.addEventListener("keydown", touch);
+		window.addEventListener("pointerdown", touch);
+		return () => {
+			window.removeEventListener("keydown", touch);
+			window.removeEventListener("pointerdown", touch);
+		};
+	}, [me.data]);
 	const dialog = useRef<HTMLDialogElement>(null),
 		drawerRef = useRef<HTMLDialogElement>(null);
 	useEffect(() => {
 		document.documentElement.dataset.theme = light ? "light" : "dark";
-		localStorage.setItem("theme", light ? "light" : "dark");
 	}, [light]);
 	useEffect(() => {
 		const change = () => {
@@ -96,6 +131,13 @@ export function App() {
 	}, [drawer]);
 	const expired =
 		health.error instanceof RequestError && health.error.status === 401;
+	if (offline)
+		return (
+			<main className="login">
+				<h1>Offline</h1>
+				<p>Reconnect to see live server status.</p>
+			</main>
+		);
 	if (me.isPending)
 		return (
 			<main className="login" aria-busy="true">
@@ -151,17 +193,22 @@ export function App() {
 					[LayoutDashboard, Activity, Terminal, History, Settings][i] ??
 					Terminal;
 				return (
-					<button
-						type="button"
+					<a
+						href={routes[p]}
 						key={p}
 						aria-label={p}
 						title={p}
 						aria-current={p === page ? "page" : undefined}
-						onClick={() => navigate(p)}
+						onClick={(e) => {
+							if (!e.metaKey && !e.ctrlKey) {
+								e.preventDefault();
+								navigate(p);
+							}
+						}}
 					>
 						<Icon size={18} />
 						<span>{p}</span>
-					</button>
+					</a>
 				);
 			})}
 		</nav>
@@ -187,10 +234,10 @@ export function App() {
 			<aside>
 				<Brand />
 				{navigation}
-				<HostPill hostname={h?.hostname ?? "—"} />
 			</aside>
+			<div className="bottom">{navigation}</div>
 			<div className="workspace">
-				<header>
+				<header className="floating">
 					<button
 						type="button"
 						className="menu"
@@ -215,6 +262,12 @@ export function App() {
 					<span className="crumb">
 						{h?.hostname ?? "—"} / {page}
 					</span>
+					<details className="pulse">
+						<summary>Host · {h ? "Running" : "Unknown"}</summary>
+						<div className="floating">
+							<HostPill hostname={h?.hostname ?? "—"} />
+						</div>
+					</details>
 					<button
 						type="button"
 						title="Search navigation"

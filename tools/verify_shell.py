@@ -27,7 +27,7 @@ import sys
 final="--final" in sys.argv
 files="--files" in sys.argv
 management="--management" in sys.argv
-instances=final or files or management or "--instances" in sys.argv
+instances="--slice7" in sys.argv or final or files or management or "--instances" in sys.argv
 reads,posts=[],[]
 binary = Path(os.getenv("QA_BINARY","apps/daemon/mcpanel")).resolve()
 evidence = Path("qa-output") / ("final" if final else "files" if files else "management" if management else "console" if instances else "overview")
@@ -70,6 +70,8 @@ with tempfile.TemporaryDirectory() as temp:
             for name, value in response.getheaders():
                 if name.lower() not in ("transfer-encoding", "connection"):
                     self.send_header(name, value)
+            if "--slice7" in sys.argv:
+                self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' wss://"+self.headers["Host"]+"; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(response.read())
             upstream.close()
@@ -131,6 +133,11 @@ with tempfile.TemporaryDirectory() as temp:
                     ws.on("framereceived",receive)
             page.on("websocket",watch_socket)
             page.on("request",lambda req: polls.append(time.monotonic()) if req.url.endswith("/api/vps/telemetry/latest") else None)
+            violations=[]
+            if "--slice7" in sys.argv:
+                page.on("console",lambda m: violations.append(m.type) if "content security policy" in m.text.lower() else None)
+                page.on("request",lambda r: violations.append("external") if not r.url.startswith(origin+"/") else None)
+                page.on("pageerror",lambda e:violations.append(type(e).__name__))
             page.goto(origin+"/overview")
             page.get_by_label("Username").fill("lab-owner")
             page.get_by_label("Password").fill(password)
@@ -140,6 +147,11 @@ with tempfile.TemporaryDirectory() as temp:
             page.get_by_label("Authenticator code").fill(f"{code:06}")
             page.keyboard.press("Enter")
             page.get_by_text("Running", exact=True).wait_for()
+            if "--slice7" in sys.argv:
+                from verify_seven import check
+                check(page,origin,ctx,violations,sockets,frames)
+                browser.close()
+                sys.exit(0)
             if "--stale" in sys.argv:
                 host=page.locator(".host")
                 host.get_by_text("connected · Live",exact=True).wait_for()

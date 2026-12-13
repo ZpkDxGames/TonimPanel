@@ -24,7 +24,23 @@ export const ApiAuthLoginRequest = z
 	})
 	.strict();
 
-export const Sessions=z.object({sessions:z.array(z.object({id:z.string().regex(/^[0-9a-f]{32}$/),current:z.boolean(),created_at:timestamp,last_active_at:timestamp,expires_at:timestamp,idle_expires_at:timestamp,user_agent:z.string().max(320)}).strict())}).strict();
+export const Sessions = z
+	.object({
+		sessions: z.array(
+			z
+				.object({
+					id: z.string().regex(/^[0-9a-f]{32}$/),
+					current: z.boolean(),
+					created_at: timestamp,
+					last_active_at: timestamp,
+					expires_at: timestamp,
+					idle_expires_at: timestamp,
+					user_agent: z.string().max(320),
+				})
+				.strict(),
+		),
+	})
+	.strict();
 export const ApiAuthMe = z
 	.object({
 		username: z.string(),
@@ -482,7 +498,7 @@ export const fixtures = {
 	api_audit_event: ApiAuditEvent,
 	api_auth_login_request: ApiAuthLoginRequest,
 	api_auth_me: ApiAuthMe,
-api_sessions:Sessions,
+	api_sessions: Sessions,
 	api_error: ApiError,
 	api_instance_action_request: ApiInstanceActionRequest,
 	api_instance_summary: ApiInstanceSummary,
