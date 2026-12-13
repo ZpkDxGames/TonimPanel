@@ -2,6 +2,7 @@ name: Verify TonimPanel
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
 permissions:
@@ -39,3 +40,30 @@ jobs:
           go vet ./...
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mcpanel-linux-arm64 ./cmd/mcpanel
       - run: bash -n deploy/install-or-update.sh
+      - name: Hash ARM64 executable
+        working-directory: apps/daemon
+        run: sha256sum mcpanel-linux-arm64 > mcpanel-linux-arm64.sha256
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: linux-arm64
+          if-no-files-found: error
+          path: |
+            apps/daemon/mcpanel-linux-arm64
+            apps/daemon/mcpanel-linux-arm64.sha256
+  release:
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-arm64
+      - name: Publish verified tag assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c mcpanel-linux-arm64.sha256
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes mcpanel-linux-arm64 mcpanel-linux-arm64.sha256

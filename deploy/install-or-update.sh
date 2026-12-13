@@ -22,6 +22,11 @@ check_binary(){
     grep -q 'LOAD' <<<"$ph" && ! grep -Eq 'INTERP|DYNAMIC' <<<"$ph" &&
     ! grep -q NEEDED <<<"$dynamic" || fail 'Expected a static AArch64 ELF executable'
 }
+[[ -f $1.sha256 && ! -L $1.sha256 ]] || fail 'Expected adjacent .sha256'
+read -r expected _ < "$1.sha256"
+[[ $expected =~ ^[0-9a-f]{64}$ ]] || fail 'Invalid digest'
+verify(){ [[ $(sha256sum < "$1" | cut -d' ' -f1) == "$expected" ]] || fail 'Artifact checksum mismatch'; }
+verify "$1"
 check_binary "$1"
 app=$root/opt/mcpanel
 etc=$root/etc/mcpanel
@@ -59,8 +64,29 @@ tmp=$(mktemp "$app/.binary.XXXXXXXX")
 utmp=$(mktemp "$(dirname "$unit")/.unit.XXXXXXXX")
 trap 'rm -f -- "$tmp" "$utmp"' EXIT
 install -m 0755 "$1" "$tmp"
+verify "$tmp"
 check_binary "$tmp"
 install -m 0644 "$src/mcpanel.service.example" "$utmp"
+grep -qx 'PANEL_DATA_DIR=/var/lib/mcpanel' "$envfile" || fail 'Only standard database location supported'
+[[ $(grep -c '^PANEL_DATA_DIR=' "$envfile") == 1 ]] || fail 'Ambiguous data directory'
+data=$root/var/lib/mcpanel
+if [[ -e $app/mcpanel || -e $data/panel.db ]];then
+  if [[ -z $root ]];then
+    [[ $(systemctl show -p ActiveState --value mcpanel.service) == inactive ]] || fail 'Stop the fleet and service before updating'
+  fi
+  install -d -m 0700 "$root/var/backups/mcpanel"
+  backup=$(mktemp -d "$root/var/backups/mcpanel/update.XXXXXXXX")
+  if [[ -e $app/mcpanel ]];then cp -p "$app/mcpanel" "$backup/mcpanel";fi
+  for file in panel.db panel.db-wal panel.db-shm;do
+    [[ ! -L $data/$file ]] || fail 'Unexpected database link'
+    if [[ -e $data/$file ]]; then
+      [[ -f $data/$file && $(stat -c %h "$data/$file") == 1 ]] || fail 'Unsafe database file'
+      cp -p --no-dereference "$data/$file" "$backup/$file"
+    fi
+  done
+  sync -f "$backup"
+  echo "Offline backup saved in $backup"
+fi
 mv -Tf -- "$utmp" "$unit"
 mv -Tf -- "$tmp" "$app/mcpanel"
 if [[ -n $root ]];then echo 'Staged files only';exit 0;fi

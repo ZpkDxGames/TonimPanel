@@ -133,3 +133,9 @@ Schema 6 separates random public revocation IDs from authentication hashes. Lega
 ## ADR-021 — Static-only progressive shell
 
 Use a system-aware local pre-paint script and external fonts. The worker fetches only same-origin static paths without credentials. Never intercept API calls, upgrades or document navigation. Report disconnection in an already loaded app. Cold offline authenticated access is intentionally unavailable. Future routes have no navigation until backed by actual features.
+
+## ADR-022 — Operator shortcuts and update boundaries
+
+Pinned instance IDs and display choices are local browser preferences. Use the most recently selected existing instance for phone shortcuts and ask for a choice when unavailable. Count process CPU in units of one logical core. Display process RSS and configured maximum heap as separate quantities. In-memory readings expire with the workspace or process. Label retained adapter samples stale and never use them for live threshold decisions.
+
+Main pushes retain the static ARM64 binary and checksum. A version-tag push can publish them after verification, with write scope isolated to that job. The installer requires an adjacent digest, an offline existing installation, and private backup space. Keep a separate trusted release digest. The operator controls graceful shutdown, application checks, and any rollback. Validate in isolation with bash tools/verify_stage.sh followed by the path to the static ARM64 build.
