@@ -1,18 +1,35 @@
 # Golden JSON Contracts (`contracts/fixtures/`)
 
-These JSON files are the **single source of truth** for API and WebSocket payloads shared between `apps/daemon` (Go) and `apps/web` (TypeScript + Zod).
+These JSON files are the **single source of truth** for API and WebSocket payloads shared between `apps/daemon` (Go) and `apps/web` (TypeScript + Zod), and, for the `api_bridge_*` fixtures, `apps/bridge` (Java).
 
 ## Enforcement Rules
 1. Every `.json` file in `contracts/fixtures/` MUST have:
    - A Go unit test in `apps/daemon` verifying lossless `json.Unmarshal` -> `json.Marshal` round-trip against the Go struct.
    - A Vitest unit test in `apps/web` verifying `schema.parse(fixture)` passes with strict Zod schemas.
+   - For `api_bridge_*` fixtures only: a JUnit test in `apps/bridge` verifying the plugin's serialized payload matches the fixture's field names, types, and bounds.
 2. Never add, rename, or remove a JSON field in Go or TypeScript without updating the matching fixture file first and running both test suites.
 3. Timestamps are always RFC 3339 UTC strings (`YYYY-MM-DDTHH:MM:SS[.fraction]Z, 1–9 fractional digits when present`). Memory/disk/network sizes are unsigned integers in raw bytes (formatted in UI as binary `GiB` or decimal `GB` per `SKILL.md`).
+4. Zod schemas and Go decoders are **strict**: unknown fields are failures (`.strict()` / `DisallowUnknownFields`). A fixture without a matching test is a failing build.
+5. Phase 2 secret rule: secrets (webhook URLs, bot tokens, bridge credentials) appear in **request** fixtures only as obviously fake write-only values and NEVER appear in any **response** fixture, including masked-but-reversible forms (see Slice 9).
 
 ## Canonical Enums
 - **Instance Status (server-confirmed):** `offline` | `starting` | `online` | `degraded` | `stopping` | `restarting` | `crashed` (Note: `unknown` is strictly client-derived when WebSocket/API connectivity is lost).
 - **Telemetry History Ranges:** `15m` | `1h` | `6h` | `24h` | `7d`
 - **Log Levels:** `DEBUG` | `INFO` | `WARN` | `ERROR` | `FATAL`
+- **Job Kind (Slice 8):** `start` | `stop` | `restart` | `backup` | `verify` | `command` | `macro`
+- **Job Outcome (Slice 8):** `queued` | `running` | `success` | `failure` | `skipped`
+- **Job Skip/Failure Reason (Slice 8):** `locked` | `disk_floor` | `maintenance` | `catch_up_skipped` | `daemon_shutdown` | `interrupted` | `timeout` | `backup_failed` | `rejected` (null on success)
+- **Job Trigger (Slice 8):** `schedule` | `manual` | `macro` | `fleet`
+- **Macro Step Type (Slice 8):** `command` | `wait` | `broadcast` | `action`
+- **Fleet Action (Slice 8):** `start` | `stop` | `restart` | `backup`
+- **Alert Channel Kind (Slice 9):** `discord` | `telegram` | `webhook`
+- **Alert Event Kind (Slice 9):** `instance_crashed` | `instance_offline` | `instance_recovered` | `cpu_high` | `memory_low` | `disk_low` | `swap_pressure` | `backup_failed` | `schedule_skipped` | `telemetry_stale` | `bridge_stale`
+- **Alert Delivery Status (Slice 9):** `delivered` | `failed` | `suppressed_cooldown` | `suppressed_maintenance` | `rate_limited` | `dropped_queue_full`
+- **Alert Delivery Error Category (Slice 9, never raw errors):** `blocked_destination` | `timeout` | `dns` | `tls` | `http_4xx` | `http_5xx` | `invalid_config` (null on success)
+- **Config File Type (Slice 9):** `properties` | `yaml` | `toml` | `json`
+- **Config Rejection Reason (Slice 9):** `daemon_owned` | `secret_file` | `not_allowlisted` | `too_large` | `invalid_encoding` | `invalid_syntax`
+- **Log Truncation Reason (Slice 9):** `max_bytes` | `max_lines` | `max_line_length` | `compressed_cap` (null when not truncated)
+- **Bridge Platform (Slice 10):** `paper` | `velocity`
 
 ## Slice 2 availability
 
@@ -33,3 +50,70 @@ Disabled unless PANEL_ADAPTER_PORT is a numeric port 1024–65535. Use a distinc
 From a trusted process every 1–5 seconds send POST /api/internal/adapter/metrics to the dedicated loopback listener with Content-Type application/json and Authorization Bearer followed by one space and the exact file contents. See fixtures/api_adapter_metrics.json for the complete flat object. No cookies or Origin. Maximum 4096 bytes. Supply nonnegative TPS up to 10000, mean and 95th percentile milliseconds per tick up to 3600000, and safe nonnegative integer chunk and entity counts. Success returns 204, invalid data 400, denied or inactive 403. No plugin dependency. At ten seconds without a valid sample or on process exit, readings become null. The panel projects values through authenticated summaries only.
 
 GET /api/audit follows the protected passive read policy. Optional instance_id, action and outcome filters are exact matches. Results use api_audit_page, ordered by descending insertion ID. When more is true supply before equal to the last ID to fetch the next 20 rows. Panel-wide events have an empty instance_id. Outcomes are requested, success or failure. Summaries omit command contents and file data.
+
+---
+
+# Phase 2 (Slices 7–10)
+
+All Phase 2 routes pass through the same middleware as v0.1.0: passive GETs require exactly one same-origin `Sec-Fetch-Site`, an optional single exact `Origin`, and a read-only authenticated lookup that never refreshes session idle; mutations require both exact headers and authentication. Common status codes: successful mutations return 204 unless stated; invalid payload 400; protected/denied/rejected confirmation 403; conflict, lock held, or stale revision 409; payload too large 413; rate limited 429 with `retry_after_seconds`; unavailable dependency 503. Error bodies are typed (`{"error": {"code": "...", "message": "..."}}`) and never contain stack traces, raw OS or network errors, absolute paths, or secrets.
+
+Audit additions (see `api_audit_page`): new `action` values `schedule_create`, `schedule_update`, `schedule_delete`, `schedule_run`, `macro_save`, `macro_delete`, `macro_run`, `fleet_action`, `maintenance_set`, `alerts_config`, `alert_test`, `log_read`, `config_preview` (not audited when read-only), `config_save`, `bridge_enroll`, `bridge_chat_send`. Summaries contain identifiers and key names only; never command bodies, config values, webhook URLs, tokens, or chat content.
+
+## Slice 7: Sliding sessions and revocation
+
+GET /api/auth/sessions returns api_sessions.json (active only, opaque public IDs, UTC timestamps, sanitized user agent). DELETE /api/auth/sessions/{id} revokes one and POST /api/auth/sessions/revoke-all revokes all including current. Both return 204 and require mutation protections. POST /api/auth/activity records explicit interaction only. Later contracts below are reserved until their slice.
+
+## Slice 8: Scheduler, Macros, Fleet & Maintenance
+
+Fixtures: `api_schedules.json`, `api_schedule_create.json`, `api_schedule_run.json`, `api_macros.json`, `api_fleet_action.json`, `api_maintenance_state.json`.
+
+**Schedules.** `GET /api/schedules` returns `api_schedules`: `{ "schedules": [ ... ], "maintenance": <api_maintenance_state summary> }`. Each schedule:
+`id` (string), `name` (1–64 chars), `instance_id` (string; empty string means "all instances", i.e. fleet scope), `kind` (Job Kind), `cron` (5-field expression), `timezone` (IANA name), `enabled` (bool), `catch_up` (`skip` | `run_once`), `options` (object, see below), `next_run_at` (RFC 3339 or null when disabled/in maintenance), `last_run` (object or null: `run_id`, `started_at`, `finished_at` nullable, `outcome`, `reason` nullable), `created_at`, `updated_at`.
+`options` is a strict, kind-specific object: `stop`/`restart` accept `countdown_seconds` (0–300), `grace_timeout_seconds` (10–300) and `broadcast_message` (≤ 128 chars); `backup` accepts `world` (name), `verify_after` (bool), `keep_last` (1–100), `min_free_bytes` (unsigned) and `restart_after` (bool) with `continue_on_failure` (bool); `command` accepts `command` (≤ 256 chars, write-only, **returned as `null` and `"has_command": true` in responses**); `macro` accepts `macro_id`. Unknown options are rejected.
+
+**Create/update.** `POST /api/schedules` takes `api_schedule_create` and returns `201` with the created schedule (matching a single `api_schedules` element). `PATCH /api/schedules/{id}` takes the same shape with all fields optional (the same `api_schedule_create.json` fixture carries the create body under `create` and a partial update body under `patch`). `DELETE /api/schedules/{id}` requires `{"confirm_name": "<exact schedule name>"}` and returns 204. Cron must have a next occurrence within 366 days; invalid cron or timezone returns 400.
+
+**Run now.** `POST /api/schedules/{id}/run` returns `api_schedule_run`: `{ "run_id", "schedule_id", "instance_id", "kind", "trigger", "outcome", "reason", "queued_at", "started_at", "finished_at", "message" }` with `202` when accepted, or `409` with `reason: "locked"` when the instance holds an active job. `message` is bounded, redacted text (never command bodies). `GET /api/schedules/{id}/runs?before=` pages run history using the same descending-ID convention as audit (20 per page, `more` flag), using the `api_schedule_run` shape inside `{ "runs": [...], "more": bool }`.
+
+**Job locking contract.** At most one non-terminal job per instance. Scheduled collisions become `outcome: "skipped", reason: "locked"` rows (visible in history); interactive collisions return 409. Disk-floor failures become `skipped / disk_floor`. During maintenance, scheduled runs become `skipped / maintenance`. Run progress is pushed on the shared WebSocket as frame type `job` carrying the `api_schedule_run` shape.
+
+**Macros.** `GET /api/macros` returns `api_macros`: `{ "macros": [ { "id", "name", "steps": [...], "created_at", "updated_at" } ] }`. A step is `{ "type": "command"|"wait"|"broadcast"|"action", ... }` with: `command` → `command` (write-only, returned as `null` with `"has_text": true`), `broadcast` → `message` (≤ 128 chars), `wait` → `seconds` (1–300), `action` → `action` (`start`|`stop`|`restart`) plus `countdown_seconds`. Max 32 steps; macros cannot reference macros. `POST /api/macros` and `PUT /api/macros/{id}` take the same shape (no `id`/timestamps) and return 204/`201` as for other resources; `DELETE` requires `confirm_name`. `POST /api/macros/{id}/run` takes `{"instance_id": "..."}` and returns an `api_schedule_run` with `trigger: "macro"`.
+
+**Fleet actions.** `POST /api/fleet/actions` takes `api_fleet_action`: `{ "action": "start"|"stop"|"restart"|"backup", "instance_ids": ["..."], "countdown_seconds": 0, "max_concurrent": 1, "confirm_phrase": "" }`. An empty `instance_ids` array means every instance (rejected unless `confirm_phrase` is exactly `"<action> <N> instances"` where N is the resolved instance count; for `stop`, `restart` and `backup` across more than one instance this phrase is always required). The response is `202` with `{ "fleet_run_id", "action", "runs": [ <api_schedule_run per instance> ] }`; instances that are locked or in maintenance appear with `outcome: "skipped"` and a reason. `max_concurrent` is clamped 1–4 by the daemon. The response never includes `kill` (fleet kill is not offered).
+
+**Maintenance.** `GET /api/maintenance` returns `api_maintenance_state`: `{ "enabled": bool, "scope": "host"|"instances", "instance_ids": [...], "reason": "" (≤ 128 chars), "started_at": RFC 3339|null, "ends_at": RFC 3339|null, "suppresses": { "schedules": bool, "alerts": bool, "fleet_start": bool } }`. `PUT /api/maintenance` takes the same shape (without `started_at`; the daemon sets it) and returns 204. `ends_at` is optional auto-expiry (max 7 days) and the daemon clears the state on expiry. Manual owner actions are never blocked by maintenance.
+
+## Slice 9: Alerts
+
+Fixtures: `api_alerts_config.json`, `api_alert_test.json`, `api_alert_history.json`.
+
+**Config (masked).** `GET /api/alerts/config` returns `api_alerts_config`: `{ "channels": [ { "id", "name", "kind", "enabled", "destination_masked", "has_secret": true, "events": [Alert Event Kind], "cooldown_seconds", "min_interval_seconds", "created_at", "updated_at" } ], "defaults": { "cooldown_seconds": 300, "max_per_hour": 30 } }`. **`destination_masked` is a truncated display form only** (e.g. `"https://discord.example.com/…"`, host plus ellipsis, and at most the final 4 characters of the path/token as `…abcd`), never a reversible or full URL, and Telegram chat/bot tokens are reported only as `has_secret: true` with `destination_masked` such as `"telegram:chat •••• 1234"`. The fixture MUST NOT contain any string that, concatenated, forms a working URL or token, and the Go and TS tests assert that no string value in an `api_alerts_config` response matches a full webhook/token pattern.
+**Write.** `PUT /api/alerts/config` takes the config with each channel carrying write-only `webhook_url` (discord/webhook) or `bot_token` + `chat_id` (telegram). **Omitting the secret field on an existing channel keeps the stored secret; sending an empty string is rejected; a new value replaces it.** `events`, `cooldown_seconds` (30–86400) and `min_interval_seconds` are validated. The destination is validated at save time with the SSRF-guarded resolver (blocked ranges yield `400` with `code: "blocked_destination"`), and re-validated at connect time. Success returns 204.
+**Test.** `POST /api/alerts/test` takes `api_alert_test` request `{ "channel_id": "..." }` and returns `200` with the result `{ "channel_id", "status": "delivered"|"failed"|"rate_limited", "error_category": null|<category>, "duration_ms", "tested_at" }`. The result never contains the URL, token, response body, status text, or raw error. Rate limited to one test per channel per 10 s (`429`).
+**History.** `GET /api/alerts/history?before=` returns `api_alert_history`: `{ "alerts": [ { "id", "channel_id", "channel_name", "event_kind", "instance_id" (empty for host-wide), "status", "error_category", "attempts", "suppressed_count", "occurred_at", "delivered_at" } ], "more": bool }`, 20 per page, descending ID. Message bodies are not stored; destinations are never included. Suppressed/rate-limited/dropped events are recorded with their `status` so flapping is visible. WebSocket frame type `alert` pushes new history rows.
+
+## Slice 9: Rotated Logs & Config Editor
+
+Fixtures: `api_logs_list.json`, `api_logs_read.json`, `api_config_preview.json`, `api_config_save.json`.
+
+All paths below are relative to `/api/instances/{id}/`. All file access goes through the `openat2` jail; user input is a basename from the daemon's own listing, never a free path.
+
+**List.** `GET logs` returns `api_logs_list`: `{ "files": [ { "name", "kind": "current"|"rotated", "compressed": bool, "size_bytes", "uncompressed_size_bytes": null|uint (known only when cheaply available), "modified_at" } ] }`, newest first, only allowlisted names (`latest.log`, `debug.log`, `YYYY-MM-DD-N.log.gz`, and per-software equivalents).
+**Read.** `GET logs/read?name=&cursor=&limit=&level=&q=` returns `api_logs_read`: `{ "name", "revision", "lines": [ { "n", "level": <Log Level>|null, "text" } ], "next_cursor": null|string, "truncated": bool, "truncated_reason": null|<Log Truncation Reason>, "bytes_read", "limits": { "max_bytes", "max_lines", "max_line_length" } }`. `revision` encodes file identity (name, size, mtime); a changed file on a later cursor returns `409`. `limit` is clamped to the daemon's `max_lines` (default 5,000) and decompression is streaming with the byte/line/line-length caps shown in `limits`. Lines longer than the cap are truncated and flagged by the client's ellipsis marker in `text`. `q` is a literal substring filter, not a regex. Control characters other than ANSI/`§` are stripped server-side.
+**Download.** `GET logs/download?name=` returns `application/octet-stream` with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
+
+**Config preview.** `POST config/preview` takes `{ "path": "<allowlisted file name>", "type": <Config File Type>, "revision": "<revision from read>", "content": "<full new text>" }` and returns `api_config_preview` with `200` and no disk writes: `{ "path", "revision", "diff": { "format": "unified", "hunks": [ { "old_start", "old_lines", "new_start", "new_lines", "lines": [ { "op": "context"|"add"|"del", "text" } ] } ], "added", "removed" }, "validation": { "valid": bool, "errors": [ { "line", "code", "message" } ], "warnings": [ ... ] }, "locked_keys": [ "server-ip", ... ], "changed_keys": [ "motd", ... ], "rejected": null|{ "reason": <Config Rejection Reason>, "keys": [...] } }`. Values of secret-looking keys are rendered as `"••••"` in diff `text`. A preview that touches a daemon-owned key still returns `200` with `valid: false` and `rejected.reason: "daemon_owned"` so the UI can explain, and the same change is a `403` on save.
+**Config save.** `PUT config` takes `api_config_save`: `{ "path", "type", "revision", "content" }` and returns `204`. The daemon re-validates, rejects daemon-owned keys and secret files with `403` (`reason` typed), a stale `revision` with `409`, oversize/invalid content with `400`/`413`, and writes atomically (same-directory temp file, `fsync`, `rename`, directory `fsync`). `GET config?path=` returns `{ "path", "type", "revision", "content", "locked_keys": [...] }` with secret-looking values masked as `"••••"`; masked values in a saved body mean "unchanged" and are restored server-side, never written literally.
+**Daemon-owned keys** (always rejected, matched on normalized key names): `server-ip`, `server-port`, `management-server-*`, `bind`, `forwarding-secret-file`. Secret files (`forwarding.secret`, `*.secret`, keystores, `.env`, daemon data dir) are not readable or writable through this API.
+
+## Slice 10: TonimBridge (Paper & Velocity)
+
+Fixtures: `api_bridge_telemetry.json`, `api_bridge_chat_event.json`, `api_bridge_chat_send.json`. These three are validated by `apps/daemon`, `apps/web`, **and** `apps/bridge`.
+
+**Enrollment & transport.** Disabled unless `PANEL_BRIDGE_PORT` is a numeric port 1024–65535, distinct from `PANEL_ADAPTER_PORT` and every other listener. The daemon binds `tcp4 127.0.0.1` only. Never reverse-proxy this port. Enroll with `/opt/mcpanel/mcpanel init-bridge INSTANCE_ID` as the service user: it generates a per-instance 256-bit random credential in `PANEL_DATA_DIR/bridge-INSTANCE_ID.secret` (0600, no overwrite); SQLite stores only a SHA-256 verifier; the trusted plugin reads the file directly from outside the instance tree. Never place the credential in browser settings, arguments, logs, git, or instance files other than the plugin's own protected read of that file. Rotation and deletion follow the adapter procedure. All plugin→panel requests use `Content-Type: application/json` and `Authorization: Bearer <exact file contents>`, no cookies, no `Origin`, loopback peers only. Codes: success 204, invalid data 400, denied/inactive 403, too large 413, rate limited 429.
+
+**Telemetry.** `POST /api/internal/bridge/telemetry` every 1–5 seconds, max 8192 bytes, body `api_bridge_telemetry`: `{ "platform": "paper"|"velocity", "plugin_version", "sent_at", "tps": null|number (0–10000, null on velocity), "mspt_mean": null|number (0–3600000), "mspt_p95": null|number (0–3600000), "players_online": uint, "players_max": null|uint, "chunks_loaded": null|uint, "entities": null|uint, "worlds": [ { "name", "players", "chunks", "entities" } ] (max 16; empty on velocity), "backends": [ { "name", "players", "online": bool } ] (velocity only; max 64; empty on paper) }`. Counts are safe nonnegative integers. At ten seconds without a valid sample or on process exit, bridge-derived readings become `null`; the panel projects them through authenticated summaries only (`—` "Not collected" in the UI).
+
+**Chat events (plugin → panel).** `POST /api/internal/bridge/chat` max 2048 bytes, body `api_bridge_chat_event`: `{ "kind": "chat"|"join"|"quit"|"death", "occurred_at", "player": { "uuid", "name" }, "message": "" (≤ 256 chars; empty for non-chat kinds), "server": "" (backend name on velocity) }`. Names and messages are untrusted display text: stored and delivered capped, control characters stripped, rendered by the UI as escaped text only. The daemon fans accepted events out on the shared authenticated WebSocket as frame type `chat` with per-instance daemon-lifetime sequences (clients discard duplicate sequences on reconnect), and keeps a bounded in-memory ring (default 500 events) which is not written to SQLite.
+
+**Chat send (panel → game).** `POST /api/instances/{id}/chat` (owner session, both exact headers) takes `api_bridge_chat_send`: `{ "message": "<1–256 chars>", "target": "all" }` and returns 204 once queued for the bridge, or `503` when the bridge is not connected (never falls back to console `say`). Rate limited; audited without the message content. The plugin retrieves queued messages from `GET /api/internal/bridge/outbox` (bearer-authenticated, long-poll ≤ 25 s, returns `{ "messages": [ { "id", "message", "queued_at" } ] }`, max 16 per response) and broadcasts them using non-blocking APIs; delivery acknowledgements use `POST /api/internal/bridge/outbox/ack` with `{ "ids": [...] }`. The plugin applies the same limits and runs all network calls off the server main/event-loop thread with a ≤ 1 s connect and ≤ 2 s request timeout (a panel outage can never lag the game).
