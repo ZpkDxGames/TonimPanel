@@ -258,3 +258,65 @@
 	font-size: 11px;
 	margin-bottom: 8px;
 }
+
+.workspace:has(.operations) .hero {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 14px;
+	padding: 8px 15px;
+	margin: 0 0 12px;
+	min-height: 0;
+	color: var(--ops-ink);
+	background: var(--ops-plane);
+	border: 1px solid var(--ops-edge);
+	border-radius: 14px;
+}
+.workspace:has(.operations) .hero :is(h2, .eyebrow, output, dl, dt, dd) {
+	margin: 0;
+	padding: 0;
+}
+.workspace:has(.operations) .hero h2 {
+	font-size: 15px;
+}
+.workspace:has(.operations) .hero dl {
+	display: flex;
+	gap: 12px;
+	border: 0;
+	margin-inline-start: auto;
+}
+.workspace:has(.operations) .hero dl div {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+}
+.workspace:has(.operations) .hero :is(.eyebrow, dt, dd, output) {
+	font-size: 12px;
+}
+.workspace:has(.operations) .hero .numeric {
+	min-width: 0;
+}
+.operations .ops-kpis {
+	border: 0;
+	background: transparent;
+	overflow: visible;
+	padding: 0;
+}
+.operations .ops-capacity .ops-label svg {
+	width: 16px;
+	height: 16px;
+}
+.workspace:has(.operations) > header.floating {
+	background: var(--ops-deep);
+	border-bottom-color: var(--ops-edge);
+	color: var(--ops-ink);
+}
+@media (max-width: 639px) {
+	.workspace:has(.operations) .hero {
+		gap: 4px 10px;
+	}
+	.workspace:has(.operations) .hero dl {
+		width: 100%;
+		margin: 0;
+	}
+}
