@@ -340,7 +340,7 @@ export function App() {
 						{h?.hostname ?? "—"} / {page}
 					</span>
 					<details className="pulse">
-						<summary>Host · {h ? "Running" : "Unknown"}</summary>
+						<summary data-known={Boolean(h)}>Host · {h ? "Running" : "Unknown"}</summary>
 						<div className="floating">
 							<HostPill hostname={h?.hostname ?? "—"} />
 						</div>
@@ -357,7 +357,7 @@ export function App() {
 						}}
 					>
 						<Search />
-						<kbd>Ctrl K</kbd>
+						<kbd>{navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}</kbd>
 					</button>
 					<button
 						type="button"
@@ -456,7 +456,7 @@ export function App() {
 				</main>
 			</div>
 			<dialog
-				aria-label="Navigate"
+				className="palette" aria-label="Navigate"
 				ref={dialog}
 				onClose={() => search(false)}
 				onKeyDown={(e) => {

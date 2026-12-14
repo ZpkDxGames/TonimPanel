@@ -3,15 +3,13 @@
 [data-theme="dark"] {
 	color-scheme: dark;
 
-	--bg-canvas: #070b12;
-	--bg-rail: #0a0f18;
-	--bg-surface: rgb(18 26 40 / 0.72); /* cards */
-	--bg-surface-solid: #111827; /* tables, fallback */
-	--bg-elevated: rgb(
-		27 37 55 / 0.86
-	); /* menus, dialogs, drawers, sticky bars */
+	--bg-canvas: #17191c;
+	--bg-rail: #1c1e22;
+	--bg-surface: #23262b; /* cards */
+	--bg-surface-solid: #23262b; /* tables, fallback */
+	--bg-elevated: #303339; /* menus, dialogs, drawers, sticky bars */
 	--bg-hover: rgb(148 163 184 / 0.09);
-	--bg-inset: #05080e; /* console, inputs, code, chart wells */
+	--bg-inset: #111215; /* console, inputs, code, chart wells */
 	--bg-scrim: rgb(2 4 8 / 0.72);
 
 	--line-subtle: rgb(148 163 184 / 0.12);
@@ -25,10 +23,10 @@
 	--text-3: #8796ad;
 	--text-disabled: #536077;
 
-	--accent-from: #00e6ff;
-	--accent-to: #00ffac;
-	--accent: #00e6ff; /* indicators, links, focus */
-	--accent-soft: rgb(0 230 255 / 0.11);
+	--accent-from: #99baff;
+	--accent-to: #99baff;
+	--accent: #99baff; /* indicators, links, focus */
+	--accent-soft: rgb(153 186 255 / 0.11);
 	--on-accent: #03141a;
 
 	--ok: #3ddc84;
@@ -42,7 +40,7 @@
 	--idle: #8b9ab1;
 	--idle-soft: rgb(139 154 177 / 0.12);
 
-	--series-1: #00e6ff; /* primary */
+	--series-1: #99baff; /* primary */
 	--series-2: #8b9cff;
 	--series-3: #c49bff;
 	--series-4: #a8b5c9;
@@ -56,13 +54,13 @@
 [data-theme="light"] {
 	color-scheme: light;
 
-	--bg-canvas: #eef2f7;
+	--bg-canvas: #edeef0;
 	--bg-rail: #f8fafd;
-	--bg-surface: rgb(255 255 255 / 0.88);
+	--bg-surface: #ffffff;
 	--bg-surface-solid: #ffffff;
-	--bg-elevated: rgb(255 255 255 / 0.94);
+	--bg-elevated: #ffffff;
 	--bg-hover: rgb(15 23 42 / 0.05);
-	--bg-inset: #f5f7fb;
+	--bg-inset: #e6e8eb;
 	--bg-scrim: rgb(15 23 42 / 0.44);
 
 	--line-subtle: rgb(15 23 42 / 0.09);
@@ -76,10 +74,10 @@
 	--text-3: #525f76;
 	--text-disabled: #96a0b2;
 
-	--accent-from: #00e6ff; /* button fill only */
-	--accent-to: #00ffac;
-	--accent: #006a85;
-	--accent-soft: rgb(0 106 133 / 0.1);
+	--accent-from: #99baff; /* button fill only */
+	--accent-to: #99baff;
+	--accent: #28579b;
+	--accent-soft: rgb(40 87 155 / 0.1);
 	--on-accent: #03141a;
 
 	--ok: #096b38;
@@ -93,7 +91,7 @@
 	--idle: #525f76;
 	--idle-soft: rgb(82 95 118 / 0.1);
 
-	--series-1: #006a85;
+	--series-1: #28579b;
 	--series-2: #4553c4;
 	--series-3: #7a3fc0;
 	--series-4: #55657f;
@@ -141,7 +139,7 @@
 	background: var(--bg-elevated);
 	border: 1px solid var(--line-default);
 	box-shadow: var(--shadow-3);
-	backdrop-filter: blur(14px) saturate(1.2);
+	backdrop-filter: none;
 }
 @font-face {
 	font-family: Geist;
@@ -277,7 +275,7 @@ header {
 	padding: 0 var(--s-4);
 	border-bottom: 1px solid var(--line-default);
 	background: var(--bg-glass);
-	backdrop-filter: blur(12px);
+	backdrop-filter: none;
 	z-index: 1;
 }
 .crumb {
@@ -586,7 +584,7 @@ kbd {
 	--bg-glass: var(--bg-elevated);
 	--bg-overlay: var(--bg-scrim);
 	--s-10: 40px;
-	--brand: linear-gradient(115deg, var(--accent-from), var(--accent-to));
+	--brand: var(--accent-from);
 }
 body {
 	font-variant-numeric: tabular-nums lining-nums;
@@ -1336,4 +1334,49 @@ aside nav a:focus-visible {
 }
 .fleet .kpis > div {
 	min-width: 0;
+}
+
+/* Shell and authentication surfaces share the same elevation scale. */
+.shell aside {
+  background: var(--bg-rail);
+  border-inline-end: 1px solid var(--line-default);
+}
+.shell aside nav a[aria-current="page"] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.workspace > header.floating {
+  position: sticky;
+  top: 0;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--line-default);
+  box-shadow: var(--shadow-1);
+}
+.pulse summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  background: var(--bg-inset);
+}
+.pulse summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--idle);
+}
+.pulse summary[data-known="true"]::before { background: var(--ok); }
+.login { margin-inline: auto; width: min(100%, 440px); }
+.login .card { background: var(--bg-surface); border: 1px solid var(--line-default); }
+.login h1 { font-size: 1.5rem; font-weight: 650; margin-bottom: var(--s-5); }
+.login form { box-shadow: none; }
+.login label, .palette label { font-size: .8125rem; color: var(--text-2); font-weight: 550; }
+.login input[name="totp"] { letter-spacing: .18em; font-variant-numeric: tabular-nums; }
+.palette { width: min(32rem, 92vw); max-height: 80dvh; overflow-y: auto; background: var(--bg-elevated); }
+.palette .eyebrow { letter-spacing: .08em; }
+.palette button[data-result] { text-align: start; justify-content: flex-start; }
+.palette button[data-result]:is(:hover, :focus-visible) { background: var(--accent-soft); }
+@media (max-width: 639px) {
+  .workspace > header :is(button, summary), .palette button { min-height: 44px; min-width: 44px; }
+  .login input, .palette input { font-size: 1rem; }
 }
