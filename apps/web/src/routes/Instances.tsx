@@ -274,7 +274,7 @@ function Library({ servers }: { servers: Server[] }) {
 						toggle(!dense);
 					}}
 				>
-					{dense ? "Cards" : "Table"}
+					{dense ? "Fleet rows" : "Table"}
 				</button>
 				<button
 					type="button"
@@ -528,62 +528,64 @@ function Library({ servers }: { servers: Server[] }) {
 					</tbody>
 				</table>
 			) : (
-				<div className="cards">
+				<div className="cards fleet-rows numeric">
 					{rows.map((s) => (
 						<article
-							className="server surface"
+							className="server fleet-row"
 							data-state={s.status}
 							key={s.id}
 						>
-							<Link href={`/instances/${s.id}`}>
-								<Rack size={18} />
-								<strong>{s.name}</strong>
+							<Link href={`/instances/${s.id}`} className="fleet-name">
+								<span>
+									<Rack size={16} />
+									<strong>{s.name}</strong>
+								</span>
+								<small>
+									{s.software} · {s.version} · {s.exposure} · TCP{" "}
+									{s.address.split(":").pop()}
+								</small>
 							</Link>
 							<span className="state">{s.status}</span>
-							<button
-								type="button"
-								aria-pressed={pins.includes(s.id)}
-								onClick={() => pin(s.id)}
-							>
-								{pins.includes(s.id) ? "Unpin" : "Pin"} {s.name}
-							</button>
-							<small>
-								{s.software} · {s.version} · {s.exposure} · TCP{" "}
-								{s.address.split(":").pop()}
-							</small>
-							<span>{s.players.online ?? "—"} players</span>
-							{(
-								[
-									["CPU", s.resources.cpu_percent],
-									[
-										"RAM",
-										s.resources.ram_used_bytes === null ||
-										!s.resources.ram_allocated_bytes
-											? null
-											: (100 * s.resources.ram_used_bytes) /
-												s.resources.ram_allocated_bytes,
-									],
-								] as const
-							).map(([label, value]) => (
-								<div key={label}>
-									{label}{" "}
-									{value === null ? (
-										"— Not collected"
-									) : (
-										<>
-											{Math.round(value)}%{" "}
-											<meter
-												max={100}
-												value={Math.min(value, 100)}
-												aria-label={label}
-											/>
-										</>
-									)}
-								</div>
-							))}
+							<div>
+								<small>Players</small>
+								{s.players.online ?? "—"} / {s.players.max ?? "—"}
+							</div>
+							<div>
+								<small>CPU · per core</small>
+								{s.resources.cpu_percent === null ? (
+									"Not collected"
+								) : (
+									<>
+										{s.resources.cpu_percent.toFixed(0)}%{" "}
+										<meter
+											aria-label="CPU utilization, one core scale"
+											max={100}
+											value={Math.min(100, s.resources.cpu_percent)}
+										/>
+									</>
+								)}
+							</div>
+							<div>
+								<small>Process RSS</small>
+								{s.resources.ram_used_bytes === null
+									? "Not collected"
+									: `${(s.resources.ram_used_bytes / 2 ** 30).toFixed(1)} GiB`}
+								<small>
+									Heap limit ·{" "}
+									{(s.resources.ram_allocated_bytes / 2 ** 30).toFixed(1)} GiB
+								</small>
+							</div>
 							<div className="tools">
 								<Link href={`/instances/${s.id}/console`}>Logs</Link>
 								<Link href={`/instances/${s.id}/worlds`}>Backups</Link>
+								<button
+									type="button"
+									aria-label={`${pins.includes(s.id) ? "Unpin" : "Pin"} ${s.name}`}
+									aria-pressed={pins.includes(s.id)}
+									onClick={() => pin(s.id)}
+								>
+									{pins.includes(s.id) ? "Unpin" : "Pin"}
+								</button>
 							</div>
 						</article>
 					))}

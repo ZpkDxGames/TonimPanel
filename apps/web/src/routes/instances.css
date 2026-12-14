@@ -233,3 +233,64 @@
 .fleet input:user-invalid {
 	border-color: var(--crit);
 }
+
+.fleet-rows {
+	display: grid;
+	gap: 1px;
+}
+.fleet-rows .fleet-row {
+	display: grid;
+	grid-template-columns: minmax(9rem, 2fr) repeat(2, minmax(4rem, auto)) repeat(
+			2,
+			minmax(6rem, 1fr)
+		) auto;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 8px 12px;
+	min-width: 0;
+}
+.fleet-row small {
+	display: block;
+}
+.fleet-row meter {
+	display: block;
+	width: 5rem;
+}
+.fleet-row a {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 44px;
+}
+.fleet-row .tools {
+	gap: 8px;
+}
+@media (max-width: 1150px) {
+	.fleet-rows .fleet-row {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+@media (max-width: 600px) {
+	.fleet-rows .fleet-row {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.fleet-row .tools {
+		grid-column: 1 / -1;
+	}
+}
+.cards.fleet-rows {
+	grid-template-columns: minmax(0, 1fr);
+}
+.fleet-row .fleet-name {
+	display: grid;
+	gap: 0;
+}
+.fleet-name span {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.fleet-row .tools > * {
+	min-height: 44px;
+	min-width: 44px;
+}

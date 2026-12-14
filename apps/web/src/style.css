@@ -1380,3 +1380,34 @@ aside nav a:focus-visible {
   .workspace > header :is(button, summary), .palette button { min-height: 44px; min-width: 44px; }
   .login input, .palette input { font-size: 1rem; }
 }
+
+.host-strip {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+	gap: 1px;
+	background: var(--line-default);
+	border: 1px solid var(--line-default);
+	border-radius: var(--r-md);
+	overflow: hidden;
+}
+.host-strip > div {
+	padding: 8px 12px;
+	background: var(--bg-inset);
+}
+.host-strip dt,
+.fleet-row small {
+	color: var(--text-2);
+	font-size: 0.75rem;
+}
+.host-strip dd {
+	margin: 2px 0;
+	font-size: 1.25rem;
+	font-weight: 600;
+}
+.overview > section:first-child {
+	grid-column: 1 / -1;
+}
+.retained-age {
+	color: var(--warn);
+	margin-inline-end: 8px;
+}

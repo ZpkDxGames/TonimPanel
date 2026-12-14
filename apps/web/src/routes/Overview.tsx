@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { CpuTrendChart } from "../components/CpuTrendChart";
 import { retryNow, useStream } from "../stores/telemetry";
 
@@ -75,6 +75,19 @@ function Ring({
 		</figure>
 	);
 }
+function RetainedAge({ timestamp }: { timestamp: string }) {
+	const [now, setNow] = useState(Date.now);
+	useEffect(() => {
+		const timer = window.setInterval(() => setNow(Date.now()), 1000);
+		return () => window.clearInterval(timer);
+	}, []);
+	return (
+		<span className="retained-age">
+			Retained · {Math.max(0, Math.floor((now - Date.parse(timestamp)) / 1000))}
+			s ago
+		</span>
+	);
+}
 export default function Overview() {
 	const s = useStream((s) => s),
 		p = s.sample?.payload;
@@ -82,8 +95,36 @@ export default function Overview() {
 		<div className="overview numeric">
 			<section className="card">
 				<h2>Host measurements</h2>
+				<dl className="host-strip">
+					<div>
+						<dt>CPU</dt>
+						<dd>
+							{p?.cpu.total_percent == null
+								? "—"
+								: `${p.cpu.total_percent.toFixed(0)}%`}
+						</dd>
+						<small>{s.cpu}</small>
+					</div>
+					<div>
+						<dt>RAM used</dt>
+						<dd>{gib(p?.memory.used_bytes)}</dd>
+						<small>{s.ram}</small>
+					</div>
+					<div>
+						<dt>Root disk used</dt>
+						<dd>{gib(p?.disk.used_bytes)}</dd>
+						<small>{s.disk}</small>
+					</div>
+					<div>
+						<dt>Receive</dt>
+						<dd>{bps(p?.network.rx_bps)}</dd>
+						<small>{p?.network.interface || "Interface unavailable"}</small>
+					</div>
+				</dl>
 				<p>
-					{s.stale ? "Stale · " : ""}
+					{s.stale && s.sample && (
+						<RetainedAge timestamp={s.sample.timestamp} />
+					)}
 					{s.transport === "HTTPS polling" ? "HTTPS polling" : s.status}{" "}
 					{s.sample && (
 						<time dateTime={s.sample.timestamp}>{s.sample.timestamp}</time>
@@ -94,6 +135,8 @@ export default function Overview() {
 						Retry connection · attempt {s.attempt}
 					</button>
 				)}
+			</section>
+			<section className="card">
 				<h3>CPU utilization · {s.cpu}</h3>
 				<strong>
 					{p?.cpu.total_percent?.toFixed(0) ?? "—"}% of{" "}

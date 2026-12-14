@@ -123,7 +123,7 @@ function History() {
 					</fieldset>
 					<ResponsiveContainer width="100%" height={250}>
 						<LineChart data={points}>
-							<CartesianGrid stroke="var(--chart-grid)" />
+							<CartesianGrid vertical={false} stroke="var(--chart-grid)" />
 							<XAxis
 								dataKey="timestamp"
 								tickFormatter={(v) => String(v).slice(11, 16)}
@@ -150,7 +150,10 @@ function History() {
 									}
 									name={`${name} (${config.unit})`}
 									stroke={`var(--series-${i + 1})`}
-									strokeDasharray={i ? "4 3" : undefined}
+									strokeWidth={i === 0 ? 2 : 1.5}
+									strokeDasharray={
+										i === 2 ? "2 3" : i === 1 ? "6 3" : undefined
+									}
 									dot={false}
 									connectNulls={false}
 									isAnimationActive={false}
