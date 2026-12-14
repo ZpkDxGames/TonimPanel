@@ -1,3 +1,16 @@
+import {
+	Activity,
+	ArrowRight,
+	ArrowUpRight,
+	Cpu,
+	Gauge,
+	HardDrive,
+	Layers3,
+	MemoryStick,
+	Network,
+	Radio,
+} from "lucide-react";
+import "./operations.css";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { CpuTrendChart } from "../components/CpuTrendChart";
 import { retryNow, useStream } from "../stores/telemetry";
@@ -88,123 +101,197 @@ function RetainedAge({ timestamp }: { timestamp: string }) {
 		</span>
 	);
 }
-export default function Overview() {
-	const s = useStream((s) => s),
-		p = s.sample?.payload;
+export default function Overview({
+	fleet,
+	openFleet,
+}: {
+	fleet: { id: string; name: string; status: string }[] | undefined;
+	openFleet: (id?: string) => void;
+}) {
+	const s = useStream((state) => state);
+	const p = s.sample?.payload;
+	const attention = fleet?.filter(
+		(i) => i.status === "crashed" || i.status === "degraded",
+	);
+	const first = attention?.[0];
+	const pressure = [s.cpu, s.ram, s.disk].some(
+		(v) => v === "Critical" || v === "Warning",
+	);
+	const headline = !p
+		? "Awaiting host signal"
+		: s.stale
+			? "Host signal delayed"
+			: first
+				? "Fleet needs attention"
+				: pressure
+					? "Host under pressure"
+					: "Host operational";
+	const readings = [
+		{
+			name: "CPU load",
+			value:
+				p?.cpu.total_percent == null
+					? "—"
+					: p.cpu.total_percent.toFixed(0) + "%",
+			detail: s.cpu,
+			Icon: Cpu,
+		},
+		{
+			name: "Memory",
+			value: gib(p?.memory.used_bytes),
+			detail: s.ram,
+			Icon: MemoryStick,
+		},
+		{
+			name: "Root disk",
+			value: gib(p?.disk.used_bytes),
+			detail: s.disk,
+			Icon: HardDrive,
+		},
+		{
+			name: "Inbound",
+			value: bps(p?.network.rx_bps),
+			detail: p?.network.interface || "Interface unavailable",
+			Icon: Network,
+		},
+	];
 	return (
-		<div className="overview numeric">
-			<section className="card">
-				<h2>Host measurements</h2>
-				<dl className="host-strip">
-					<div>
-						<dt>CPU</dt>
-						<dd>
-							{p?.cpu.total_percent == null
-								? "—"
-								: `${p.cpu.total_percent.toFixed(0)}%`}
-						</dd>
-						<small>{s.cpu}</small>
-					</div>
-					<div>
-						<dt>RAM used</dt>
-						<dd>{gib(p?.memory.used_bytes)}</dd>
-						<small>{s.ram}</small>
-					</div>
-					<div>
-						<dt>Root disk used</dt>
-						<dd>{gib(p?.disk.used_bytes)}</dd>
-						<small>{s.disk}</small>
-					</div>
-					<div>
-						<dt>Receive</dt>
-						<dd>{bps(p?.network.rx_bps)}</dd>
-						<small>{p?.network.interface || "Interface unavailable"}</small>
-					</div>
-				</dl>
-				<p>
+		<div className="overview operations numeric">
+			<section className="ops-hero">
+				<div className="ops-orbit" aria-hidden="true">
+					<i />
+					<i />
+					<i />
+				</div>
+				<div className="ops-hero-copy">
+					<p className="ops-label">
+						<Radio size={16} aria-hidden="true" /> Host status
+					</p>
+					<h2>{headline}</h2>
+					<p>
+						{p?.hostname || "Awaiting hostname"} ·{" "}
+						{s.transport === "HTTPS polling" ? s.transport : s.status}
+					</p>
 					{s.stale && s.sample && (
 						<RetainedAge timestamp={s.sample.timestamp} />
 					)}
-					{s.transport === "HTTPS polling" ? "HTTPS polling" : s.status}{" "}
-					{s.sample && (
-						<time dateTime={s.sample.timestamp}>{s.sample.timestamp}</time>
+					{first && (
+						<p>
+							{first.name} · {first.status}
+						</p>
 					)}
-				</p>
-				{s.status === "reconnecting" && (
-					<button type="button" onClick={retryNow}>
-						Retry connection · attempt {s.attempt}
+					<button type="button" onClick={() => openFleet(first?.id)}>
+						{first ? "Inspect instance" : "Open fleet"}{" "}
+						<ArrowUpRight size={16} />
 					</button>
-				)}
+					{s.status === "reconnecting" && (
+						<button type="button" onClick={retryNow}>
+							Retry connection · attempt {s.attempt}
+						</button>
+					)}
+				</div>
 			</section>
-			<section className="card">
-				<h3>CPU utilization · {s.cpu}</h3>
-				<strong>
-					{p?.cpu.total_percent?.toFixed(0) ?? "—"}% of{" "}
-					{p?.cpu.core_count ?? "—"} available cores
-				</strong>
+			<section className="ops-fleet">
+				<p className="ops-label">
+					<Layers3 size={16} /> Instance fleet
+				</p>
+				<h2>
+					{fleet ? fleet.filter((i) => i.status === "online").length : "—"}{" "}
+					<small>online</small>
+				</h2>
 				<p>
-					Load average (1, 5, 15 min) ·{" "}
-					{p?.cpu.load_avg.map((v) => v?.toFixed(2) ?? "—").join(" / ") || "—"}
+					{fleet
+						? `${fleet.length} registered · ${attention?.length} need attention`
+						: "Inventory unavailable"}
+				</p>
+				<button type="button" onClick={() => openFleet()}>
+					View instances <ArrowRight size={15} />
+				</button>
+			</section>
+			<dl className="host-strip ops-kpis">
+				{readings.map(({ name, value, detail, Icon }) => (
+					<div key={name}>
+						<dt>
+							<Icon size={17} />
+							{name}
+						</dt>
+						<dd>{value}</dd>
+						<small data-level={detail}>{detail}</small>
+					</div>
+				))}
+			</dl>
+			<section className="ops-chart">
+				<p className="ops-label">
+					<Activity size={16} /> Processor
+				</p>
+				<h2>CPU utilization</h2>
+				<p>
+					{p?.cpu.core_count ?? "—"} cores · {s.cpu}
 				</p>
 				<CpuTrendChart />
 				<details>
 					<summary>Per-core utilization</summary>
 					<ul>
-						{p?.cpu.cores_percent.map((v, i) => (
-							// biome-ignore lint/suspicious/noArrayIndexKey: Linux core numbers identify ordered per-core counters.
-							<li key={`cpu${i}`}>
+						{Object.entries(p?.cpu.cores_percent ?? []).map(([i, v]) => (
+							<li key={`core-${i}-reading`}>
 								CPU {i} · {v?.toFixed(0) ?? "—"}%
 							</li>
 						))}
 					</ul>
 				</details>
 			</section>
-			<section className="card">
-				<h2>Memory and swap · {s.ram}</h2>
-				<div className="rings">
-					<Ring
-						name="RAM used"
-						level={s.ram}
-						value={p?.memory.used_bytes}
-						total={p?.memory.total_bytes}
-					/>
-					<Ring
-						name="Swap used"
-						value={p?.memory.swap_used_bytes}
-						total={p?.memory.swap_total_bytes}
-					/>
-				</div>
-				<p>
-					Swap in {bps(p?.memory.swap_in_bps)} · out{" "}
-					{bps(p?.memory.swap_out_bps)}
+			<section className="ops-capacity">
+				<p className="ops-label">
+					<Gauge size={16} /> Capacity
 				</p>
+				<h2>Host reserves</h2>
+				<Ring
+					name="RAM used"
+					level={s.ram}
+					value={p?.memory.used_bytes}
+					total={p?.memory.total_bytes}
+				/>
+				<Ring
+					name="Disk used"
+					level={s.disk}
+					value={p?.disk.used_bytes}
+					total={p?.disk.total_bytes}
+				/>
 			</section>
-			<section className="card">
-				<h2>Network throughput</h2>
-				<p>{p?.network.interface || "Interface unavailable"}</p>
+			<section className="ops-io">
+				<p className="ops-label">
+					<Network size={16} /> Throughput
+				</p>
+				<h2>Network & storage</h2>
 				<p>
 					Receive {bps(p?.network.rx_bps)} · transmit {bps(p?.network.tx_bps)}
 				</p>
-			</section>
-			<section className="card">
-				<h2>Root filesystem · {s.disk}</h2>
-				<Ring
-					name="Disk used"
-					value={p?.disk.used_bytes}
-					total={p?.disk.total_bytes}
-					level={s.disk}
-				/>
 				<p>
-					{gib(p?.disk.used_bytes)} used of {gib(p?.disk.total_bytes)}
-				</p>
-				<p>
-					Read {bps(p?.disk.read_bps)} · write {bps(p?.disk.write_bps)}
+					Disk read {bps(p?.disk.read_bps)} · write {bps(p?.disk.write_bps)}
 				</p>
 				{p?.disk.read_bps == null && (
 					<small>Root block-device counters unavailable</small>
 				)}
 			</section>
-			<Suspense fallback={<p>Loading history…</p>}>
+			<section className="ops-system">
+				<p className="ops-label">
+					<Cpu size={16} /> System
+				</p>
+				<h2>Load & swap</h2>
+				<p>
+					Load average (1 / 5 / 15 min) ·{" "}
+					{p?.cpu.load_avg.map((v) => v?.toFixed(2) ?? "—").join(" / ") ?? "—"}
+				</p>
+				<p>
+					Swap used {gib(p?.memory.swap_used_bytes)} of{" "}
+					{gib(p?.memory.swap_total_bytes)}
+				</p>
+				<p>
+					Swap in {bps(p?.memory.swap_in_bps)} · out{" "}
+					{bps(p?.memory.swap_out_bps)}
+				</p>
+			</section>
+			<Suspense fallback={<p>Loading history.</p>}>
 				<History />
 			</Suspense>
 		</div>

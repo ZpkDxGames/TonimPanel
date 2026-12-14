@@ -450,7 +450,7 @@ export function App() {
 					)}
 					{page === "Overview" && (
 						<Suspense fallback={<p>Loading overview…</p>}>
-							<Overview />
+							<Overview fleet={servers.isError ? undefined : servers.data?.instances} openFleet={(id) => navigate("Instances", id ? `/instances/${id}` : "/instances")} />
 						</Suspense>
 					)}
 				</main>

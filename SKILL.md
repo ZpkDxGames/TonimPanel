@@ -525,3 +525,6 @@ At every width: no page-level horizontal scroll, no overlap, no wrapped value/un
 - [ ] Longest names and values do not break layouts.
 
 **Report:** what changed; PASS / FAIL / NOT VERIFIED for each line above; screenshots if available; missing backend support; new dependencies; SHOULD rules broken and why. NEVER mark PASS for a check you did not run. If you cannot render a browser, the visual checks are NOT VERIFIED and the slice is not complete.
+
+## Owner-approved Overview comparison
+On design/blue-operations-overview only, the owner approved saturated blue/indigo canvas lighting, midnight layered cards and rounded asymmetric composition for Overview and its adjacent chrome. Apply lighting to surfaces independently of telemetry. Preserve semantic warning/error colors, both themes, keyboard access, reduced motion, truthful data and all functional safeguards.

@@ -13,6 +13,15 @@ export function CpuTrendChart() {
 	const points = q.data?.points ?? [];
 	const end = Date.parse(points.at(-1)?.timestamp ?? ""),
 		start = end - 900000;
+	const areas: string[] = [];
+	let segment = "",
+		firstX = "",
+		lastX = "";
+	function closeArea() {
+		if (segment)
+			areas.push(segment + " L" + lastX + " 100 L" + firstX + " 100 Z");
+		segment = "";
+	}
 	let last = 0,
 		path = "";
 	for (const p of points) {
@@ -21,9 +30,17 @@ export function CpuTrendChart() {
 			last = 0;
 			continue;
 		}
+		const x = ((t - start) / 9000).toFixed(3);
+		if (!last || t - last >= 2500) {
+			closeArea();
+			firstX = x;
+		}
+		lastX = x;
+		segment += (segment ? " L" : " M") + x + " " + (100 - p.percent).toFixed(2);
 		path += `${(last && t - last < 2500 ? " L" : " M") + ((t - start) / 9000).toFixed(3)} ${(100 - p.percent).toFixed(2)}`;
 		last = t;
 	}
+	closeArea();
 	return (
 		<div className="cpu-trend">
 			<h4>CPU trend · last 15 min</h4>
@@ -33,6 +50,13 @@ export function CpuTrendChart() {
 				</button>
 			) : (
 				<>
+					{!path && (
+						<p>
+							{q.isPending
+								? "Loading CPU samples."
+								: "No CPU samples in this window."}
+						</p>
+					)}
 					<svg
 						viewBox="0 0 100 100"
 						width="100%"
@@ -42,6 +66,23 @@ export function CpuTrendChart() {
 						aria-label="CPU utilization from zero to 100 percent over the last fifteen minutes"
 					>
 						<title>CPU utilization over time (%)</title>
+						<defs>
+							<linearGradient
+								id="cpu-area-fill"
+								x1="0"
+								y1="0"
+								x2="0%"
+								y2="100%"
+							>
+								<stop stopColor="var(--series-1)" stopOpacity=".64" />
+								<stop
+									offset="1"
+									stopColor="var(--series-1)"
+									stopOpacity=".06"
+								/>
+							</linearGradient>
+						</defs>
+						<path d={areas.join(" ")} fill="url(#cpu-area-fill)" />
 						<path
 							d={path}
 							fill="none"
@@ -50,6 +91,11 @@ export function CpuTrendChart() {
 							stroke="var(--series-1)"
 						/>
 					</svg>
+					<div className="ops-chart-axis">
+						<span>15 min ago</span>
+						<span>Utilization · 0–100%</span>
+						<span>Latest</span>
+					</div>
 					<button
 						type="button"
 						aria-expanded={open}
