@@ -157,7 +157,7 @@ export default function Console({
 			.join("\n");
 	return (
 		<section className="console">
-			<div className="tools console-tools" >
+			<div className="tools console-tools">
 				<input
 					aria-label="Search logs"
 					placeholder="Search logs"
@@ -185,7 +185,9 @@ export default function Console({
 				{["INFO", "WARN", "ERROR", "FATAL", "DEBUG"].map((level) => (
 					<button
 						type="button"
-						key={level} aria-label={level}
+						key={level}
+						aria-label={level}
+						aria-description={`${counts.get(level) ?? 0} lines`}
 						aria-pressed={!hidden.includes(level)}
 						onClick={() =>
 							hide(
@@ -257,9 +259,6 @@ export default function Console({
 						const view = event.currentTarget;
 						if (view.scrollHeight - view.clientHeight - view.scrollTop > 24) pause(true);
 					}}
-					
-					
-					
 				>
 					{!lines.length && "Waiting for console output…"}
 					<div style={{ height: virtual.getTotalSize(), position: "relative" }}>

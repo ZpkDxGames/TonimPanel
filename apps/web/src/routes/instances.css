@@ -318,12 +318,30 @@
 .fleet .segments { scrollbar-width: thin; }
 @media (max-width: 639px) {
 	.fleet .console-tools {
-		position: static;
+		top: 104px;
 		flex-wrap: nowrap;
 		overflow-x: auto;
 		align-items: center;
 	}
 	.console-tools > * { flex: none; }
 	.fleet .console-tools :is(button,input), .fleet .quick :is(button,a), .fleet .mobilePower button { min-height: 44px; }
+	.fleet .terminal form :is(input,button) { min-height: 44px; }
 	.fleet .console form input { font-size: 16px; }
+}
+
+.fleet .identity[data-state] {
+	border-inline-start: 3px solid var(--line-control);
+	box-shadow: var(--shadow-1);
+}
+.fleet .identity[data-state="online"] { border-inline-start-color: var(--ok); }
+.fleet .identity[data-state="crashed"] { border-inline-start-color: var(--crit); }
+.fleet .identity:is([data-state="starting"], [data-state="stopping"], [data-state="restarting"], [data-state="degraded"]) {
+	border-inline-start-color: var(--warn);
+}
+.fleet .segments a {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+.fleet .segments a[aria-current="page"] {
+	box-shadow: inset 0 -2px 0 var(--accent), var(--shadow-1);
 }
