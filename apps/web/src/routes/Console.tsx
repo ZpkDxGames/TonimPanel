@@ -121,11 +121,20 @@ export default function Console({
 		if (!paused && rows.length)
 			virtual.scrollToIndex(rows.length - 1, { align: "end" });
 	}, [paused, rows, virtual]);
+	const scrollState = useRef({ top: 0, height: 0 });
 	useEffect(() => {
 		const element = viewport.current;
 		if (!element || paused) return;
+		scrollState.current = {
+			top: element.scrollTop,
+			height: element.clientHeight,
+		};
 		const follow = new ResizeObserver(() => {
 			element.scrollTop = element.scrollHeight;
+			scrollState.current = {
+				top: element.scrollTop,
+				height: element.clientHeight,
+			};
 		});
 		follow.observe(element);
 		if (element.firstElementChild) follow.observe(element.firstElementChild);
@@ -257,7 +266,17 @@ export default function Console({
 					}}
 					onScroll={(event) => {
 						const view = event.currentTarget;
-						if (view.scrollHeight - view.clientHeight - view.scrollTop > 24) pause(true);
+						const prev = scrollState.current;
+						scrollState.current = {
+							top: view.scrollTop,
+							height: view.clientHeight,
+						};
+						if (
+							view.clientHeight === prev.height &&
+							view.scrollTop < prev.top &&
+							view.scrollHeight - view.clientHeight - view.scrollTop > 24
+						)
+							pause(true);
 					}}
 				>
 					{!lines.length && "Waiting for console output…"}

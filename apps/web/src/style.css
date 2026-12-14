@@ -1219,7 +1219,13 @@ aside nav a:focus-visible {
 		background-color: var(--bg-inset);
 		border-radius: 10px;
 	}
-	.fleet .quick button.primary {
+	.fleet .quick :is(a, button):hover {
+		background-color: var(--bg-raised);
+	}
+	.fleet .quick button.primary,
+	.fleet .quick button.primary:hover {
+		background-color: var(--brand);
+		border-color: transparent;
 		color: var(--on-accent);
 	}
 	.fleet .changes {
@@ -1229,7 +1235,7 @@ aside nav a:focus-visible {
 		padding-bottom: calc(var(--dock, 0px) + 84px);
 	}
 	.fleet .console form {
-		bottom: max(var(--dock, 0px), var(--keyboard, 0px));
+		position: static;
 	}
 	.fleet .console {
 		padding: 8px;
@@ -1258,7 +1264,13 @@ aside nav a:focus-visible {
 		max-width: 100%;
 	}
 	.fleet .console .logs {
-		height: 42dvh;
+		height: max(120px, calc(100dvh - var(--dock, 0px) - 350px));
+	}
+	[data-keyboard] .workspace main {
+		padding-bottom: calc(var(--keyboard, 0px) + 16px);
+	}
+	[data-keyboard] .fleet .console .logs {
+		height: max(120px, calc(100dvh - var(--keyboard, 0px) - 350px));
 	}
 }
 @media (max-width: 639px) {

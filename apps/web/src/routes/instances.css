@@ -270,20 +270,42 @@
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
+@media (max-width: 1023px) {
+	.fleet :is(input, select, button),
+	.fleet summary {
+		min-height: 44px;
+	}
+	.fleet summary {
+		display: flex;
+		align-items: center;
+	}
+}
 @media (max-width: 600px) {
 	.fleet-rows .fleet-row {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
+	.fleet-row > .fleet-name,
+	.fleet-row > .state,
 	.fleet-row .tools {
 		grid-column: 1 / -1;
 	}
 }
 .cards.fleet-rows {
 	grid-template-columns: minmax(0, 1fr);
+	white-space: normal;
 }
 .fleet-row .fleet-name {
 	display: grid;
-	gap: 0;
+	gap: 2px;
+	min-width: 0;
+}
+.fleet-name > *,
+.fleet-name strong {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.fleet-name svg {
+	flex: none;
 }
 .fleet-name span {
 	display: flex;
