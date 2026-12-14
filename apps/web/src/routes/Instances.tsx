@@ -623,13 +623,13 @@ function Workspace({
 		timer.current = undefined;
 	}, []);
 	useEffect(() => {
-		if (s.pid === null) cancel();
+		if (s.pid === null || pending !== "kill") cancel();
 		window.addEventListener("blur", cancel);
 		return () => {
 			cancel();
 			window.removeEventListener("blur", cancel);
 		};
-	}, [cancel, s.pid]);
+	}, [cancel, s.pid, pending]);
 	useEffect(() => {
 		if (pending)
 			dialog.current
@@ -665,6 +665,7 @@ function Workspace({
 		}
 	}
 	function hold() {
+		if (pending !== "kill" || !dialog.current?.open || !alive || busy) return;
 		setHolding(true);
 		if (timer.current === undefined)
 			timer.current = window.setTimeout(() => void act("kill"), 1500);
@@ -681,6 +682,13 @@ function Workspace({
 			? roster.data
 			: undefined;
 	const r = s.resources;
+	const tabs = useRef<HTMLElement>(null);
+	useEffect(() => {
+		const nav = tabs.current;
+		const current = Array.from(nav?.querySelectorAll("a") ?? []).find((link) => link.pathname === (section ? base + "/" + section : base));
+		if (nav && current && nav.scrollWidth > nav.clientWidth)
+			nav.scrollLeft += current.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+	}, [section, base]);
 	const more = useRef<HTMLDialogElement>(null);
 	const cores = useStream((st) =>
 		st.stale ? null : st.sample?.payload.cpu.core_count,
@@ -1000,7 +1008,7 @@ function Workspace({
 					<p role="alert">Allocated heaps exceed 21 GiB.</p>
 				)}
 			</section>
-			<nav className="segments" aria-label="Instance tabs">
+			<nav ref={tabs} className="segments" aria-label="Instance tabs">
 				<Link href="/instances">
 					<Rack size={16} />
 					Library
@@ -1198,6 +1206,7 @@ function Workspace({
 			)}
 			{consoleOpen && (
 				<Console
+					key={s.id}
 					id={s.id}
 					enabled={["online", "degraded"].includes(s.status)}
 				/>

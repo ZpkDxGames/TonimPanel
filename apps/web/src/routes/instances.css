@@ -294,3 +294,36 @@
 	min-height: 44px;
 	min-width: 44px;
 }
+
+.fleet .console-tools {
+	position: sticky;
+	top: var(--header-height, 56px);
+	z-index: 2;
+	align-items: center;
+	background: var(--bg-raised);
+	padding-block: var(--s-2);
+	border-bottom: 1px solid var(--line-default);
+}
+.console .level-count, .console .log-source, .console time {
+	color: var(--text-2);
+	font-variant-numeric: tabular-nums;
+}
+.logs [data-severity] {
+	padding-inline: 8px;
+	border-inline-start: 3px solid transparent;
+}
+.logs [data-severity="WARN"] { border-inline-start-color: var(--warn); }
+.logs :is([data-severity="ERROR"], [data-severity="FATAL"]) { border-inline-start-color: var(--crit); }
+.logs [data-level] { display: inline-block; min-width: 5ch; }
+.fleet .segments { scrollbar-width: thin; }
+@media (max-width: 639px) {
+	.fleet .console-tools {
+		position: static;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		align-items: center;
+	}
+	.console-tools > * { flex: none; }
+	.fleet .console-tools :is(button,input), .fleet .quick :is(button,a), .fleet .mobilePower button { min-height: 44px; }
+	.fleet .console form input { font-size: 16px; }
+}

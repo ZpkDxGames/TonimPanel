@@ -88,6 +88,11 @@ export default function Console({
 			detach();
 		};
 	}, [id]);
+	const counts = useMemo(() => {
+		const totals = new Map<string, number>();
+		for (const line of lines) totals.set(line.level, (totals.get(line.level) ?? 0) + 1);
+		return totals;
+	}, [lines]);
 	const rows = useMemo(() => {
 		const result: { line: Line; count: number; stack: string[] }[] = [];
 		for (const line of lines) {
@@ -140,7 +145,7 @@ export default function Console({
 		[term, rows],
 	);
 	function jump(delta: number) {
-		const n = (cursor + delta + matches.length) % matches.length;
+		const n = ((cursor < 0 && delta < 0 ? 0 : cursor) + delta + matches.length) % matches.length;
 		select(n);
 		pause(true);
 		virtual.scrollToIndex(matches[n] ?? 0, { align: "center" });
@@ -152,7 +157,7 @@ export default function Console({
 			.join("\n");
 	return (
 		<section className="console">
-			<div className="tools">
+			<div className="tools console-tools" >
 				<input
 					aria-label="Search logs"
 					placeholder="Search logs"
@@ -180,7 +185,7 @@ export default function Console({
 				{["INFO", "WARN", "ERROR", "FATAL", "DEBUG"].map((level) => (
 					<button
 						type="button"
-						key={level}
+						key={level} aria-label={level}
 						aria-pressed={!hidden.includes(level)}
 						onClick={() =>
 							hide(
@@ -190,7 +195,7 @@ export default function Console({
 							)
 						}
 					>
-						{level}
+						{level} <span className="level-count">{counts.get(level) ?? 0}</span>
 					</button>
 				))}
 				<button type="button" onClick={() => pause(!paused)}>
@@ -208,7 +213,7 @@ export default function Console({
 				</button>
 				<button
 					type="button"
-					onClick={() => navigator.clipboard.writeText(output())}
+					onClick={() => navigator.clipboard.writeText(output()).catch(() => report("Clipboard unavailable. Use Download to save the visible logs."))}
 				>
 					Copy logs
 				</button>
@@ -248,7 +253,13 @@ export default function Console({
 					onWheel={(e) => {
 						if (e.deltaY < 0) pause(true);
 					}}
-					onTouchMove={() => pause(true)}
+					onScroll={(event) => {
+						const view = event.currentTarget;
+						if (view.scrollHeight - view.clientHeight - view.scrollTop > 24) pause(true);
+					}}
+					
+					
+					
 				>
 					{!lines.length && "Waiting for console output…"}
 					<div style={{ height: virtual.getTotalSize(), position: "relative" }}>
@@ -276,7 +287,7 @@ export default function Console({
 								>
 									<time>{line.timestamp.slice(11, 19)}</time>{" "}
 									<strong data-level={line.level}>{line.level}</strong>{" "}
-									<span>{line.source}</span> {rich(line.message)}{" "}
+									<span className="log-source">{line.source}</span> {rich(line.message)}{" "}
 									{count > 1 && `×${count}`}
 									{stack.length > 0 && (
 										<details>
