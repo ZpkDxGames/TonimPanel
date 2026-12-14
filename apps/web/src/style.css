@@ -1146,7 +1146,7 @@ aside nav a:focus-visible {
 .fleet {
 	container-type: inline-size;
 }
-.fleet .cards:has(article) {
+.fleet .cards:not(.fleet-rows):has(article) {
 	grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
 }
 .fleet .kpis strong,
