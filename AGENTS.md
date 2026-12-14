@@ -211,3 +211,11 @@ Before marking ANY slice, PR, or Codex run complete, run and pass **every** appl
 - NEVER add `RestrictSUIDSGID=true` back, nor emit a PKCS#12 certificate with an empty DN.
 - NEVER let a passive `GET`/WebSocket tick refresh a session's idle timer, or let throttling extend the absolute expiry.
 - NEVER add a heavyweight dependency, second charting library, or runtime service without an accepted ADR.
+
+## UI Revamp Guardrails & Non-Regression Contract
+
+Limit writes to SKILL.md, this addendum, apps/web and the compiled apps/daemon/internal/webui/dist. Preserve daemon source, contracts, deployment files and packages. Use local disposable fixtures. Keep production, remotes, tags and deployment outside this work. Add no runtime dependencies. Keep assets same-origin and self-hosted under the existing CSP.
+
+Preserve the shared WebSocket, strict Zod fixture validation, virtualized 10,000-line console with fewer than 100 mounted rows, hold-to-confirm power actions and Ctrl/Cmd+K. Maintain both themes, text contrast of at least 4.5:1 and visible keyboard focus. Prohibit @ts-ignore, as any and lint disables.
+
+After every code phase run pnpm.cmd --dir apps/web with typecheck, lint, test and build in that order. In apps/daemon run go test -race ./... and go vet ./.... Record results and exact platform blockers.

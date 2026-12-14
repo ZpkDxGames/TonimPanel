@@ -3,7 +3,17 @@ name: infra-console-ui
 description: Binding UI/UX constitution for TonimPanel, a single-owner Minecraft network and VPS control plane (React 19, TypeScript, Vite, Tailwind v4). Use for EVERY task that creates, edits, reviews or refactors a page, component, style, chart, console, dialog, navigation, animation or UI state, including small CSS fixes.
 ---
 
-# TonimPanel UI Constitution v2.0
+# TonimPanel UI Constitution v3.0
+
+## Slice 7 console design
+
+This section governs the revamp wherever earlier component examples differ.
+
+- Use four opaque neutral surfaces in each theme. Canvas frames the shell, sunken wells hold inputs and logs, primary panels group readings, and elevated surfaces hold popovers and dialogs. Separate layers with 1px hairlines, a dark-mode top-edge highlight or a restrained light-mode shadow. Use a single flat accent for selection and focus. Omit gradients, blur, decorative banners and emoji.
+- Set tabular numerals on CPU, RAM, disk, player counts, uptime, timestamps and console line numbers. Track compact micro-labels slightly and keep units attached to values.
+- Lead with a compact host telemetry strip. Fleet rows for velocity, lobby, smp and towny use the actual inventory. Pair a labeled status dot with a utilization bar or sparkline, player ratio, explicit RSS versus heap labels and inline actions. Expose sample age and missing values.
+- Keep the desktop inspector structured by instance and tab. At 375px put frequent actions within thumb reach with 44px minimum targets. Keep the command field above the software keyboard.
+- Use crisp chart strokes and muted gridlines. Label nominal, warning, critical and stale states. Tint the console level gutter, retain text labels and keep filter, search and pause controls sticky.
 
 ## 0. Operating Contract
 
