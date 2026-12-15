@@ -32,6 +32,30 @@ import {
 	summarizeRunningHeap,
 } from "./fleetModel";
 
+const PHONE_MEDIA_QUERY = "(max-width: 639px)";
+
+function usePhoneViewport(): boolean {
+	const [isPhone, setIsPhone] = useState(() =>
+		typeof window !== "undefined" && typeof window.matchMedia === "function"
+			? window.matchMedia(PHONE_MEDIA_QUERY).matches
+			: false,
+	);
+	useEffect(() => {
+		if (
+			typeof window === "undefined" ||
+			typeof window.matchMedia !== "function"
+		) {
+			return;
+		}
+		const mql = window.matchMedia(PHONE_MEDIA_QUERY);
+		const sync = () => setIsPhone(mql.matches);
+		sync();
+		mql.addEventListener("change", sync);
+		return () => mql.removeEventListener("change", sync);
+	}, []);
+	return isPhone;
+}
+
 function formatGiB(bytes: number | null | undefined): string {
 	return bytes == null ? "—" : `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 }
@@ -201,6 +225,7 @@ export function FleetDeck({
 	onRetryList: () => void;
 	NavLink: NavLinkComponent;
 }) {
+	const isPhone = usePhoneViewport();
 	const stream = useStream((st) => st);
 	const host = stream.sample?.payload;
 
@@ -283,6 +308,46 @@ export function FleetDeck({
 					Math.floor((Date.now() - Date.parse(stream.sample.timestamp)) / 1000),
 				)
 			: null;
+
+	const cpuTrendWidget = (
+		<AreaTrend
+			points={trendPoints}
+			unit="%"
+			domain={[0, 100]}
+			ariaLabel="Host CPU utilization from 0 to 100 percent over the last 15 minutes"
+			basisLabel="Host CPU · last 15 min"
+			stale={stream.stale}
+			isLoading={cpuTrend.isPending}
+			isError={cpuTrend.isError}
+			onRetry={() => void cpuTrend.refetch()}
+		/>
+	);
+
+	const capacityStrip = (
+		<div className="dk-capacity-strip">
+			<Metric
+				label="Running heap limits"
+				value={
+					servers
+						? `${(heapSummary.runningAllocatedBytes / 2 ** 30).toFixed(1)} GiB`
+						: null
+				}
+				caption={
+					heapSummary.anyHeadroomWarning
+						? "Warning · exceeds 21 GiB host headroom"
+						: host?.memory.total_bytes
+							? `Configured limits of ${heapSummary.runningCount} running (of ${formatGiB(host.memory.total_bytes)} host)`
+							: `Configured limits of ${heapSummary.runningCount} running · not usage`
+				}
+				state={heapSummary.anyHeadroomWarning ? "warn" : "nominal"}
+			/>
+			<Metric
+				label="Active players"
+				value={playersSummary.value}
+				caption={playersSummary.caption}
+			/>
+		</div>
+	);
 
 	return (
 		<div className="dk dk-fleet">
@@ -409,42 +474,12 @@ export function FleetDeck({
 							state={hostRamState}
 						/>
 					</div>
-					<div className="dk-capacity-trend">
-						<AreaTrend
-							points={trendPoints}
-							unit="%"
-							domain={[0, 100]}
-							ariaLabel="Host CPU utilization from 0 to 100 percent over the last 15 minutes"
-							basisLabel="Host CPU · last 15 min"
-							stale={stream.stale}
-							isLoading={cpuTrend.isPending}
-							isError={cpuTrend.isError}
-							onRetry={() => void cpuTrend.refetch()}
-						/>
-					</div>
-					<div className="dk-capacity-strip">
-						<Metric
-							label="Running heap limits"
-							value={
-								servers
-									? `${(heapSummary.runningAllocatedBytes / 2 ** 30).toFixed(1)} GiB`
-									: null
-							}
-							caption={
-								heapSummary.anyHeadroomWarning
-									? "Warning · exceeds 21 GiB host headroom"
-									: host?.memory.total_bytes
-										? `Configured limits of ${heapSummary.runningCount} running (of ${formatGiB(host.memory.total_bytes)} host)`
-										: `Configured limits of ${heapSummary.runningCount} running · not usage`
-							}
-							state={heapSummary.anyHeadroomWarning ? "warn" : "nominal"}
-						/>
-						<Metric
-							label="Active players"
-							value={playersSummary.value}
-							caption={playersSummary.caption}
-						/>
-					</div>
+					{!isPhone && (
+						<>
+							<div className="dk-capacity-trend">{cpuTrendWidget}</div>
+							{capacityStrip}
+						</>
+					)}
 				</DeckPanel>
 			</div>
 
@@ -583,6 +618,17 @@ export function FleetDeck({
 						/>
 					))}
 				</div>
+			)}
+
+			{isPhone && (
+				<DeckPanel
+					eyebrow="Host telemetry · 15 min"
+					Icon={Activity}
+					className="dk-capacity dk-phone-trend"
+				>
+					<div className="dk-capacity-trend">{cpuTrendWidget}</div>
+					{capacityStrip}
+				</DeckPanel>
 			)}
 		</div>
 	);

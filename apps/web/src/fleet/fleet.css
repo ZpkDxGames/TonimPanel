@@ -474,6 +474,33 @@
 }
 
 @media (max-width: 639px) {
+	.dk-fleet-head {
+		gap: 8px 10px;
+	}
+	.dk-fleet-meta {
+		display: contents;
+	}
+	.dk-fleet-meta .summary {
+		order: 3;
+		flex: 1 1 100%;
+	}
+	.dk-panel.dk-capacity:not(.dk-phone-trend) {
+		padding: 12px 14px;
+	}
+	.dk .dk-toolbar {
+		gap: 8px;
+	}
+	.dk .dk-toolbar input[type="search"] {
+		flex: 1 1 100%;
+	}
+	.dk .dk-toolbar select {
+		flex: 1 1 auto;
+		min-width: 0;
+		padding: 0 6px;
+	}
+	.dk .dk-toolbar .dk-btn {
+		padding: 0 10px;
+	}
 	.dk .cards.dk-roster > article.dk-card {
 		grid-template-columns: minmax(0, 1fr);
 	}
