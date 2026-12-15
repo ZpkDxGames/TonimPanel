@@ -23,6 +23,7 @@ import {
 import { request } from "../api/request";
 import { ApiInstanceList, ApiInstanceSummary, Roster } from "../contracts";
 import Console from "./Console";
+import { FleetDeck } from "../fleet/FleetDeck";
 import { PlayerTrend } from "./PlayerTrend";
 import { ProcessTrend } from "./ProcessTrend";
 import "./instances.css";
@@ -82,7 +83,7 @@ export default function Instances({ path }: { path: string }) {
 		refetchInterval: 1500,
 		retry: false,
 	});
-	if (query.isError)
+	if (id && query.isError)
 		return (
 			<p role="alert">
 				Instance state unavailable. Check daemon configuration and session.{" "}
@@ -91,10 +92,10 @@ export default function Instances({ path }: { path: string }) {
 				</button>
 			</p>
 		);
-	if (!query.data) return <p>Reading instances…</p>;
+	if (id && !query.data) return <p>Reading instances…</p>;
 	return (
 		<div className="fleet">
-			{id && query.data[0] ? (
+			{id && query.data?.[0] ? (
 				<Workspace
 					key={id}
 					sampledAt={query.dataUpdatedAt}
@@ -105,7 +106,13 @@ export default function Instances({ path }: { path: string }) {
 					refresh={() => query.refetch()}
 				/>
 			) : (
-				<Library servers={query.data} />
+				<Library
+					servers={query.data}
+					isLoading={query.isPending}
+					isError={query.isError}
+					sampledAt={query.dataUpdatedAt}
+					onRetry={() => void query.refetch()}
+				/>
 			)}
 		</div>
 	);
@@ -139,7 +146,20 @@ const creation = z
 		path: ["max"],
 		message: "Maximum must cover minimum memory",
 	});
-function Library({ servers }: { servers: Server[] }) {
+function Library({
+	servers: list,
+	isLoading,
+	isError,
+	sampledAt,
+	onRetry,
+}: {
+	servers: Server[] | undefined;
+	isLoading: boolean;
+	isError: boolean;
+	sampledAt: number;
+	onRetry: () => void;
+}) {
+	const servers = list ?? [];
 	const pins = usePins();
 	const available = useStream((st) =>
 		st.stale ? null : st.sample?.payload.memory.available_bytes,
@@ -199,94 +219,57 @@ function Library({ servers }: { servers: Server[] }) {
 					: 0) || a.name.localeCompare(b.name)
 			);
 		});
+	async function startInstance(instanceId: string) {
+		start(instanceId);
+		report("");
+		try {
+			await submit(`/${instanceId}/action`, {
+				action: "start",
+				confirm: true,
+				confirm_name: null,
+				countdown_seconds: 0,
+				reason: "Owner request",
+			});
+			go(`/instances/${instanceId}`);
+		} catch {
+			report("Start rejected. Check the server configuration.");
+		} finally {
+			start("");
+		}
+	}
+	function openCreationModal() {
+		modal.current?.showModal();
+		modal.current?.querySelector<HTMLInputElement>("input")?.focus();
+	}
 	return (
 		<>
-			<p className="summary">
-				{servers.length} instances ·{" "}
-				{servers.filter((i) => i.status === "online").length} online ·{" "}
-				{servers.filter((i) => i.status === "offline").length} offline ·{" "}
-				{servers.filter((i) => i.status === "crashed").length} crashed
-			</p>
-			{servers
-				.filter((i) => i.status === "crashed")
-				.map((i) => (
-					<section key={i.id} className="server" data-state="crashed">
-						<strong>{i.name} crashed</strong>
-						<div className="tools">
-							<button
-								type="button"
-								className="primary"
-								disabled={!!starting}
-								onClick={async () => {
-									start(i.id);
-									report("");
-									try {
-										await submit(`/${i.id}/action`, {
-											action: "start",
-											confirm: true,
-											confirm_name: null,
-											countdown_seconds: 0,
-											reason: "Owner request",
-										});
-										go(`/instances/${i.id}`);
-									} catch {
-										report("Start rejected. Check the server configuration.");
-									} finally {
-										start("");
-									}
-								}}
-							>
-								Start {i.name}
-							</button>
-							<Link href={`/instances/${i.id}/console`}>View log</Link>
-						</div>
-					</section>
-				))}
-			{error && !modal.current?.open && <p role="alert">{error}</p>}
-			<div className="tools">
-				<input
-					type="search"
-					placeholder="Search instances"
-					aria-label="Search instances"
-					onChange={(e) => find(e.target.value)}
-				/>
-				<select
-					aria-label="Filter status"
-					onChange={(e) => setFilter(e.target.value)}
-				>
-					<option value="">All states</option>
-					{Array.from(new Set(servers.map((s) => s.status))).map((v) => (
-						<option key={v}>{v}</option>
-					))}
-				</select>
-				<select
-					value={sort}
-					aria-label="Sort"
-					onChange={(e) => order(e.target.value === "name" ? "name" : "status")}
-				>
-					<option value="name">Name</option>
-					<option value="status">Needs attention</option>
-				</select>
-				<button
-					type="button"
-					onClick={() => {
-						localStorage.setItem("fleet-view", dense ? "cards" : "table");
-						toggle(!dense);
-					}}
-				>
-					{dense ? "Fleet rows" : "Table"}
-				</button>
-				<button
-					type="button"
-					className="primary"
-					onClick={() => {
-						modal.current?.showModal();
-						modal.current?.querySelector<HTMLInputElement>("input")?.focus();
-					}}
-				>
-					+ New Instance
-				</button>
-			</div>
+			<FleetDeck
+				servers={list}
+				rows={rows}
+				isLoading={isLoading}
+				isStaleError={isError && list !== undefined}
+				isErrorWithoutData={isError && list === undefined}
+				sampledAt={sampledAt}
+				search={search}
+				filter={filter}
+				sort={sort}
+				dense={dense}
+				pins={pins}
+				startingId={starting}
+				errorMessage={error && !modal.current?.open ? error : ""}
+				onSearch={find}
+				onFilter={setFilter}
+				onSort={order}
+				onToggleDense={() => {
+					localStorage.setItem("fleet-view", dense ? "cards" : "table");
+					toggle(!dense);
+				}}
+				onOpenNew={openCreationModal}
+				onStartInstance={(instanceId) => void startInstance(instanceId)}
+				onTogglePin={pin}
+				onRetryList={onRetry}
+				NavLink={Link}
+			/>
 			<dialog
 				ref={modal}
 				className="creation floating"
@@ -500,97 +483,6 @@ function Library({ servers }: { servers: Server[] }) {
 					</button>
 				</footer>
 			</dialog>
-			{!rows.length ? (
-				<p>
-					{servers.length
-						? "No matching instances"
-						: "Create a Java instance to provision a fresh directory."}
-				</p>
-			) : dense ? (
-				<table>
-					<thead>
-						<tr>
-							<th>Name</th>
-							<th>State</th>
-							<th>Players</th>
-						</tr>
-					</thead>
-					<tbody>
-						{rows.map((s) => (
-							<tr key={s.id}>
-								<td>
-									<Link href={`/instances/${s.id}`}>{s.name}</Link>
-								</td>
-								<td>{s.status}</td>
-								<td>{s.players.online ?? "—"}</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
-			) : (
-				<div className="cards fleet-rows numeric">
-					{rows.map((s) => (
-						<article
-							className="server fleet-row"
-							data-state={s.status}
-							key={s.id}
-						>
-							<Link href={`/instances/${s.id}`} className="fleet-name">
-								<span>
-									<Rack size={16} />
-									<strong>{s.name}</strong>
-								</span>
-								<small>
-									{s.software} · {s.version} · {s.exposure} · TCP{" "}
-									{s.address.split(":").pop()}
-								</small>
-							</Link>
-							<span className="state">{s.status}</span>
-							<div>
-								<small>Players</small>
-								{s.players.online ?? "—"} / {s.players.max ?? "—"}
-							</div>
-							<div>
-								<small>CPU · per core</small>
-								{s.resources.cpu_percent === null ? (
-									"Not collected"
-								) : (
-									<>
-										{s.resources.cpu_percent.toFixed(0)}%{" "}
-										<meter
-											aria-label="CPU utilization, one core scale"
-											max={100}
-											value={Math.min(100, s.resources.cpu_percent)}
-										/>
-									</>
-								)}
-							</div>
-							<div>
-								<small>Process RSS</small>
-								{s.resources.ram_used_bytes === null
-									? "Not collected"
-									: `${(s.resources.ram_used_bytes / 2 ** 30).toFixed(1)} GiB`}
-								<small>
-									Heap limit ·{" "}
-									{(s.resources.ram_allocated_bytes / 2 ** 30).toFixed(1)} GiB
-								</small>
-							</div>
-							<div className="tools">
-								<Link href={`/instances/${s.id}/console`}>Logs</Link>
-								<Link href={`/instances/${s.id}/worlds`}>Backups</Link>
-								<button
-									type="button"
-									aria-label={`${pins.includes(s.id) ? "Unpin" : "Pin"} ${s.name}`}
-									aria-pressed={pins.includes(s.id)}
-									onClick={() => pin(s.id)}
-								>
-									{pins.includes(s.id) ? "Unpin" : "Pin"}
-								</button>
-							</div>
-						</article>
-					))}
-				</div>
-			)}
 		</>
 	);
 }
