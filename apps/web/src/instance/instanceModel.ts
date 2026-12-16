@@ -183,7 +183,8 @@ export function describeInstanceMemory(
 		resources.ram_allocated_bytes > 0
 			? (100 * resources.ram_used_bytes) / resources.ram_allocated_bytes
 			: null;
-	const clampedPct = rawPct === null ? null : Math.max(0, Math.min(100, rawPct));
+	const clampedPct =
+		rawPct === null ? null : Math.max(0, Math.min(100, rawPct));
 	const gaugeState: GaugeState =
 		memorySeverity === "Critical"
 			? "crit"
@@ -247,9 +248,7 @@ export function describeInstanceCpu(
 	}
 
 	const normalizedPct =
-		cores && cores > 0
-			? Math.max(0, Math.min(100, cpuPercent / cores))
-			: Math.max(0, Math.min(100, cpuPercent));
+		cores && cores > 0 ? Math.max(0, Math.min(100, cpuPercent / cores)) : null;
 	const gaugeState: GaugeState =
 		sustainedLevel === "Critical"
 			? "crit"
@@ -260,14 +259,12 @@ export function describeInstanceCpu(
 	return {
 		displayValue: `${cpuPercent.toFixed(0)}%`,
 		gaugePercent: normalizedPct,
-		gaugeCenterText:
-			cpuPercent > 999 ? ">999%" : `${Math.round(cpuPercent)}%`,
 		gaugeState,
 		primaryBasis: coreBasis,
 		secondaryBasis:
-			cores && cores > 0
-				? `${normalizedPct.toFixed(0)}% of total host CPU`
-				: "Host core count awaiting stream",
+			normalizedPct === null
+				? "Host capacity not available"
+				: "Ring: share of total CPU capacity",
 		severityLabel:
 			sustainedLevel === "Warning" || sustainedLevel === "Critical"
 				? sustainedLevel
@@ -358,10 +355,7 @@ export function appendTabLoadSample(
 }
 
 export function describeEngineStrip(
-	server: Pick<
-		InstanceSummary,
-		"pid" | "capabilities" | "game_metrics"
-	>,
+	server: Pick<InstanceSummary, "pid" | "capabilities" | "game_metrics">,
 	staleSnapshot:
 		| {
 				pid: number | null;

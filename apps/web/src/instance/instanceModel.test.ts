@@ -143,6 +143,24 @@ describe("instanceModel", () => {
 		expect(offHeap.gaugeState).toBe("crit");
 	});
 
+	it("keeps per-core CPU separate from the host-capacity gauge", () => {
+		const fourCore = describeInstanceCpu(32, "online", 2210, 4, "Normal");
+		expect(fourCore.displayValue).toBe("32%");
+		expect(fourCore.gaugePercent).toBe(8);
+		expect(fourCore.gaugeCenterText).toBeUndefined();
+		expect(fourCore.secondaryBasis).toContain("total CPU capacity");
+		const unknown = describeInstanceCpu(125, "online", 2210, null, "Normal");
+		expect(unknown.displayValue).toBe("125%");
+		expect(unknown.gaugePercent).toBeNull();
+		expect(unknown.secondaryBasis).toBe("Host capacity not available");
+		expect(
+			describeInstanceCpu(0, "online", 2210, 4, "Normal").gaugePercent,
+		).toBe(0);
+		expect(
+			describeInstanceCpu(400, "online", 2210, 4, "Normal").gaugePercent,
+		).toBe(100);
+	});
+
 	it("never presents null players or CPU as zero", () => {
 		expect(
 			describeInstancePlayers(
@@ -168,7 +186,13 @@ describe("instanceModel", () => {
 			caption: "Management protocol",
 		});
 
-		const cpuMissing = describeInstanceCpu(null, "online", 2210, 4, "Unavailable");
+		const cpuMissing = describeInstanceCpu(
+			null,
+			"online",
+			2210,
+			4,
+			"Unavailable",
+		);
 		expect(cpuMissing.displayValue).toBe("—");
 		expect(cpuMissing.gaugeState).toBe("unknown");
 
@@ -234,7 +258,10 @@ describe("instanceModel", () => {
 		const unavailableStopped = describeEngineStrip(
 			{
 				pid: null,
-				capabilities: { management_protocol: false, deep_metrics_adapter: false },
+				capabilities: {
+					management_protocol: false,
+					deep_metrics_adapter: false,
+				},
 				game_metrics: { ...baseGameMetrics, tps: null },
 			},
 			undefined,
@@ -274,7 +301,10 @@ describe("instanceModel", () => {
 		const stale = describeEngineStrip(
 			{
 				pid: 4321,
-				capabilities: { management_protocol: true, deep_metrics_adapter: false },
+				capabilities: {
+					management_protocol: true,
+					deep_metrics_adapter: false,
+				},
 				game_metrics: {
 					configured_tick_rate: 20,
 					tps: null,

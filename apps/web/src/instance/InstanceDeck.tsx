@@ -83,9 +83,7 @@ function DualProcessLoadChart({
 
 	function closeCpuArea() {
 		if (cpuAreaSeg) {
-			cpuAreas.push(
-				`${cpuAreaSeg} L${cpuSegLastX} 100 L${cpuSegFirstX} 100 Z`,
-			);
+			cpuAreas.push(`${cpuAreaSeg} L${cpuSegLastX} 100 L${cpuSegFirstX} 100 Z`);
 			cpuAreaSeg = "";
 		}
 	}
@@ -134,7 +132,8 @@ function DualProcessLoadChart({
 	if (!alive) {
 		emptyStateMessage = "Start the server to collect metrics.";
 	} else if (points.length === 0) {
-		emptyStateMessage = "Waiting for history · sampling every 1.5s in this tab.";
+		emptyStateMessage =
+			"Waiting for history · sampling every 1.5s in this tab.";
 	} else if (validCpu.length === 0 && validRss.length === 0) {
 		emptyStateMessage = "Process CPU and RSS not collected by runtime driver.";
 	} else if (!hasPlottedSeries) {
@@ -142,15 +141,16 @@ function DualProcessLoadChart({
 	}
 
 	const rosterHistory = liveRoster?.connected ? liveRoster.history : undefined;
+	const latestPlayerSample = rosterHistory?.at(-1);
 	const playerFooter = !alive
-		? "Player 15m trend: Stopped"
+		? "Player history (15m): Stopped"
 		: !hasManagementProtocol
-			? "Player 15m trend: Needs management protocol"
+			? "Player history (15m): Needs management protocol"
 			: !rosterHistory
-				? "Player 15m trend: Not connected"
-				: rosterHistory.length < 2
-					? "Player 15m trend: Waiting for history"
-					: `Player 15m trend: ${rosterHistory.at(-1)?.count ?? 0} now · peak ${Math.max(...rosterHistory.map((h) => h.count))}`;
+				? "Player history (15m): Not connected"
+				: !latestPlayerSample
+					? "Player history (15m): Waiting for history"
+					: `Player history (15m): ${latestPlayerSample.count} last recorded · peak ${Math.max(...rosterHistory.map((h) => h.count))}`;
 
 	return (
 		<DeckPanel className="dk-inst-load">
@@ -193,7 +193,11 @@ function DualProcessLoadChart({
 					<defs>
 						<linearGradient id={cpuGradId} x1="0" y1="0" x2="0" y2="1">
 							<stop stopColor="var(--dk-bright)" stopOpacity="0.30" />
-							<stop offset="1" stopColor="var(--dk-bright)" stopOpacity="0.02" />
+							<stop
+								offset="1"
+								stopColor="var(--dk-bright)"
+								stopOpacity="0.02"
+							/>
 						</linearGradient>
 					</defs>
 					{alive && Number(heapCeilingY) > 6 && (
@@ -265,9 +269,7 @@ function DualProcessLoadChart({
 													? "—"
 													: pt.cpuPercent.toFixed(1)}
 											</td>
-											<td>
-												{pt.rssMiB === null ? "—" : pt.rssMiB.toFixed(1)}
-											</td>
+											<td>{pt.rssMiB === null ? "—" : pt.rssMiB.toFixed(1)}</td>
 										</tr>
 									))
 								)}
@@ -346,12 +348,7 @@ export function InstanceDeck({
 				ramUsedBytes: s.resources.ram_used_bytes,
 			}),
 		);
-	}, [
-		s.pid,
-		sampledAt,
-		s.resources.cpu_percent,
-		s.resources.ram_used_bytes,
-	]);
+	}, [s.pid, sampledAt, s.resources.cpu_percent, s.resources.ram_used_bytes]);
 
 	const memModel = describeInstanceMemory(
 		s.resources,
@@ -530,13 +527,17 @@ export function InstanceDeck({
 								size="sm"
 								value={cpuModel.gaugePercent}
 								centerText={cpuModel.gaugeCenterText}
-								label="CPU Load"
-								caption={cpuModel.primaryBasis}
+								label="Process share of host CPU capacity"
+								caption={
+									cpuModel.gaugePercent === null
+										? cpuModel.secondaryBasis
+										: "Across all host cores"
+								}
 								state={cpuModel.gaugeState}
 							/>
 							<div className="dk-kpi-sub">
 								<div className="dk-kpi-head">
-									<span>CPU Load</span>
+									<span>Process CPU</span>
 									{cpuModel.severityLabel && (
 										<b
 											className="dk-kpi-sev"
@@ -553,7 +554,7 @@ export function InstanceDeck({
 					</div>
 
 					<div className="dk-kpi-tile">
-						<span className="dk-kpi-head">Players</span>
+						<span className="dk-kpi-head">Players online</span>
 						<strong className="dk-num">
 							{playersModel.displayValue ?? "—"}
 						</strong>
