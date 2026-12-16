@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { usePins, pin } from "../stores/pins";
 import { useStream } from "../stores/telemetry";
-import { limits, severity, tickSeverity, sustained } from "./readings";
+import { limits, severity, sustained } from "./readings";
 import {
 	LayoutDashboard,
 	Terminal,
@@ -24,8 +24,7 @@ import { request } from "../api/request";
 import { ApiInstanceList, ApiInstanceSummary, Roster } from "../contracts";
 import Console from "./Console";
 import { FleetDeck } from "../fleet/FleetDeck";
-import { PlayerTrend } from "./PlayerTrend";
-import { ProcessTrend } from "./ProcessTrend";
+import { InstanceDeck } from "../instance/InstanceDeck";
 import "./instances.css";
 
 const Worlds = lazy(() => import("./Worlds"));
@@ -582,9 +581,7 @@ function Workspace({
 			nav.scrollLeft += current.getBoundingClientRect().left - nav.getBoundingClientRect().left;
 	}, [section, base]);
 	const more = useRef<HTMLDialogElement>(null);
-	const cores = useStream((st) =>
-		st.stale ? null : st.sample?.payload.cpu.core_count,
-	);
+	const cores = useStream((st) => st.sample?.payload.cpu.core_count);
 	const level = severity(r.cpu_percent, ...limits.cpu);
 	const [cpu, setCpu] = useState({ from: sampledAt, last: sampledAt, level });
 	useEffect(() => {
@@ -610,47 +607,86 @@ function Workspace({
 		!s.capabilities.deep_metrics_adapter && last && last.pid === s.pid && alive
 			? last
 			: undefined;
-	const values = stale?.metrics ?? s.game_metrics;
+	const sustainedCpu = cpu.last - cpu.from >= limits.duration ? cpu.level : "";
 
-	const game: Record<string, number | null> = {
-		TPS: values.tps,
-		MSPT: values.mspt_avg,
-		"MSPT p95": values.mspt_p95,
-		Chunks: values.loaded_chunks,
-		Entities: values.entity_count,
-	};
-	return (
-		<>
-			<section className="server identity" data-state={s.status}>
-				<h1>{s.name}</h1>
-				<strong className="state">{s.status}</strong>
-				<small>
-					{s.software} · {s.version} · {s.exposure}
-				</small>
+	const addressButton = (
+		<button
+			type="button"
+			onClick={async (event) => {
+				const chip = event.currentTarget;
+				try {
+					await navigator.clipboard.writeText(s.address);
+				} catch {
+					const range = document.createRange();
+					range.selectNodeContents(chip.firstChild ?? chip);
+					const sel = window.getSelection();
+					sel?.removeAllRanges();
+					sel?.addRange(range);
+					return;
+				}
+				copy(true);
+				setTimeout(() => copy(false), 1600);
+			}}
+		>
+			{s.address}{" "}
+			<span aria-live="polite" style={{ width: "7ch" }}>
+				{copied ? "Copied" : "Copy"}
+			</span>
+		</button>
+	);
+
+	const desktopPower = (
+		<div className="tools power desktopPower">
+			{!alive && s.status !== "restarting" && (
 				<button
 					type="button"
-					onClick={async (event) => {
-						const chip = event.currentTarget;
-						try {
-							await navigator.clipboard.writeText(s.address);
-						} catch {
-							const range = document.createRange();
-							range.selectNodeContents(chip.firstChild ?? chip);
-							const sel = window.getSelection();
-							sel?.removeAllRanges();
-							sel?.addRange(range);
-							return;
-						}
-						copy(true);
-						setTimeout(() => copy(false), 1600);
-					}}
+					className="primary"
+					disabled={busy}
+					onClick={() => act("start")}
 				>
-					{s.address}{" "}
-					<span aria-live="polite" style={{ width: "7ch" }}>
-						{copied ? "Copied" : "Copy"}
-					</span>
+					Start
 				</button>
-				<div className="tools power desktopPower">
+			)}
+			{alive && (
+				<>
+					{" "}
+					{(s.status === "starting" ? ["stop"] : ["restart", "stop"]).map(
+						(a) => (
+							<button
+								type="button"
+								disabled={
+									busy || ["stopping", "restarting"].includes(s.status)
+								}
+								key={a}
+								onClick={() => {
+									ask(a);
+									if (s.players.online !== 0) dialog.current?.showModal();
+								}}
+							>
+								{a === "restart" ? "Restart" : "Stop"}
+							</button>
+						),
+					)}
+					<button
+						type="button"
+						disabled={busy}
+						onClick={() => {
+							ask("kill");
+							dialog.current?.showModal();
+						}}
+					>
+						Kill…
+					</button>
+					<small>Kill discards unsaved world changes.</small>
+				</>
+			)}
+		</div>
+	);
+
+	const mobileQuick = (
+		<div className={consoleOpen ? "mobilePower" : "quick"}>
+			{!consoleOpen && (
+				<>
 					{!alive && s.status !== "restarting" && (
 						<button
 							type="button"
@@ -661,232 +697,299 @@ function Workspace({
 							Start
 						</button>
 					)}
-					{alive && (
-						<>
-							{" "}
-							{(s.status === "starting" ? ["stop"] : ["restart", "stop"]).map(
-								(a) => (
-									<button
-										type="button"
-										disabled={
-											busy || ["stopping", "restarting"].includes(s.status)
-										}
-										key={a}
-										onClick={() => {
-											ask(a);
-											if (s.players.online !== 0) dialog.current?.showModal();
-										}}
-									>
-										{a === "restart" ? "Restart" : "Stop"}
-									</button>
-								),
-							)}
-							<button
-								type="button"
-								disabled={busy}
-								onClick={() => {
-									ask("kill");
-									dialog.current?.showModal();
-								}}
-							>
-								Kill…
-							</button>
-							<small>Kill discards unsaved world changes.</small>
-						</>
-					)}
-				</div>
-				<div className={consoleOpen ? "mobilePower" : "quick"}>
-					{!consoleOpen && (
-						<>
-							{!alive && s.status !== "restarting" && (
-								<button
-									type="button"
-									className="primary"
-									disabled={busy}
-									onClick={() => act("start")}
-								>
-									Start
-								</button>
-							)}
-							{["online", "degraded"].includes(s.status) && (
-								<button
-									type="button"
-									disabled={busy}
-									onClick={() => {
-										ask("restart");
-										dialog.current?.showModal();
-									}}
-								>
-									Restart
-								</button>
-							)}
-							{["starting", "stopping", "restarting"].includes(s.status) && (
-								<span>{s.status}</span>
-							)}
-							<Link href={base + "/console"}>
-								{s.status === "crashed" ? "Crash log" : "Console"}
-							</Link>
-							{section !== "worlds" && s.status === "online" && (
-								<Link href={base + "/worlds"}>Back up</Link>
-							)}
-						</>
-					)}
-					<button type="button" onClick={() => more.current?.showModal()}>
-						{consoleOpen ? "Power & sections" : "Sections"}
-					</button>
-				</div>
-				<dialog className="sheet" ref={more} aria-label="Instance sections">
-					<h2>{s.name}</h2>
-					<button type="button" onClick={() => more.current?.close()}>
-						Close
-					</button>
-					<div className="tiles">
-						{[
-							"Dashboard",
-							"Console",
-							"Players",
-							"Worlds",
-							"Mods",
-							"Settings",
-						].map((t) => (
-							<button
-								type="button"
-								key={t}
-								onClick={() => {
-									more.current?.close();
-									go(base + (t === "Dashboard" ? "" : "/" + t.toLowerCase()));
-								}}
-							>
-								{t === "Mods" ? "Mods & files" : t}
-							</button>
-						))}
-					</div>
-					{consoleOpen && !alive && s.status !== "restarting" && (
+					{["online", "degraded"].includes(s.status) && (
 						<button
 							type="button"
 							disabled={busy}
 							onClick={() => {
-								more.current?.close();
-								void act("start");
+								ask("restart");
+								dialog.current?.showModal();
 							}}
 						>
-							Start
+							Restart
 						</button>
 					)}
-					{alive && (
-						<fieldset>
-							<legend>Power · unsaved changes may be lost</legend>
-							{["restart", "stop", "kill"]
-								.filter(
-									(a) =>
-										a === "kill" ||
-										(!["stopping", "restarting"].includes(s.status) &&
-											(a !== "restart" || s.status !== "starting")),
-								)
-								.map((a) => (
-									<button
-										key={a}
-										type="button"
-										disabled={busy}
-										onClick={() => {
-											more.current?.close();
-											ask(a);
-											dialog.current?.showModal();
-										}}
-									>
-										{a === "kill"
-											? "Kill…"
-											: a === "restart"
-												? "Restart"
-												: "Stop"}
-									</button>
-								))}
-						</fieldset>
+					{["starting", "stopping", "restarting"].includes(s.status) && (
+						<span>{s.status}</span>
 					)}
-				</dialog>
-				{pending && pending !== "kill" && s.players.online === 0 && (
-					<div>
-						<button type="button" onClick={() => act(pending)}>
-							Confirm {pending}
-						</button>
-						<button type="button" onClick={() => ask("")}>
-							Cancel
-						</button>
-					</div>
-				)}
-				<dialog onClose={() => ask("")} ref={dialog} onCancel={() => ask("")}>
-					<form
-						key={pending}
-						onSubmit={(e) => {
-							e.preventDefault();
-							const f = new FormData(e.currentTarget);
-							if (pending !== "kill" || f.get("name") === s.name)
-								void act(pending, Number(f.get("delay")));
+					<Link href={`${base}/console`}>
+						{s.status === "crashed" ? "Crash log" : "Console"}
+					</Link>
+					{section !== "worlds" && s.status === "online" && (
+						<Link href={`${base}/worlds`}>Back up</Link>
+					)}
+				</>
+			)}
+			<button type="button" onClick={() => more.current?.showModal()}>
+				{consoleOpen ? "Power & sections" : "Sections"}
+			</button>
+		</div>
+	);
+
+	const sectionsSheet = (
+		<dialog className="sheet" ref={more} aria-label="Instance sections">
+			<h2>{s.name}</h2>
+			<button type="button" onClick={() => more.current?.close()}>
+				Close
+			</button>
+			<div className="tiles">
+				{[
+					"Dashboard",
+					"Console",
+					"Players",
+					"Worlds",
+					"Mods",
+					"Settings",
+				].map((t) => (
+					<button
+						type="button"
+						key={t}
+						onClick={() => {
+							more.current?.close();
+							go(`${base}${t === "Dashboard" ? "" : `/${t.toLowerCase()}`}`);
 						}}
 					>
-						<h2>Confirm {pending}</h2>
-						{pending === "kill" ? (
-							<>
-								<p>Unsaved world changes will be lost.</p>
-								<button
-									type="button"
-									disabled={busy}
-									className={holding ? "holding" : undefined}
-									onPointerDown={(e) => {
-										if (e.button === 0) hold();
-									}}
-									onPointerLeave={cancel}
-									onPointerUp={cancel}
-									onPointerCancel={cancel}
-									onBlur={cancel}
-									onKeyDown={(e) => {
-										if ([" ", "Enter"].includes(e.key)) {
-											e.preventDefault();
-											if (!e.repeat) hold();
-										}
-									}}
-									onKeyUp={cancel}
-								>
-									Hold Kill · 1.5s
-								</button>
-								<label>
-									Type {s.name} to force exit
-									<input name="name" autoComplete="off" required />
-								</label>
-							</>
-						) : (
-							<>
-								<p>
-									{s.players.online === null
-										? "Player count unavailable"
-										: `${s.players.online} online`}
-								</p>
-								<label>
-									Countdown seconds
-									<input
-										type="number"
-										min={0}
-										max={300}
-										defaultValue={s.software === "velocity" ? 0 : 30}
-										disabled={s.software === "velocity"}
-										name="delay"
-										required
-									/>
-								</label>
-							</>
-						)}
-						<button type="submit">Confirm {pending}</button>
+						{t === "Mods" ? "Mods & files" : t}
+					</button>
+				))}
+			</div>
+			{consoleOpen && !alive && s.status !== "restarting" && (
+				<button
+					type="button"
+					disabled={busy}
+					onClick={() => {
+						more.current?.close();
+						void act("start");
+					}}
+				>
+					Start
+				</button>
+			)}
+			{alive && (
+				<fieldset>
+					<legend>Power · unsaved changes may be lost</legend>
+					{["restart", "stop", "kill"]
+						.filter(
+							(a) =>
+								a === "kill" ||
+								(!["stopping", "restarting"].includes(s.status) &&
+									(a !== "restart" || s.status !== "starting")),
+						)
+						.map((a) => (
+							<button
+								key={a}
+								type="button"
+								disabled={busy}
+								onClick={() => {
+									more.current?.close();
+									ask(a);
+									dialog.current?.showModal();
+								}}
+							>
+								{a === "kill"
+									? "Kill…"
+									: a === "restart"
+										? "Restart"
+										: "Stop"}
+							</button>
+						))}
+				</fieldset>
+			)}
+		</dialog>
+	);
+
+	const inlineConfirm =
+		pending && pending !== "kill" && s.players.online === 0 ? (
+			<div>
+				<button type="button" onClick={() => act(pending)}>
+					Confirm {pending}
+				</button>
+				<button type="button" onClick={() => ask("")}>
+					Cancel
+				</button>
+			</div>
+		) : null;
+
+	const confirmDialog = (
+		<dialog onClose={() => ask("")} ref={dialog} onCancel={() => ask("")}>
+			<form
+				key={pending}
+				onSubmit={(e) => {
+					e.preventDefault();
+					const f = new FormData(e.currentTarget);
+					if (pending !== "kill" || f.get("name") === s.name)
+						void act(pending, Number(f.get("delay")));
+				}}
+			>
+				<h2>Confirm {pending}</h2>
+				{pending === "kill" ? (
+					<>
+						<p>Unsaved world changes will be lost.</p>
 						<button
 							type="button"
-							onClick={() => {
-								ask("");
-								dialog.current?.close();
+							disabled={busy}
+							className={holding ? "holding" : undefined}
+							onPointerDown={(e) => {
+								if (e.button === 0) hold();
 							}}
+							onPointerLeave={cancel}
+							onPointerUp={cancel}
+							onPointerCancel={cancel}
+							onBlur={cancel}
+							onKeyDown={(e) => {
+								if ([" ", "Enter"].includes(e.key)) {
+									e.preventDefault();
+									if (!e.repeat) hold();
+								}
+							}}
+							onKeyUp={cancel}
 						>
-							Cancel
+							Hold Kill · 1.5s
 						</button>
-					</form>
-				</dialog>
+						<label>
+							Type {s.name} to force exit
+							<input name="name" autoComplete="off" required />
+						</label>
+					</>
+				) : (
+					<>
+						<p>
+							{s.players.online === null
+								? "Player count unavailable"
+								: `${s.players.online} online`}
+						</p>
+						<label>
+							Countdown seconds
+							<input
+								type="number"
+								min={0}
+								max={300}
+								defaultValue={s.software === "velocity" ? 0 : 30}
+								disabled={s.software === "velocity"}
+								name="delay"
+								required
+							/>
+						</label>
+					</>
+				)}
+				<button type="submit">Confirm {pending}</button>
+				<button
+					type="button"
+					onClick={() => {
+						ask("");
+						dialog.current?.close();
+					}}
+				>
+					Cancel
+				</button>
+			</form>
+		</dialog>
+	);
+
+	const tabsNav = (
+		<nav ref={tabs} className="segments" aria-label="Instance tabs">
+			<Link href="/instances">
+				<Rack size={16} />
+				Library
+			</Link>
+			<Link href={base}>
+				<LayoutDashboard size={16} />
+				Dashboard
+			</Link>
+			<Link href={`${base}/console`}>
+				<Terminal size={16} />
+				Console
+			</Link>
+			<Link href={`${base}/players`}>
+				<Users size={16} />
+				Players
+			</Link>
+			<Link href={`${base}/worlds`}>
+				<Globe size={16} />
+				Worlds
+			</Link>
+			<Link href={`${base}/mods`}>
+				<Folder size={16} />
+				Mods &amp; files
+			</Link>
+			<Link href={`${base}/settings`}>
+				<Settings2 size={16} />
+				Settings
+			</Link>
+		</nav>
+	);
+
+	const crashDetails = crash ? (
+		<details open={Boolean(section) && s.status === "crashed"}>
+			<summary>
+				Last crash
+				{!section && crash.exit_code !== null ? ` · Exit ${crash.exit_code}` : ""}{" "}
+				· {crash.crashed_at}
+			</summary>
+			<p>
+				{section ? `Exit ${crash.exit_code ?? "—"} · ` : ""}Signal{" "}
+				{crash.signal ?? "—"}
+			</p>
+			<pre>{crash.lines.join("\n")}</pre>
+			<button
+				type="button"
+				onClick={() =>
+					navigator.clipboard.writeText(JSON.stringify(crash, null, 2))
+				}
+			>
+				Copy report
+			</button>
+			{s.status === "crashed" && (
+				<button
+					type="button"
+					className="primary"
+					disabled={busy}
+					onClick={() => act("start")}
+				>
+					Restart
+				</button>
+			)}
+		</details>
+	) : null;
+
+	if (!section) {
+		return (
+			<InstanceDeck
+				server={s}
+				sampledAt={sampledAt}
+				liveRoster={live}
+				cores={cores}
+				memorySeverity={memory}
+				cpuSustainedSeverity={sustainedCpu}
+				staleAdapter={stale}
+				errorMessage={error}
+				addressSlot={addressButton}
+				desktopPowerSlot={desktopPower}
+				inlineConfirmSlot={inlineConfirm}
+				mobileQuickSlot={mobileQuick}
+				sectionsSheetSlot={sectionsSheet}
+				confirmDialogSlot={confirmDialog}
+				tabsSlot={tabsNav}
+				crashSlot={crashDetails}
+				NavLink={Link}
+			/>
+		);
+	}
+
+	return (
+		<>
+			<section className="server identity" data-state={s.status}>
+				<h1>{s.name}</h1>
+				<strong className="state">{s.status}</strong>
+				<small>
+					{s.software} · {s.version} · {s.exposure}
+				</small>
+				{addressButton}
+				{desktopPower}
+				{mobileQuick}
+				{sectionsSheet}
+				{inlineConfirm}
+				{confirmDialog}
 				{error && <p role="alert">{error}</p>}
 				{!alive && (
 					<p>
@@ -900,36 +1003,7 @@ function Workspace({
 					<p role="alert">Allocated heaps exceed 21 GiB.</p>
 				)}
 			</section>
-			<nav ref={tabs} className="segments" aria-label="Instance tabs">
-				<Link href="/instances">
-					<Rack size={16} />
-					Library
-				</Link>
-				<Link href={base}>
-					<LayoutDashboard size={16} />
-					Dashboard
-				</Link>
-				<Link href={`${base}/console`}>
-					<Terminal size={16} />
-					Console
-				</Link>
-				<Link href={`${base}/players`}>
-					<Users size={16} />
-					Players
-				</Link>
-				<Link href={`${base}/worlds`}>
-					<Globe size={16} />
-					Worlds
-				</Link>
-				<Link href={`${base}/mods`}>
-					<Folder size={16} />
-					Mods &amp; files
-				</Link>
-				<Link href={`${base}/settings`}>
-					<Settings2 size={16} />
-					Settings
-				</Link>
-			</nav>
+			{tabsNav}
 			<Suspense fallback={<p>Loading workspace…</p>}>
 				{section === "worlds" && (
 					<Worlds
@@ -954,112 +1028,6 @@ function Workspace({
 						<Settings isPublic={s.exposure === "public"} base={`/api${base}`} />
 					))}
 			</Suspense>
-			{!section && (
-				<>
-					<h2>Live</h2>
-					<div className="cards kpis">
-						{Object.entries({
-							Players: s.players.online ?? "—",
-							Memory:
-								r.ram_used_bytes === null
-									? "—"
-									: `${(r.ram_used_bytes / 1073741824).toFixed(1)} GiB`,
-							CPU:
-								r.cpu_percent === null ? "—" : `${r.cpu_percent.toFixed(0)}%`,
-							Uptime: alive
-								? `${Math.floor(s.uptime_seconds / 86400)}d ${String(Math.floor(s.uptime_seconds / 3600) % 24).padStart(2, "0")}h ${String(Math.floor(s.uptime_seconds / 60) % 60).padStart(2, "0")}m`
-								: "—",
-						}).map(([key, value]) => (
-							<div key={key}>
-								{key}
-								<br />
-								<strong>{value}</strong>
-								{key === "Memory" && (
-									<small>
-										Process RSS · {(r.ram_allocated_bytes / 2 ** 30).toFixed(1)}{" "}
-										GiB heap limit <b data-severity={memory}>{memory}</b>
-									</small>
-								)}
-								{key === "CPU" && (
-									<small>
-										100% per core{cores ? ` · ${cores} cores` : ""}{" "}
-										<b data-severity={cpu.level}>
-											{cpu.last - cpu.from >= limits.duration ? cpu.level : ""}
-										</b>
-									</small>
-								)}
-								{key === "Uptime" && !alive && <small>Stopped</small>}
-								{key === "Players" && <PlayerTrend data={live} />}
-								{key === "CPU" && (
-									<ProcessTrend
-										key={s.pid ?? "idle"}
-										label={key}
-										unit="%"
-										at={sampledAt}
-										value={r.cpu_percent}
-									/>
-								)}
-								{key === "Memory" && (
-									<ProcessTrend
-										key={s.pid ?? "idle"}
-										label={key}
-										unit="MiB"
-										at={sampledAt}
-										value={
-											r.ram_used_bytes === null
-												? null
-												: r.ram_used_bytes / 1048576
-										}
-									/>
-								)}
-							</div>
-						))}
-					</div>
-					<h2>Game engine</h2>
-					{!s.capabilities.deep_metrics_adapter && !stale ? (
-						<div className="surface device">
-							Deep metrics unavailable ·{" "}
-							{alive
-								? "No adapter heartbeat"
-								: "Start the server to collect metrics."}
-						</div>
-					) : (
-						<>
-							{stale && (
-								<output>
-									Last observed {Math.floor((sampledAt - stale.at) / 1000)}s ago
-									· adapter stale
-								</output>
-							)}
-							<div className="cards engine" data-stale={!!stale}>
-								{Object.entries(game).map(([key, n]) => {
-									const status = stale
-										? ""
-										: tickSeverity(key, n, values.configured_tick_rate);
-									return (
-										<div key={key}>
-											{key}
-											<br />
-											<strong>
-												{n === null
-													? "—"
-													: key.startsWith("MSPT")
-														? n.toFixed(1) + " ms"
-														: key === "TPS"
-															? n.toFixed(1)
-															: n}
-											</strong>
-											<small data-severity={status}>
-												{n === null ? "Not collected" : status}
-											</small>
-										</div>
-									);
-								})}
-							</div>
-						</>
-					)}
-				</>
-			)}
 			{playersOpen && (
 				<Suspense fallback={<p>Loading players…</p>}>
 					<Players
@@ -1069,33 +1037,7 @@ function Workspace({
 					/>
 				</Suspense>
 			)}
-			{crash && (
-				<details open={s.status === "crashed"}>
-					<summary>Last crash · {crash.crashed_at}</summary>
-					<p>
-						Exit {crash.exit_code ?? "—"} · Signal {crash.signal ?? "—"}
-					</p>
-					<pre>{crash.lines.join("\n")}</pre>
-					<button
-						type="button"
-						onClick={() =>
-							navigator.clipboard.writeText(JSON.stringify(crash, null, 2))
-						}
-					>
-						Copy report
-					</button>
-					{s.status === "crashed" && (
-						<button
-							type="button"
-							className="primary"
-							disabled={busy}
-							onClick={() => act("start")}
-						>
-							Restart
-						</button>
-					)}
-				</details>
-			)}
+			{crashDetails}
 			{consoleOpen && (
 				<Console
 					key={s.id}

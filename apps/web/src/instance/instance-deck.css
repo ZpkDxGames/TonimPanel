@@ -1,0 +1,752 @@
+.dk-instance {
+	display: grid;
+	gap: var(--dk-gap);
+	min-width: 0;
+}
+
+/* Band 1: 8/12 Server Identity Hero + 4/12 Separate State-Aware Action Cluster */
+.dk-inst-top {
+	display: grid;
+	grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+	gap: var(--dk-gap);
+	align-items: stretch;
+}
+
+/* Neutralize legacy .server[data-state] background washes while keeping .server.identity[data-state] contract */
+.dk .dk-panel--hero.server.identity.dk-inst-identity {
+	background: linear-gradient(
+		112deg,
+		var(--dk-hero-a) 8%,
+		var(--dk-hero-b) 59%,
+		var(--dk-hero-c) 100%
+	);
+	color: var(--dk-hero-ink);
+	border: 1px solid var(--dk-edge);
+	border-inline-start-width: 4px;
+	border-inline-start-color: var(--idle);
+	border-radius: var(--dk-r-card);
+	padding: 14px 18px;
+	display: grid;
+	gap: 8px;
+	align-content: start;
+	overflow: visible;
+	isolation: auto;
+	box-shadow:
+		inset 0 1px 0 var(--dk-spec),
+		0 12px 30px var(--dk-shadow);
+}
+
+.dk .dk-panel--hero.server.identity.dk-inst-identity[data-state="online"] {
+	border-inline-start-color: var(--ok);
+}
+
+.dk .dk-panel--hero.server.identity.dk-inst-identity[data-state="crashed"] {
+	border-inline-start-color: var(--crit);
+}
+
+.dk
+	.dk-panel--hero.server.identity.dk-inst-identity:is(
+		[data-state="starting"],
+		[data-state="stopping"],
+		[data-state="restarting"],
+		[data-state="degraded"]
+	) {
+	border-inline-start-color: var(--warn);
+}
+
+.dk-inst-id-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+}
+
+.dk-inst-id-head .dk-eyebrow {
+	margin: 0;
+}
+
+.dk-inst-title-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px 14px;
+	min-width: 0;
+}
+
+.dk-inst-identity h1 {
+	margin: 0;
+	font-size: clamp(22px, 2.3vw, 32px);
+	line-height: 1.14;
+	font-weight: 700;
+	letter-spacing: -0.025em;
+	color: var(--dk-hero-ink);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.dk-inst-meta-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 10px;
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--dk-hero-soft);
+}
+
+.dk-inst-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 9px;
+	border-radius: 999px;
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 550;
+	background: var(--dk-hero-a);
+	border: 1px solid var(--dk-hero-line);
+	color: var(--dk-hero-soft);
+}
+
+/* Address copy button slot inside .dk-inst-addr-slot */
+.dk .dk-inst-addr-slot button {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	min-width: 44px;
+	padding: 0 12px;
+	border-radius: var(--dk-r-ctl);
+	background: var(--dk-hero-a);
+	color: var(--dk-hero-ink);
+	border: 1px solid var(--dk-hero-soft);
+	font-family: GeistMono, monospace;
+	font-size: 12px;
+	font-weight: 550;
+	cursor: pointer;
+}
+
+.dk .dk-inst-addr-slot button:hover {
+	background: var(--dk-hero-b);
+}
+
+.dk .dk-inst-addr-slot button span {
+	font-family: Geist, system-ui, sans-serif;
+	font-weight: 650;
+	color: var(--dk-hero-soft);
+}
+
+.dk-inst-note {
+	margin: 0;
+	font-size: 12px;
+	line-height: 17px;
+	color: var(--dk-hero-soft);
+}
+
+.dk-inst-alert {
+	margin: 0;
+	padding: 6px 10px;
+	border-radius: var(--dk-r-ctl);
+	background: var(--dk-hero-a);
+	border: 1px solid var(--crit);
+	color: var(--dk-hero-ink);
+	font-size: 12px;
+	line-height: 17px;
+}
+
+/* Crash disclosure inside Identity card */
+.dk .dk-inst-crash details {
+	padding: 6px 10px;
+	margin: 0;
+	border-radius: var(--dk-r-ctl);
+	background: var(--dk-hero-a);
+	border: 1px solid var(--crit);
+	color: var(--dk-hero-ink);
+}
+
+.dk .dk-inst-crash summary {
+	display: flex;
+	align-items: center;
+	min-height: 44px;
+	font-size: 13px;
+	font-weight: 650;
+	color: var(--dk-hero-ink);
+	cursor: pointer;
+}
+
+.dk .dk-inst-crash p {
+	margin: 2px 0;
+	font-size: 12px;
+	color: var(--dk-hero-soft);
+}
+
+.dk .dk-inst-crash pre {
+	margin: 4px 0 6px;
+	padding: 4px 8px;
+	max-height: 3.2rem;
+	overflow: auto;
+	border-radius: 8px;
+	background: var(--dk-plane-2);
+	border: 1px solid var(--dk-edge);
+	color: var(--dk-ink);
+	font-size: 12px;
+	line-height: 15px;
+}
+
+.dk .dk-inst-crash button {
+	min-height: 44px;
+	padding: 0 12px;
+	margin-inline-end: 8px;
+	border-radius: var(--dk-r-ctl);
+	background: var(--dk-hero-b);
+	color: var(--dk-hero-ink);
+	border: 1px solid var(--dk-hero-soft);
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+/* Separate Right 4/12 State-Aware Action Cluster */
+.dk-inst-action-card {
+	display: grid;
+	gap: 8px;
+	align-content: space-between;
+}
+
+.dk-inst-action-hint {
+	margin: 0;
+	font-size: 12px;
+	line-height: 17px;
+	color: var(--dk-soft);
+}
+
+.dk-inst-hero-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.dk .dk-inst-hero-row .dk-cta {
+	min-height: 48px;
+	flex: 1 1 auto;
+}
+
+/* Style Workspace's .desktopPower slot buttons without altering handlers */
+.dk .dk-inst-power-slot .desktopPower {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.dk .dk-inst-power-slot .desktopPower button {
+	min-height: 44px;
+	min-width: 44px;
+	padding: 0 14px;
+	border-radius: var(--dk-r-ctl);
+	background: var(--dk-plane-2);
+	color: var(--dk-ink);
+	border: 1px solid var(--dk-control-edge);
+	font-size: 13px;
+	font-weight: 550;
+	cursor: pointer;
+	transition: background-color 120ms var(--ease-out);
+}
+
+/* Promote Start (button.primary) to the single 48px filled CTA when stopped/crashed */
+.dk .dk-inst-power-slot .desktopPower button.primary {
+	min-height: 48px;
+	flex: 1 1 140px;
+	padding: 0 18px;
+	background: var(--dk-cta-bg);
+	color: var(--dk-cta-ink);
+	border-color: transparent;
+	font-size: 14px;
+	font-weight: 650;
+}
+
+.dk .dk-inst-power-slot .desktopPower button:not(.primary):hover {
+	background: var(--dk-plane-hover);
+}
+
+.dk .dk-inst-power-slot .desktopPower button.primary:hover {
+	background: var(--dk-cta-hover);
+	color: var(--dk-cta-ink);
+}
+
+.dk .dk-inst-power-slot .desktopPower small {
+	flex: 1 1 100%;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--dk-muted);
+}
+
+.dk .dk-inst-inline-confirm > div {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding-top: 6px;
+	border-top: 1px solid var(--dk-edge);
+}
+
+.dk .dk-inst-inline-confirm button {
+	min-height: 44px;
+	padding: 0 12px;
+	border-radius: var(--dk-r-ctl);
+	background: var(--dk-plane-2);
+	color: var(--dk-ink);
+	border: 1px solid var(--dk-control-edge);
+	font-size: 13px;
+	font-weight: 600;
+}
+
+/* Band 2: Instance Tabs (.segments) */
+.dk nav.segments {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 8px;
+	border-radius: var(--dk-r-tile);
+	background: var(--dk-plane-1);
+	border: 1px solid var(--dk-edge);
+	overflow-x: auto;
+}
+
+.dk nav.segments a {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	min-height: 44px;
+	padding: 0 12px;
+	border-radius: var(--dk-r-ctl);
+	color: var(--dk-soft);
+	font-size: 13px;
+	font-weight: 550;
+	text-decoration: none;
+	border: 1px solid transparent;
+	white-space: nowrap;
+}
+
+.dk nav.segments a:hover {
+	color: var(--dk-ink);
+	background: var(--dk-plane-hover);
+}
+
+.dk nav.segments a[aria-current="page"] {
+	color: var(--dk-ink);
+	background: var(--dk-plane-3);
+	border-color: var(--dk-control-edge);
+	box-shadow: inset 0 -2px 0 var(--dk-bright);
+	font-weight: 650;
+}
+
+/* Band 3: 8/12 Wide Live Process Telemetry Chart + 4/12 Compact Metrics Column */
+.dk-inst-telemetry {
+	display: grid;
+	grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+	gap: var(--dk-gap);
+	align-items: stretch;
+}
+
+.dk-inst-load {
+	display: grid;
+	gap: 8px;
+	align-content: space-between;
+}
+
+.dk-inst-load-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px 12px;
+}
+
+.dk-inst-load-head .dk-eyebrow {
+	margin: 0;
+}
+
+.dk-inst-provenance {
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--dk-soft);
+	padding: 3px 9px;
+	border-radius: 999px;
+	background: var(--dk-plane-2);
+	border: 1px solid var(--dk-edge);
+}
+
+.dk-inst-legend {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px 14px;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--dk-soft);
+}
+
+.dk-inst-legend-series {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.dk-inst-swatch {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--dk-ink);
+	font-weight: 550;
+}
+
+.dk-inst-line-cpu {
+	width: 16px;
+	height: 3px;
+	border-radius: 999px;
+	background: var(--dk-bright);
+}
+
+.dk-inst-line-rss {
+	width: 16px;
+	height: 0;
+	border-top: 2.5px dashed var(--ok);
+}
+
+.dk-inst-chart-well {
+	position: relative;
+	border-radius: var(--dk-r-ctl);
+	border: 1px solid var(--dk-edge);
+	background:
+		repeating-linear-gradient(
+			to top,
+			transparent 0,
+			transparent calc(25% - 1px),
+			var(--dk-edge) 25%
+		),
+		var(--dk-plane-2);
+	min-height: 100px;
+	overflow: hidden;
+}
+
+.dk-inst-chart-well svg {
+	display: block;
+	width: 100%;
+	height: 100px;
+}
+
+.dk-inst-chart-empty {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	padding: 12px;
+	text-align: center;
+	font-size: 13px;
+	color: var(--dk-soft);
+}
+
+.dk-inst-load-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px 12px;
+	font-size: 12px;
+	color: var(--dk-muted);
+}
+
+.dk .dk-inst-load details {
+	padding: 0;
+	margin: 0;
+	border: 0;
+	background: transparent;
+}
+
+.dk .dk-inst-load details[open] {
+	flex: 1 1 100%;
+}
+
+.dk .dk-inst-load summary {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	min-width: 44px;
+	padding: 0 8px;
+	border-radius: var(--dk-r-ctl);
+	background: transparent;
+	border: 0;
+	color: var(--dk-bright);
+	font-size: 13px;
+	font-weight: 550;
+	cursor: pointer;
+}
+
+.dk .dk-inst-load summary:hover {
+	background: var(--dk-plane-hover);
+}
+
+.dk .dk-inst-load .table-wrap {
+	max-height: 10rem;
+	overflow: auto;
+	border: 1px solid var(--dk-edge);
+	border-radius: var(--dk-r-ctl);
+	background: var(--dk-plane-2);
+	padding: 8px;
+}
+
+.dk .dk-inst-load table {
+	width: 100%;
+	font-size: 12px;
+}
+
+/* Right 4/12 Compact Metrics & Gauges Column (.cards.kpis preserved) */
+.dk .cards.kpis.dk-inst-metrics {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	padding: 8px 12px;
+	border-radius: var(--dk-r-card);
+	border: 1px solid var(--dk-edge);
+	background: linear-gradient(148deg, var(--dk-plane-1), var(--dk-plane-2));
+	box-shadow:
+		inset 0 1px 0 var(--dk-spec),
+		0 12px 30px var(--dk-shadow);
+	align-content: stretch;
+}
+
+.dk .cards.kpis.dk-inst-metrics > div.dk-kpi-tile {
+	display: grid;
+	gap: 4px;
+	align-content: space-between;
+	padding: 8px 12px;
+	border-radius: var(--dk-r-ctl);
+	background: var(--dk-plane-2);
+	border: 1px solid var(--dk-edge);
+	min-width: 0;
+}
+
+.dk .cards.kpis.dk-inst-metrics > div.dk-kpi-tile[data-wide="true"] {
+	grid-column: 1 / -1;
+}
+
+.dk-kpi-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--dk-muted);
+}
+
+.dk-kpi-gauge-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+.dk .dk-kpi-gauge-row .dk-gauge-copy {
+	display: none;
+}
+
+.dk .cards.kpis.dk-inst-metrics > div.dk-kpi-tile strong {
+	font-size: 18px;
+	line-height: 22px;
+	font-weight: 700;
+	color: var(--dk-ink);
+}
+
+.dk-kpi-sub {
+	display: grid;
+	gap: 2px;
+	flex: 1 1 0;
+	min-width: 0;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--dk-soft);
+}
+
+.dk-kpi-sev {
+	font-size: 12px;
+	font-weight: 650;
+	color: var(--dk-soft);
+}
+
+.dk-kpi-sev[data-severity="Warning"] {
+	color: var(--warn);
+}
+
+.dk-kpi-sev[data-severity="Critical"] {
+	color: var(--crit);
+}
+
+.dk-kpi-sev[data-severity="Normal"] {
+	color: var(--ok);
+}
+
+/* Band 4: Game Engine Health Strip (.cards.engine preserved with 5 / 3 / 2 column contract) */
+.dk-inst-engine-panel {
+	display: grid;
+	gap: 8px;
+	padding: 12px 16px;
+}
+
+.dk-inst-engine-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 6px 12px;
+}
+
+.dk-inst-engine-head .dk-eyebrow {
+	margin: 0;
+}
+
+.dk-inst-engine-meta {
+	display: inline-flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	font-size: 12px;
+	color: var(--dk-soft);
+}
+
+.dk-engine-unavailable {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px 14px;
+	padding: 10px 14px;
+	border-radius: var(--dk-r-ctl);
+	background: var(--dk-plane-2);
+	border: 1px dashed var(--dk-control-edge);
+	color: var(--dk-ink);
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.dk .dk-inst-engine-panel .dk-engine-unavailable span {
+	color: var(--dk-soft);
+}
+
+/* Must preserve exact column counts verified by verify_seven.py:
+   1440 (>960 container) = 5 cols
+   1024 & 768 (675..960 container) = 3 cols
+   375 (<=674 container) = 2 cols */
+.dk .cards.engine.dk-engine-grid {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 8px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+
+.dk .cards.engine.dk-engine-grid > div.dk-engine-tile {
+	display: grid;
+	gap: 2px;
+	align-content: space-between;
+	min-height: 72px;
+	padding: 10px 12px;
+	border-radius: var(--dk-r-ctl);
+	background: var(--dk-plane-2);
+	border: 1px solid var(--dk-edge);
+}
+
+.dk .cards.engine.dk-engine-grid[data-stale="true"] > div.dk-engine-tile {
+	border-style: dashed;
+}
+
+.dk-engine-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--dk-muted);
+}
+
+.dk .cards.engine.dk-engine-grid > div.dk-engine-tile strong {
+	font-size: 18px;
+	line-height: 24px;
+	font-weight: 700;
+	color: var(--dk-ink);
+}
+
+.dk-engine-status {
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 600;
+	color: var(--dk-soft);
+}
+
+.dk-engine-status[data-severity="Normal"] {
+	color: var(--ok);
+}
+
+.dk-engine-status[data-severity="Warning"] {
+	color: var(--warn);
+}
+
+.dk-engine-status[data-severity="Critical"] {
+	color: var(--crit);
+}
+
+/* 1024px Desktop & 768px Tablet container adaptation (.fleet container is ~736px) */
+@container (max-width: 960px) {
+	.dk-inst-top {
+		grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+	}
+	.dk-inst-telemetry {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.dk .cards.kpis.dk-inst-metrics {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.dk .cards.kpis.dk-inst-metrics > div.dk-kpi-tile[data-wide="true"] {
+		grid-column: span 1;
+	}
+	.dk .cards.engine.dk-engine-grid {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+/* 375px Phone container adaptation (.fleet container <= 674px) */
+@container (max-width: 674px) {
+	.dk .cards.kpis.dk-inst-metrics {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		order: 1;
+	}
+	.dk .cards.kpis.dk-inst-metrics > div.dk-kpi-tile[data-wide="true"] {
+		grid-column: 1 / -1;
+	}
+	.dk-inst-load {
+		order: 2;
+	}
+	.dk .cards.engine.dk-engine-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.dk .cards.engine.dk-engine-grid > div.dk-engine-tile:last-child {
+		grid-column: 1 / -1;
+	}
+}
+
+/* Below 1024px viewport, mobile/tablet .quick bottom bar & Sections sheet own actions */
+@media (max-width: 1023px) {
+	.dk-inst-top {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.dk-inst-action-card,
+	.dk nav.segments {
+		display: none;
+	}
+}
