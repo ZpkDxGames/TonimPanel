@@ -18,6 +18,10 @@ import {
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { RequestError, request } from "../api/request";
 import { Brand } from "../components/Brand";
+import {
+	SidebarHostStatus,
+	SidebarServerSwitcher,
+} from "../components/DesktopSidebar";
 import { HostPill } from "../components/HostPill";
 import { ApiAuthMe, ApiInstanceList, ApiShellHealth } from "../contracts";
 import { type Page, pages, routes, selected } from "../stores/navigation";
@@ -264,9 +268,17 @@ export function App() {
 			<a href="#content" className="skip">
 				Skip to content
 			</a>
-			<aside>
+			<aside className="desktop-rail">
 				<Brand />
 				{navigation}
+				<SidebarServerSwitcher
+					servers={fleet}
+					current={current}
+					listState={
+						servers.isPending ? "loading" : servers.isError ? "error" : "ready"
+					}
+					onNavigate={(url) => navigate("Instances", url)}
+				/>
 				{pins.length > 0 && (
 					<nav className="pins" aria-label="Pinned instances">
 						{fleet
@@ -294,6 +306,7 @@ export function App() {
 							))}
 					</nav>
 				)}
+				<SidebarHostStatus hostname={h?.hostname} />
 			</aside>
 			<nav className="bottom phone" aria-label="Remote operations">
 				<button type="button" onClick={() => navigate("Instances")}>
@@ -340,7 +353,9 @@ export function App() {
 						{h?.hostname ?? "—"} / {page}
 					</span>
 					<details className="pulse">
-						<summary data-known={Boolean(h)}>Host · {h ? "Running" : "Unknown"}</summary>
+						<summary data-known={Boolean(h)}>
+							Host · {h ? "Running" : "Unknown"}
+						</summary>
 						<div className="floating">
 							<HostPill hostname={h?.hostname ?? "—"} />
 						</div>
@@ -450,13 +465,19 @@ export function App() {
 					)}
 					{page === "Overview" && (
 						<Suspense fallback={<p>Loading overview…</p>}>
-							<Overview fleet={servers.isError ? undefined : servers.data?.instances} openFleet={(id) => navigate("Instances", id ? `/instances/${id}` : "/instances")} />
+							<Overview
+								fleet={servers.isError ? undefined : servers.data?.instances}
+								openFleet={(id) =>
+									navigate("Instances", id ? `/instances/${id}` : "/instances")
+								}
+							/>
 						</Suspense>
 					)}
 				</main>
 			</div>
 			<dialog
-				className="palette" aria-label="Navigate"
+				className="palette"
+				aria-label="Navigate"
 				ref={dialog}
 				onClose={() => search(false)}
 				onKeyDown={(e) => {

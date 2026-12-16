@@ -1,0 +1,123 @@
+@media (min-width: 1024px) {
+	.shell > .desktop-rail {
+		gap: 20px;
+		background: linear-gradient(168deg, var(--dk-canvas), var(--dk-plane-2) 80%);
+		box-shadow: inset -1px 0 var(--line-subtle);
+	}
+	.desktop-rail > .brand {
+		min-height: 40px;
+	}
+	.desktop-rail > nav a[aria-current="page"] {
+		background: linear-gradient(95deg, var(--dk-bright-soft), var(--bg-hover));
+		box-shadow:
+			inset 3px 0 var(--accent),
+			inset 0 1px var(--specular);
+	}
+	.rail-switcher,
+	.rail-host {
+		min-width: 0;
+	}
+	.rail-switcher-trigger,
+	.rail-host {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 10px;
+		width: 100%;
+		padding: 8px 10px;
+		min-height: 44px;
+		text-align: left;
+		border: 1px solid var(--line-control);
+		border-radius: var(--r-md);
+		background: var(--dk-plane-1);
+	}
+	.rail-switcher-trigger:hover {
+		background: var(--dk-plane-hover);
+	}
+	.rail-switcher-trigger svg {
+		color: var(--accent);
+		flex: none;
+	}
+	.rail-host {
+		margin-top: auto;
+		border-color: var(--line-default);
+	}
+	.rail-host svg {
+		color: var(--text-2);
+		flex: none;
+	}
+	.rail-host[data-live="true"] svg {
+		color: var(--ok);
+	}
+	.rail-label {
+		display: grid;
+		min-width: 0;
+		line-height: 1.3;
+	}
+	.rail-label strong {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.shell.compact .rail-label {
+		display: none;
+	}
+	.shell.compact .rail-switcher-trigger,
+	.shell.compact .rail-host {
+		justify-content: center;
+		padding: 8px;
+	}
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+	.rail-label {
+		display: none;
+	}
+	.rail-switcher-trigger,
+	.rail-host {
+		justify-content: center;
+		padding: 8px;
+	}
+}
+.rail-switcher-dialog {
+	width: min(440px, calc(100% - 32px));
+	background: var(--dk-plane-2);
+	max-height: min(600px, calc(100dvh - 40px));
+	padding: 18px;
+	overflow: auto;
+}
+.rail-picker-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 12px;
+}
+.rail-picker-head h2 {
+	margin: 0;
+}
+.rail-switcher-dialog input {
+	width: 100%;
+	margin-bottom: 12px;
+}
+.rail-server-list {
+	display: grid;
+	gap: 6px;
+	padding: 0;
+	margin: 0;
+	list-style: none;
+}
+.rail-server-list a {
+	display: grid;
+	min-height: 44px;
+	border-radius: var(--r-md);
+	padding: 6px 10px;
+	color: var(--text-1);
+	background: var(--dk-plane-1);
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+.rail-server-list a:hover,
+.rail-server-list a[aria-current="true"] {
+	background: var(--accent-soft);
+	box-shadow: inset 3px 0 var(--accent);
+}

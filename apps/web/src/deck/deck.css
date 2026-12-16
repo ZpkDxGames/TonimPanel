@@ -1,4 +1,5 @@
 .dk,
+.desktop-rail,
 .workspace:has(.dk) {
 	--dk-canvas: #081228;
 	--dk-floor: #050b1c;
@@ -42,6 +43,7 @@
 }
 
 [data-theme="light"] .dk,
+[data-theme="light"] .desktop-rail,
 [data-theme="light"] .workspace:has(.dk) {
 	--dk-canvas: #e5ecff;
 	--dk-floor: #dae4ff;
