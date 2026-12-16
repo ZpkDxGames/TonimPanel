@@ -367,3 +367,48 @@
 .fleet .segments a[aria-current="page"] {
 	box-shadow: inset 0 -2px 0 var(--accent), var(--shadow-1);
 }
+
+/* Desktop icon triggers only; the action dialogs and mobile sheet stay labeled. */
+.power-icon {
+	position: relative;
+	display: inline-flex;
+}
+.power-icon[data-action="kill"] {
+	border-inline-start: 1px solid var(--line-default);
+	padding-inline-start: var(--s-2);
+}
+.fleet .desktopPower .power-icon-button,
+.dk .dk-inst-power-slot .desktopPower .power-icon-button {
+	display: grid;
+	place-items: center;
+	inline-size: 44px;
+	min-block-size: 44px;
+	padding: 0;
+}
+.fleet .desktopPower .power-icon:is([data-action="stop"], [data-action="kill"]) .power-icon-button,
+.dk .dk-inst-power-slot .desktopPower .power-icon:is([data-action="stop"], [data-action="kill"]) .power-icon-button {
+	color: var(--crit);
+	border-color: var(--crit);
+}
+.power-icon-tooltip {
+	position: absolute;
+	z-index: 2;
+	inset-block-end: 100%;
+	inset-inline-start: 50%;
+	transform: translateX(-50%);
+	visibility: hidden;
+	pointer-events: none;
+	border: 1px solid var(--line-default);
+	border-radius: var(--r-md);
+	padding: 4px 8px;
+	background: var(--bg-raised);
+	color: var(--text-1);
+	font-size: 12px;
+	font-weight: 550;
+	white-space: nowrap;
+}
+.power-icon:hover .power-icon-tooltip,
+.power-icon:focus-within .power-icon-tooltip {
+	visibility: visible;
+	pointer-events: auto;
+}

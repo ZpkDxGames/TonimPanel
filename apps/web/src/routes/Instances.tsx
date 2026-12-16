@@ -9,6 +9,9 @@ import {
 	Globe,
 	Folder,
 	Settings2,
+	Power,
+	RotateCw,
+	OctagonX,
 	Server as Rack,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -32,6 +35,48 @@ const Mods = lazy(() => import("./Mods"));
 const Settings = lazy(() => import("./Settings"));
 const Players = lazy(() => import("./Players"));
 type Server = ReturnType<typeof ApiInstanceSummary.parse>;
+const desktopPowerActions = {
+	restart: { label: "Restart", Icon: RotateCw },
+	stop: { label: "Stop", Icon: Power },
+	kill: { label: "Kill…", Icon: OctagonX },
+} as const;
+
+function DesktopPowerButton({
+	action,
+	disabled,
+	onClick,
+}: {
+	action: keyof typeof desktopPowerActions;
+	disabled: boolean;
+	onClick: () => void;
+}) {
+	const { label, Icon } = desktopPowerActions[action];
+	const [dismissed, setDismissed] = useState(false);
+	return (
+		<span className="power-icon" data-action={action}>
+			<button
+				type="button"
+				className="power-icon-button"
+				aria-label={label}
+				disabled={disabled}
+				onClick={onClick}
+				onBlur={() => setDismissed(false)}
+				onMouseEnter={() => setDismissed(false)}
+				onKeyDown={(event) => {
+					if (event.key === "Escape") setDismissed(true);
+				}}
+			>
+				<Icon size={18} aria-hidden="true" />
+			</button>
+			{!dismissed && (
+				<span className="power-icon-tooltip" aria-hidden="true">
+					{label}
+				</span>
+			)}
+		</span>
+	);
+}
+
 export async function submit(path: string, body: unknown) {
 	return request(`/api/instances${path}`, {
 		method: "POST",
@@ -649,35 +694,28 @@ function Workspace({
 			)}
 			{alive && (
 				<>
-					{" "}
-					{(s.status === "starting" ? ["stop"] : ["restart", "stop"]).map(
-						(a) => (
-							<button
-								type="button"
-								disabled={
-									busy || ["stopping", "restarting"].includes(s.status)
-								}
-								key={a}
+					{(s.status === "starting" ? (["stop"] as const) : (["restart", "stop"] as const)).map(
+						(action) => (
+							<DesktopPowerButton
+								key={action}
+								action={action}
+								disabled={busy || ["stopping", "restarting"].includes(s.status)}
 								onClick={() => {
-									ask(a);
+									ask(action);
 									if (s.players.online !== 0) dialog.current?.showModal();
 								}}
-							>
-								{a === "restart" ? "Restart" : "Stop"}
-							</button>
+							/>
 						),
 					)}
-					<button
-						type="button"
+					<DesktopPowerButton
+						action="kill"
 						disabled={busy}
 						onClick={() => {
 							ask("kill");
 							dialog.current?.showModal();
 						}}
-					>
-						Kill…
-					</button>
-					<small>Kill discards unsaved world changes.</small>
+					/>
+					<small>Force kill discards unsaved world changes.</small>
 				</>
 			)}
 		</div>
