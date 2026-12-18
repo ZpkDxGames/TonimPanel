@@ -6,7 +6,9 @@ import {
 	describeInstanceCpu,
 	describeInstanceMemory,
 	describeInstancePlayers,
+	describeInstanceSection,
 	formatInstanceUptime,
+	selectInstanceHeaderActions,
 	selectInstanceHeroPlan,
 } from "./instanceModel";
 
@@ -323,5 +325,78 @@ describe("instanceModel", () => {
 			expect(stale.staleAgeSeconds).toBe(6);
 			expect(stale.tiles.every((t) => t.severity === "")).toBe(true);
 		}
+	});
+
+	it("provides coherent section labels and non-redundant header actions across Dashboard, Console, and Worlds", () => {
+		expect(describeInstanceSection("")).toBe("Dashboard");
+		expect(describeInstanceSection("console")).toBe("Console");
+		expect(describeInstanceSection("worlds")).toBe("Worlds & backups");
+		expect(describeInstanceSection("mods")).toBe("Mods & files");
+
+		expect(
+			selectInstanceHeaderActions(
+				{
+					id: "survival",
+					status: "online",
+					pid: 2210,
+					status_reason: null,
+				},
+				"",
+			),
+		).toMatchObject({
+			mode: "console",
+			ctaLabel: "Open console",
+			ctaHref: "/instances/survival/console",
+		});
+
+		expect(
+			selectInstanceHeaderActions(
+				{
+					id: "survival",
+					status: "online",
+					pid: 2210,
+					status_reason: null,
+				},
+				"console",
+			),
+		).toMatchObject({
+			mode: "active-console",
+			badgeLabel: "Console active",
+			badgeTone: "online",
+			secondaryLabel: "Worlds & backups",
+			secondaryHref: "/instances/survival/worlds",
+		});
+
+		expect(
+			selectInstanceHeaderActions(
+				{
+					id: "survival",
+					status: "online",
+					pid: 2210,
+					status_reason: null,
+				},
+				"worlds",
+			),
+		).toMatchObject({
+			mode: "subview-online",
+			secondaryLabel: "Open console",
+			secondaryHref: "/instances/survival/console",
+		});
+
+		expect(
+			selectInstanceHeaderActions(
+				{
+					id: "survival",
+					status: "offline",
+					pid: null,
+					status_reason: null,
+				},
+				"worlds",
+			),
+		).toMatchObject({
+			mode: "start",
+			secondaryLabel: "Console",
+			statusHint: "Offline · ready for consistent backup or world restore.",
+		});
 	});
 });

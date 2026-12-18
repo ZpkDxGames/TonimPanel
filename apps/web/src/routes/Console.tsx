@@ -1,10 +1,27 @@
+import {
+	SquareTerminal,
+	Search,
+	ChevronUp,
+	ChevronDown,
+	Pause,
+	Play,
+	WrapText,
+	Copy,
+	Download,
+	Trash2,
+} from "lucide-react";
+import "./console-workspace.css";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { WsConsoleBatchPayloadLinesItem } from "../contracts";
-import { listen, useStream } from "../stores/telemetry";
+import { listen, retryNow, useStream } from "../stores/telemetry";
+import { consoleConnection } from "./consoleConnection";
+import { looksLikeChat, nextHiddenSeverities } from "./consoleFilters";
 import { submit } from "./Instances";
 
 type Line = ReturnType<typeof WsConsoleBatchPayloadLinesItem.parse>;
+// Chat is a format-based filter; the daemon contract exposes severity, not chat category.
+
 function rich(text: string) {
 	const colors: Record<string, string> = {
 		"31": "crit",
@@ -45,8 +62,16 @@ export default function Console({
 	id: string;
 	enabled: boolean;
 }) {
-	const live = useStream((s) => s.transport === "WebSocket" && !s.stale);
-	const writable = enabled && live;
+	const status = useStream((s) => s.status);
+	const transport = useStream((s) => s.transport);
+	const stale = useStream((s) => s.stale);
+	const { writable, canRetry, message, commandHint, phase } = consoleConnection(
+		{ status, transport, stale },
+		enabled,
+	);
+	const statusId = useId();
+	const sending = useRef(false);
+	const streamOutput = useRef<HTMLOutputElement>(null);
 	const buffer = useRef<Line[]>([]),
 		viewport = useRef<HTMLDivElement>(null),
 		history = useRef<string[]>([]),
@@ -57,8 +82,10 @@ export default function Console({
 		[wrap, toggle] = useState(() => localStorage.getItem("wrap") === "true"),
 		[term, search] = useState(""),
 		[hidden, hide] = useState<string[]>([]),
+		[chatOnly, setChatOnly] = useState(false),
 		[cursor, select] = useState(0),
-		[error, report] = useState("");
+		[error, report] = useState(""),
+		[pending, setPending] = useState(false);
 	useEffect(() => {
 		let scheduled = 0,
 			last = 0;
@@ -90,13 +117,18 @@ export default function Console({
 	}, [id]);
 	const counts = useMemo(() => {
 		const totals = new Map<string, number>();
-		for (const line of lines) totals.set(line.level, (totals.get(line.level) ?? 0) + 1);
+		for (const line of lines)
+			totals.set(line.level, (totals.get(line.level) ?? 0) + 1);
 		return totals;
 	}, [lines]);
 	const rows = useMemo(() => {
 		const result: { line: Line; count: number; stack: string[] }[] = [];
 		for (const line of lines) {
-			if (hidden.includes(line.level)) continue;
+			if (
+				hidden.includes(line.level) ||
+				(chatOnly && !looksLikeChat(line.message))
+			)
+				continue;
 			const prev = result[result.length - 1];
 			if (prev && /^\s*(at |Caused by:|\.\.\. \d+ more)/.test(line.message))
 				prev.stack.push(line.message);
@@ -109,7 +141,7 @@ export default function Console({
 			else result.push({ line, count: 1, stack: [] });
 		}
 		return result;
-	}, [lines, hidden]);
+	}, [lines, hidden, chatOnly]);
 	const virtual = useVirtualizer({
 		count: rows.length,
 		getScrollElement: () => viewport.current,
@@ -154,109 +186,187 @@ export default function Console({
 		[term, rows],
 	);
 	function jump(delta: number) {
-		const n = ((cursor < 0 && delta < 0 ? 0 : cursor) + delta + matches.length) % matches.length;
+		const n =
+			((cursor < 0 && delta < 0 ? 0 : cursor) + delta + matches.length) %
+			matches.length;
 		select(n);
 		pause(true);
 		virtual.scrollToIndex(matches[n] ?? 0, { align: "center" });
 	}
 	const output = () =>
 		lines
-			.filter((l) => !hidden.includes(l.level))
+			.filter(
+				(l) =>
+					!hidden.includes(l.level) && (!chatOnly || looksLikeChat(l.message)),
+			)
 			.map((l) => [l.timestamp, l.level, l.message].join(" "))
 			.join("\n");
 	return (
-		<section className="console">
+		<section className="console" aria-label="Server console">
+			<header className="console-heading">
+				<div className="console-heading-title">
+					<span className="console-heading-icon">
+						<SquareTerminal size={20} aria-hidden="true" />
+					</span>
+					<div>
+						<h2>Live console</h2>
+						<p>Server output and commands</p>
+					</div>
+				</div>
+				<div className="console-status" data-phase={phase}>
+					<output id={statusId} ref={streamOutput} tabIndex={-1}>
+						<span aria-hidden="true" className="console-signal" />
+						{message}
+					</output>
+					<small>
+						{lines.length} lines · {lost} dropped
+					</small>
+					{canRetry && (
+						<button
+							type="button"
+							onClick={() => {
+								streamOutput.current?.focus({ preventScroll: true });
+								retryNow();
+							}}
+						>
+							Reconnect stream
+						</button>
+					)}
+				</div>
+			</header>
 			<div className="tools console-tools">
-				<input
-					aria-label="Search logs"
-					placeholder="Search logs"
-					value={term}
-					onChange={(e) => {
-						search(e.target.value);
-						select(-1);
-					}}
-				/>
-				<button
-					type="button"
-					disabled={!matches.length}
-					onClick={() => jump(-1)}
-				>
-					Previous
-				</button>
-				<button
-					type="button"
-					disabled={!matches.length}
-					onClick={() => jump(1)}
-				>
-					Next
-				</button>
-				{term && <small>{matches.length} matches</small>}
-				{["INFO", "WARN", "ERROR", "FATAL", "DEBUG"].map((level) => (
+				<div className="console-search-group">
+					<span className="console-search-icon">
+						<Search size={16} aria-hidden="true" />
+					</span>
+					<input
+						aria-label="Search logs"
+						placeholder="Search logs"
+						value={term}
+						onChange={(e) => {
+							search(e.target.value);
+							select(-1);
+						}}
+					/>
 					<button
 						type="button"
-						key={level}
-						aria-label={level}
-						aria-description={`${counts.get(level) ?? 0} lines`}
-						aria-pressed={!hidden.includes(level)}
+						disabled={!matches.length}
+						onClick={() => jump(-1)}
+					>
+						<ChevronUp size={16} aria-hidden="true" /> Previous
+					</button>
+					<button
+						type="button"
+						disabled={!matches.length}
+						onClick={() => jump(1)}
+					>
+						<ChevronDown size={16} aria-hidden="true" /> Next
+					</button>
+					{term && <small>{matches.length} matches</small>}
+				</div>
+				<fieldset className="console-filter-group" aria-label="Log severity">
+					<button
+						type="button"
+						aria-pressed={!chatOnly && hidden.length === 0}
+						onClick={() => {
+							hide([]);
+							setChatOnly(false);
+						}}
+					>
+						All
+					</button>
+					<button
+						type="button"
+						aria-pressed={chatOnly}
+						title="Chat-like lines identified by Minecraft player message format; not a protocol category"
+						onClick={() => {
+							hide([]);
+							setChatOnly(!chatOnly);
+						}}
+					>
+						Chat
+					</button>
+					{["INFO", "WARN", "ERROR", "FATAL", "DEBUG"].map((level) => (
+						<button
+							type="button"
+							key={level}
+							aria-label={`${level} ${counts.get(level) ?? 0}`}
+							aria-description={`${counts.get(level) ?? 0} lines`}
+							aria-pressed={!chatOnly && !hidden.includes(level)}
+							onClick={() => {
+								setChatOnly(false);
+								hide((previous) =>
+									nextHiddenSeverities(previous, chatOnly, level),
+								);
+							}}
+						>
+							{level}{" "}
+							<span className="level-count">{counts.get(level) ?? 0}</span>
+						</button>
+					))}
+				</fieldset>
+				<fieldset
+					className="console-action-group"
+					aria-label="Log view actions"
+				>
+					<button type="button" onClick={() => pause(!paused)}>
+						{paused ? (
+							<Play size={15} aria-hidden="true" />
+						) : (
+							<Pause size={15} aria-hidden="true" />
+						)}
+						{paused ? "Jump to latest" : "Pause scrolling"}
+					</button>
+					<button
+						type="button"
+						aria-pressed={wrap}
+						onClick={() => {
+							toggle(!wrap);
+							virtual.measure();
+						}}
+					>
+						<WrapText size={15} aria-hidden="true" /> Wrap
+					</button>
+					<button
+						type="button"
 						onClick={() =>
-							hide(
-								hidden.includes(level)
-									? hidden.filter((l) => l !== level)
-									: [...hidden, level],
-							)
+							navigator.clipboard
+								.writeText(output())
+								.catch(() =>
+									report(
+										"Clipboard unavailable. Use Download to save the visible logs.",
+									),
+								)
 						}
 					>
-						{level} <span className="level-count">{counts.get(level) ?? 0}</span>
+						<Copy size={15} aria-hidden="true" /> Copy logs
 					</button>
-				))}
-				<button type="button" onClick={() => pause(!paused)}>
-					{paused ? "Jump to latest" : "Pause scrolling"}
-				</button>
-				<button
-					type="button"
-					aria-pressed={wrap}
-					onClick={() => {
-						toggle(!wrap);
-						virtual.measure();
-					}}
-				>
-					Wrap
-				</button>
-				<button
-					type="button"
-					onClick={() => navigator.clipboard.writeText(output()).catch(() => report("Clipboard unavailable. Use Download to save the visible logs."))}
-				>
-					Copy logs
-				</button>
-				<button
-					type="button"
-					onClick={() => {
-						const a = document.createElement("a");
-						a.href = URL.createObjectURL(
-							new Blob([output()], { type: "text/plain" }),
-						);
-						a.download = `${id}.log`;
-						a.click();
-						setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-					}}
-				>
-					Download
-				</button>
-				<button
-					type="button"
-					onClick={() => {
-						buffer.current = [];
-						setLines([]);
-						loss(0);
-					}}
-				>
-					Clear view
-				</button>
+					<button
+						type="button"
+						onClick={() => {
+							const a = document.createElement("a");
+							a.href = URL.createObjectURL(
+								new Blob([output()], { type: "text/plain" }),
+							);
+							a.download = `${id}.log`;
+							a.click();
+							setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+						}}
+					>
+						<Download size={15} aria-hidden="true" /> Download
+					</button>
+					<button
+						type="button"
+						onClick={() => {
+							buffer.current = [];
+							setLines([]);
+							loss(0);
+						}}
+					>
+						<Trash2 size={15} aria-hidden="true" /> Clear view
+					</button>
+				</fieldset>
 			</div>
-			<small>
-				{live ? "Live · " : "Waiting for stream · "}
-				{lines.length} lines · {lost} dropped
-			</small>
 			<div className="terminal">
 				<div
 					className="logs"
@@ -305,8 +415,8 @@ export default function Console({
 								>
 									<time>{line.timestamp.slice(11, 19)}</time>{" "}
 									<strong data-level={line.level}>{line.level}</strong>{" "}
-									<span className="log-source">{line.source}</span> {rich(line.message)}{" "}
-									{count > 1 && `×${count}`}
+									<span className="log-source">{line.source}</span>{" "}
+									{rich(line.message)} {count > 1 && `×${count}`}
 									{stack.length > 0 && (
 										<details>
 											<summary>{stack.length} stack lines</summary>
@@ -322,9 +432,10 @@ export default function Console({
 					onSubmit={async (e) => {
 						e.preventDefault();
 						const input = e.currentTarget.querySelector("input");
-						if (!input?.value.trim() || input.disabled) return;
+						if (!input?.value.trim() || !writable || sending.current) return;
 						const command = input.value;
-						input.disabled = true;
+						sending.current = true;
+						setPending(true);
 						try {
 							await submit(`/${id}/command`, { command });
 							report("");
@@ -335,8 +446,8 @@ export default function Console({
 						} catch {
 							report("Command rejected");
 						} finally {
-							input.disabled = false;
-							input.focus();
+							sending.current = false;
+							setPending(false);
 						}
 					}}
 				>
@@ -346,17 +457,14 @@ export default function Console({
 						enterKeyHint="send"
 						autoCorrect="off"
 						autoCapitalize="off"
-						placeholder={
-							writable
-								? "Enter command"
-								: live
-									? "Server is not ready"
-									: "Waiting for WebSocket"
-						}
+						aria-describedby={statusId}
+						placeholder={commandHint}
 						disabled={!writable}
+						readOnly={pending}
 						maxLength={2048}
 						onKeyDown={(e) => {
-							if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
+							if (sending.current || !["ArrowUp", "ArrowDown"].includes(e.key))
+								return;
 							e.preventDefault();
 							index.current = Math.max(
 								0,
@@ -368,8 +476,8 @@ export default function Console({
 							e.currentTarget.value = history.current[index.current] ?? "";
 						}}
 					/>
-					<button type="submit" disabled={!writable}>
-						Send
+					<button type="submit" disabled={!writable || pending}>
+						{pending ? "Sending…" : "Send"}
 					</button>
 				</form>
 			</div>

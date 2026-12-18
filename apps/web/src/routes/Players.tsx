@@ -1,7 +1,27 @@
+import { CopyValue } from "../components/CopyValue";
+import { ConfirmDialog } from "../components/primitives/Modal";
+import { PopupMenu } from "../components/primitives/PopupMenu";
 import { useQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import {
+	ListFilter,
+	ShieldAlert,
+	ShieldCheck,
+	ShieldMinus,
+	ShieldPlus,
+	UserCheck,
+	UserMinus,
+	UserPlus,
+	UserRound,
+	Users,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { request } from "../api/request";
+import { ManageSearch, ManageSelect } from "../components/ManagementControls";
+import {
+	ManagementPanel,
+	ManagementWorkspace,
+} from "../components/ManagementWorkspace";
 import { type Action, type Player, type Roster, Rules } from "../contracts";
 
 type User = ReturnType<typeof Player.parse>;
@@ -15,6 +35,24 @@ const labels = {
 	deop: "Deop",
 	allowlist_add: "Add to allowlist",
 	allowlist_remove: "Remove from allowlist",
+};
+const actionDescriptions: Record<Op, string> = {
+	kick: "Disconnect this player from the current server.",
+	ban: "Prevent this player from joining the server.",
+	unban: "Remove this player’s ban.",
+	op: "Grant this player operator permissions.",
+	deop: "Remove this player’s operator permissions.",
+	allowlist_add: "Permit this player to join when the allowlist is enforced.",
+	allowlist_remove: "Remove this player from the allowlist.",
+};
+const actionIcons = {
+	kick: UserMinus,
+	ban: ShieldAlert,
+	unban: UserCheck,
+	op: ShieldPlus,
+	deop: ShieldMinus,
+	allowlist_add: UserPlus,
+	allowlist_remove: UserMinus,
 };
 const groups = {
 	online: "Online players",
@@ -39,13 +77,18 @@ export default function Players({
 }) {
 	if (!data?.connected)
 		return (
-			<section className="server">
-				<h2>Players · Not connected</h2>
-				<p>
-					Management protocol disabled or unavailable. Check the server version
-					and running state.
-				</p>
-			</section>
+			<ManagementWorkspace
+				title="Players · Not connected"
+				description="Player management requires the native protocol."
+				Icon={Users}
+			>
+				<ManagementPanel title="Connection unavailable" Icon={ShieldCheck}>
+					<p>
+						Management protocol disabled or unavailable. Check the server
+						version and running state.
+					</p>
+				</ManagementPanel>
+			</ManagementWorkspace>
 		);
 	return <Connected base={base} data={data} refresh={refresh} />;
 }
@@ -69,9 +112,7 @@ function Connected({
 	useEffect(() => {
 		if (selected) actions.current?.querySelector("button")?.focus();
 	}, [selected]);
-	const scroll = useRef<HTMLDivElement>(null),
-		dialog = useRef<HTMLDialogElement>(null),
-		cancel = useRef<HTMLButtonElement>(null);
+	const scroll = useRef<HTMLDivElement>(null);
 	const rows = data[group].filter(
 		(p) =>
 			p.name.toLowerCase().includes(query.toLowerCase()) ||
@@ -84,22 +125,18 @@ function Connected({
 		overscan: 4,
 		getItemKey: (i) => rows[i]?.id ?? i,
 	});
-	useEffect(() => {
-		if (pending) {
-			dialog.current?.showModal();
-			cancel.current?.focus();
-		}
-	}, [pending]);
-	const member = (list: User[]) => list.some((p) => p.id === selected?.id);
-	const options: Op[] = [];
-	if (selected) {
+	function rowOptions(player: User): Op[] {
+		const member = (list: User[]) => list.some((p) => p.id === player.id);
+		const options: Op[] = [];
 		if (member(data.online)) options.push("kick");
 		options.push(
 			member(data.bans) ? "unban" : "ban",
 			member(data.operators) ? "deop" : "op",
 			member(data.allowlist) ? "allowlist_remove" : "allowlist_add",
 		);
+		return options;
 	}
+	const options = selected ? rowOptions(selected) : [];
 	async function apply(t: Target) {
 		if (busy) return;
 		lock(true);
@@ -118,150 +155,234 @@ function Connected({
 		} catch {
 			notify("Request failed. Check current server state before retrying.");
 		} finally {
-			dialog.current?.close();
 			confirm(undefined);
 			lock(false);
 		}
 	}
 	return (
-		<section className="server">
-			<h2>Players</h2>
-			<div className="tools">
-				{(Object.keys(groups) as (keyof typeof groups)[]).map((k) => (
-					<button
-						type="button"
-						key={k}
-						aria-pressed={group === k}
-						onClick={() => {
-							choose(k);
+		<ManagementWorkspace
+			title="Players"
+			description="Manage access, permissions and moderation."
+			Icon={Users}
+			summary={
+				<>
+					<span>
+						<strong>{data.online.length}</strong> online
+					</span>
+					<span>Management protocol connected</span>
+				</>
+			}
+		>
+			<div className="manage-grid tp-player-layout">
+				<ManagementPanel
+					title="Player directory"
+					description="Select a list, then search by name or UUID."
+					Icon={ListFilter}
+				>
+					<div className="manage-tabs">
+						{(Object.keys(groups) as (keyof typeof groups)[]).map((k) => (
+							<button
+								type="button"
+								key={k}
+								aria-pressed={group === k}
+								onClick={() => {
+									choose(k);
+									select(undefined);
+									search("");
+									scroll.current?.scrollTo(0, 0);
+								}}
+							>
+								<span>{groups[k]}</span> <strong>{data[k].length}</strong>
+							</button>
+						))}
+					</div>
+					<ManageSearch
+						placeholder="Search name or UUID"
+						label="Search players"
+						value={query}
+						onValue={(value) => {
+							search(value);
 							select(undefined);
-							search("");
 							scroll.current?.scrollTo(0, 0);
 						}}
-					>
-						{groups[k]} · {data[k].length}
-					</button>
-				))}
-			</div>
-			<input
-				type="search"
-				placeholder="Search name or UUID"
-				aria-label="Search players"
-				value={query}
-				onChange={(e) => {
-					search(e.target.value);
-					select(undefined);
-					scroll.current?.scrollTo(0, 0);
-				}}
-			/>
-			{message && <output>{message}</output>}
-			{undo && (
-				<button type="button" onClick={() => confirm(undo)}>
-					Undo · {labels[undo.action]} {undo.player.name}
-				</button>
-			)}
-			{selected && (
-				<div ref={actions} className="tools">
-					<strong>{selected.name}</strong>
-					{options.map((action) => (
-						<button
-							type="button"
-							key={action}
-							onClick={() => confirm({ action, player: selected })}
-						>
-							{labels[action]}
-						</button>
-					))}
-				</div>
-			)}
-			<div ref={scroll} style={{ maxHeight: "42vh", overflow: "auto" }}>
-				{!rows.length ? (
-					<p>{query ? "No matching players" : "No entries in this list"}</p>
-				) : (
-					<table
-						className="roster"
-						aria-label={groups[group]}
-						aria-rowcount={rows.length + 1}
-					>
-						<thead>
-							<tr>
-								<th>Player / UUID</th>
-								<th>Operations</th>
-							</tr>
-						</thead>
-						<tbody
-							style={{
-								display: "block",
-								height: virtual.getTotalSize(),
-								position: "relative",
-							}}
-						>
-							{virtual.getVirtualItems().map((v) => {
-								const p = rows[v.index];
-								if (!p) return null;
-								return (
-									<tr
-										key={p.id}
-										aria-rowindex={v.index + 2}
-										style={{ position: "absolute", top: v.start, height: 72 }}
-									>
-										<td>
-											<strong>{p.name}</strong>
-											<br />
-											<small>{p.id}</small>
-										</td>
-										<td>
-											<button
-												type="button"
-												aria-label={`Actions for ${p.name}`}
-												aria-expanded={selected?.id === p.id}
-												onClick={() =>
-													select(selected?.id === p.id ? undefined : p)
-												}
-											>
-												Actions
-											</button>
-										</td>
+					/>
+					<div ref={scroll} className="manage-scroll">
+						{!rows.length ? (
+							<p>{query ? "No matching players" : "No entries in this list"}</p>
+						) : (
+							<table
+								className="roster"
+								aria-label={groups[group]}
+								aria-rowcount={rows.length + 1}
+							>
+								<thead>
+									<tr>
+										<th>Player / UUID</th>
+										<th>Actions</th>
 									</tr>
+								</thead>
+								<tbody
+									style={{
+										display: "block",
+										height: virtual.getTotalSize(),
+										position: "relative",
+									}}
+								>
+									{virtual.getVirtualItems().map((v) => {
+										const p = rows[v.index];
+										if (!p) return null;
+										return (
+											<tr
+												key={p.id}
+												aria-rowindex={v.index + 2}
+												style={{
+													position: "absolute",
+													top: v.start,
+													height: 72,
+												}}
+											>
+												<td>
+													<span className="tp-player-identity">
+														<span
+															className="tp-player-avatar"
+															aria-hidden="true"
+														>
+															{p.name.slice(0, 2).toUpperCase()}
+														</span>
+														<span className="tp-player-text">
+															<strong>{p.name}</strong>
+															<small title={p.id}>{p.id}</small>
+														</span>
+													</span>
+													<span className="tp-player-tags">
+														{data.online.some((i) => i.id === p.id) && (
+															<small data-tone="ok">Online</small>
+														)}
+														{data.operators.some((i) => i.id === p.id) && (
+															<small data-tone="warn">Operator</small>
+														)}
+														{data.bans.some((i) => i.id === p.id) && (
+															<small data-tone="crit">Banned</small>
+														)}
+														{data.allowlist.some((i) => i.id === p.id) && (
+															<small>Allowlisted</small>
+														)}
+													</span>
+												</td>
+												<td>
+													<PopupMenu
+														accessibleLabel={`Actions for ${p.name}`}
+														disabled={busy}
+														items={[
+															{
+																label: "Review player",
+																action: () => select(p),
+															},
+															...rowOptions(p).map((action) => {
+																const Icon = actionIcons[action];
+																return {
+																	label: labels[action],
+																	icon: <Icon size={16} aria-hidden="true" />,
+																	danger: [
+																		"kick",
+																		"ban",
+																		"deop",
+																		"allowlist_remove",
+																	].includes(action),
+																	action: () => confirm({ action, player: p }),
+																};
+															}),
+														]}
+													/>
+												</td>
+											</tr>
+										);
+									})}
+								</tbody>
+							</table>
+						)}
+					</div>
+				</ManagementPanel>
+				<ManagementPanel
+					title="Player actions"
+					description="Select a player to see available actions."
+					Icon={UserRound}
+				>
+					{!selected && <p className="manage-note">No player selected.</p>}
+					{message && <output>{message}</output>}
+					{undo && (
+						<button type="button" onClick={() => confirm(undo)}>
+							Undo · {labels[undo.action]} {undo.player.name}
+						</button>
+					)}
+					{selected && (
+						<div ref={actions} className="manage-actions">
+							<strong>{selected.name}</strong>
+							{options.map((action) => {
+								const Icon = actionIcons[action];
+								return (
+									<button
+										type="button"
+										key={action}
+										className={
+											["kick", "ban", "deop", "allowlist_remove"].includes(
+												action,
+											)
+												? "manage-danger"
+												: ""
+										}
+										onClick={() => confirm({ action, player: selected })}
+									>
+										<Icon size={16} aria-hidden="true" /> {labels[action]}
+									</button>
 								);
 							})}
-						</tbody>
-					</table>
-				)}
+						</div>
+					)}
+					<GameRules base={base} />
+				</ManagementPanel>
 			</div>
-			<dialog
-				ref={dialog}
-				aria-labelledby="op-title"
-				onCancel={(e) => {
-					if (busy) e.preventDefault();
-					else confirm(undefined);
-				}}
-			>
-				<h2 id="op-title">
-					{pending && labels[pending.action]} {pending?.player.name}?
-				</h2>
-				<p>{pending?.player.id}</p>
-				<button
-					type="button"
-					ref={cancel}
-					disabled={busy}
-					onClick={() => {
-						dialog.current?.close();
-						confirm(undefined);
-					}}
+			{pending && (
+				<ConfirmDialog
+					title={`${labels[pending.action]} ${pending.player.name}?`}
+					description={actionDescriptions[pending.action]}
+					danger={["kick", "ban", "deop", "allowlist_remove"].includes(
+						pending.action,
+					)}
+					busy={busy}
+					close={() => confirm(undefined)}
+					action={
+						<button
+							type="button"
+							disabled={busy}
+							onClick={() => apply(pending)}
+						>
+							{busy ? "Applying…" : labels[pending.action]}
+						</button>
+					}
 				>
-					Cancel
-				</button>
-				<button
-					type="button"
-					disabled={busy}
-					onClick={() => pending && apply(pending)}
-				>
-					{pending && labels[pending.action]}
-				</button>
-			</dialog>
-			<GameRules base={base} />
-		</section>
+					{["kick", "ban", "deop", "allowlist_remove"].includes(
+						pending.action,
+					) && (
+						<div className="manage-risk">
+							<ShieldAlert size={18} />
+							<p>
+								{actionDescriptions[pending.action]} Review the player identity
+								before confirming.
+							</p>
+						</div>
+					)}
+					<div className="mg-target-card">
+						<UserRound size={24} aria-hidden="true" />
+						<div>
+							<small>Selected player</small>
+							<strong>{pending.player.name}</strong>
+							<CopyValue label="player UUID" value={pending.player.id} />
+						</div>
+					</div>
+				</ConfirmDialog>
+			)}
+		</ManagementWorkspace>
 	);
 }
 function GameRules({ base }: { base: string }) {
@@ -303,27 +424,32 @@ function GameRules({ base }: { base: string }) {
 						}
 					}}
 				>
-					<label>
+					<label htmlFor="rule-key">
 						Rule
-						<select
+						<ManageSelect
+							id="rule-key"
 							value={current.key}
-							onChange={(e) => {
-								choose(e.target.value);
+							onValue={(value) => {
+								choose(value);
 								report("");
 							}}
 						>
 							{rules.data?.rules.map((r) => (
 								<option key={r.key}>{r.key}</option>
 							))}
-						</select>
+						</ManageSelect>
 					</label>
 					<label htmlFor="rule-value" key={current.key + current.value}>
 						Value
 						{current.type === "boolean" ? (
-							<select id="rule-value" name="value" defaultValue={current.value}>
+							<ManageSelect
+								id="rule-value"
+								name="value"
+								defaultValue={current.value}
+							>
 								<option>true</option>
 								<option>false</option>
-							</select>
+							</ManageSelect>
 						) : (
 							<input
 								id="rule-value"
@@ -334,7 +460,7 @@ function GameRules({ base }: { base: string }) {
 							/>
 						)}
 					</label>
-					<button type="submit" disabled={busy}>
+					<button type="submit" className="manage-primary" disabled={busy}>
 						Update rule
 					</button>
 					<output>{message}</output>

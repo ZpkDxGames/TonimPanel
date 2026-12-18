@@ -1,32 +1,33 @@
 @import "tailwindcss";
+@import "./design-system/tokens.css";
+@import "./design-system/motion-and-effects.css";
+@import "./components/primitives/primitives.css";
+@import "./components/shell-v2.css";
 :root,
-[data-theme="dark"] {
+[data-color-mode="dark"] {
 	color-scheme: dark;
-
-	--bg-canvas: #17191c;
-	--bg-rail: #1c1e22;
-	--bg-surface: #23262b; /* cards */
-	--bg-surface-solid: #23262b; /* tables, fallback */
-	--bg-elevated: #303339; /* menus, dialogs, drawers, sticky bars */
+	--bg-rail: var(--surface-sidebar);
+	--bg-surface: var(--surface-base); /* cards */
+	--bg-surface-solid: var(--surface-base-solid); /* tables, fallback */
+	--bg-elevated: var(--surface-elevated-solid); /* menus, dialogs, drawers, sticky bars */
 	--bg-hover: rgb(148 163 184 / 0.09);
-	--bg-inset: #111215; /* console, inputs, code, chart wells */
-	--bg-scrim: rgb(2 4 8 / 0.72);
+	--bg-inset: #080d1b; /* console, inputs, code, chart wells */
+	--bg-scrim: var(--backdrop-scrim);
 
-	--line-subtle: rgb(148 163 184 / 0.12);
-	--line-default: rgb(148 163 184 / 0.2);
-	--line-strong: rgb(148 163 184 / 0.34);
+	--line-subtle: var(--border-subtle);
+	--line-default: var(--border-default);
+	--line-strong: var(--border-strong);
 	--line-control: #64748b;
-	--specular: rgb(255 255 255 / 0.09);
+	--specular: rgb(255 255 255 / 0.085);
 
-	--text-1: #eef3fa;
-	--text-2: #aab6c9;
-	--text-3: #8796ad;
+	--text-1: var(--text-primary);
+	--text-2: #b1bfd1;
+	--text-3: var(--text-secondary);
 	--text-disabled: #536077;
 
-	--accent-from: #99baff;
-	--accent-to: #99baff;
-	--accent: #99baff; /* indicators, links, focus */
-	--accent-soft: rgb(153 186 255 / 0.11);
+	--accent-from: var(--accent-readable);
+	--accent-to: var(--accent-readable);
+	--accent: var(--accent-readable); /* indicators, links, focus */
 	--on-accent: #03141a;
 
 	--ok: #3ddc84;
@@ -40,18 +41,18 @@
 	--idle: #8b9ab1;
 	--idle-soft: rgb(139 154 177 / 0.12);
 
-	--series-1: #99baff; /* primary */
+	--series-1: var(--accent-readable); /* primary */
 	--series-2: #8b9cff;
 	--series-3: #c49bff;
 	--series-4: #a8b5c9;
 	--chart-grid: rgb(148 163 184 / 0.12);
 
-	--shadow-1: inset 0 1px 0 var(--specular), 0 1px 2px rgb(0 0 0 / 0.45);
-	--shadow-2: inset 0 1px 0 var(--specular), 0 10px 28px rgb(0 0 0 / 0.38);
-	--shadow-3: inset 0 1px 0 var(--specular), 0 28px 72px rgb(0 0 0 / 0.6);
+	--shadow-1: var(--specular-top), var(--shadow-card);
+	--shadow-2: var(--specular-top-strong), var(--shadow-popover);
+	--shadow-3: var(--specular-top-strong), var(--shadow-modal);
 }
 
-[data-theme="light"] {
+[data-color-mode="light"] {
 	color-scheme: light;
 
 	--bg-canvas: #edeef0;
@@ -74,11 +75,10 @@
 	--text-3: #525f76;
 	--text-disabled: #96a0b2;
 
-	--accent-from: #99baff; /* button fill only */
-	--accent-to: #99baff;
-	--accent: #28579b;
-	--accent-soft: rgb(40 87 155 / 0.1);
-	--on-accent: #03141a;
+	--accent-from: var(--accent-readable); /* button fill only */
+	--accent-to: var(--accent-readable);
+	--accent: var(--accent-readable);
+	--on-accent: #ffffff;
 
 	--ok: #096b38;
 	--ok-soft: rgb(9 107 56 / 0.1);
@@ -91,7 +91,7 @@
 	--idle: #525f76;
 	--idle-soft: rgb(82 95 118 / 0.1);
 
-	--series-1: #28579b;
+	--series-1: var(--accent-readable);
 	--series-2: #4553c4;
 	--series-3: #7a3fc0;
 	--series-4: #55657f;
@@ -115,10 +115,8 @@
 	--s-5: 20px;
 	--s-6: 24px;
 	--s-8: 32px;
-	--dur-fast: 120ms;
-	--dur-base: 180ms;
 	--dur-slow: 260ms;
-	--ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--ease-out: var(--ease-out-expo);
 }
 .surface {
 	background: var(--bg-surface);
@@ -142,15 +140,15 @@
 	backdrop-filter: none;
 }
 @font-face {
-	font-family: Geist;
-	src: url("./fonts/geist.woff2") format("woff2");
-	font-weight: 100 900;
+	font-family: "Plus Jakarta Sans";
+	src: url("./fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2");
+	font-weight: 200 800;
 	font-display: swap;
 }
 @font-face {
-	font-family: GeistMono;
-	src: url("./fonts/mono.woff2") format("woff2");
-	font-weight: 100 900;
+	font-family: "JetBrains Mono";
+	src: url("./fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+	font-weight: 100 800;
 	font-display: swap;
 }
 * {
@@ -158,12 +156,11 @@
 }
 body {
 	margin: 0;
-	background: var(--bg-canvas);
+	background-color: var(--bg-canvas);
+	background-image: var(--canvas-atmosphere);
+	background-size: 100% 100%, 100% 100%, 24px 24px;
 	color: var(--text-1);
-	font:
-		14px / 1.5 Geist,
-		system-ui,
-		sans-serif;
+	font: 14px / 1.5 var(--font-sans);
 }
 button,
 input {
@@ -193,8 +190,9 @@ button svg {
 button:focus-visible,
 a:focus-visible,
 input:focus-visible {
-	outline: 2px solid var(--accent);
+	outline: 2px solid var(--accent-readable);
 	outline-offset: 2px;
+	box-shadow: var(--shadow-focus);
 }
 .shell {
 	display: grid;
@@ -312,7 +310,7 @@ h1 {
 }
 .hero h2 {
 	font:
-		600 clamp(24px, 4vw, 42px) / 1.2 GeistMono,
+		600 clamp(24px, 4vw, 42px) / 1.2 "JetBrains Mono",
 		monospace;
 	overflow-wrap: anywhere;
 	margin: var(--s-4) 0;
@@ -413,7 +411,7 @@ dialog::backdrop {
 }
 kbd {
 	font:
-		12px GeistMono,
+		12px "JetBrains Mono",
 		monospace;
 }
 @media (min-width: 1024px) and (max-width: 1279px) {
@@ -511,6 +509,13 @@ kbd {
 .table-wrap {
 	overflow: auto;
 }
+@media (max-width: 1023px) {
+	input,
+	select,
+	textarea {
+		font-size: 16px;
+	}
+}
 .overview summary,
 .overview select {
 	min-height: 44px;
@@ -533,6 +538,9 @@ kbd {
 .overview h4 {
 	margin-top: var(--s-3);
 	font-weight: 600;
+}
+.budget strong {
+	color: var(--crit);
 }
 .overview .card strong {
 	font-size: 20px;
@@ -567,21 +575,24 @@ kbd {
 }
 @theme inline {
 	--color-canvas: var(--bg-canvas);
-	--color-surface: var(--bg-surface);
+	--color-surface: var(--surface-base-solid);
+	--color-elevated: var(--surface-elevated-solid);
+	--color-glass: var(--bg-glass);
+	--color-control: var(--line-control);
 	--color-accent: var(--accent);
 	--color-ink: var(--text-1);
 	--color-muted: var(--text-2);
 	--color-ok: var(--ok);
 	--color-danger: var(--crit);
 	--color-warning: var(--warn);
-	--font-sans: Geist, system-ui, sans-serif;
-	--font-mono: GeistMono, monospace;
+	--font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+	--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 :root,
-[data-theme] {
+[data-color-mode] {
 	--bg-sidebar: var(--bg-rail);
 	--bg-raised: var(--bg-surface-solid);
-	--bg-glass: var(--bg-elevated);
+	--bg-glass: var(--surface-elevated-solid);
 	--bg-overlay: var(--bg-scrim);
 	--s-10: 40px;
 	--brand: var(--accent-from);
@@ -590,8 +601,9 @@ body {
 	font-variant-numeric: tabular-nums lining-nums;
 }
 :focus-visible {
-	outline: 2px solid var(--accent);
+	outline: 2px solid var(--accent-readable);
 	outline-offset: 2px;
+	box-shadow: var(--shadow-focus);
 }
 .surface {
 	position: relative;
@@ -629,16 +641,55 @@ header.floating {
 	box-shadow: var(--shadow-1);
 }
 .crumb {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
+}
+.crumb-root {
+	flex: 0 2 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.crumb-instance {
+	flex: 0 1 auto;
+	min-width: 4ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--text-1);
+	font-weight: 550;
+}
+.crumb-sep {
+	flex: none;
+	color: var(--text-3);
+}
+.crumb-section {
+	flex: none;
+	color: var(--text-1);
+	font-weight: 600;
+}
+.workspace:has(.dk-fleet, .dk-instance) > header.floating .crumb {
+	color: var(--dk-soft);
+}
+.workspace:has(.dk-fleet, .dk-instance) > header.floating :is(.crumb-instance, .crumb-section) {
+	color: var(--dk-ink);
+}
+.workspace:has(.operations) > header.floating .crumb {
+	color: var(--ops-soft);
+}
+.workspace:has(.operations) > header.floating :is(.crumb-instance, .crumb-section) {
+	color: var(--ops-ink);
 }
 .pulse summary {
 	cursor: pointer;
 	color: var(--text-1);
 	padding: 9px;
 	border-radius: 32px;
-	border: 1px solid var(--line-default);
+	border: 1px solid var(--line-control);
 	list-style: none;
 	white-space: nowrap;
 }
@@ -653,6 +704,23 @@ header.floating {
 }
 .pulse .host span {
 	display: block;
+}
+.server {
+	--signal: var(--idle);
+}
+[data-state="online"] {
+	--signal: var(--ok);
+}
+[data-state="crashed"] {
+	--signal: var(--crit);
+}
+:is(
+		[data-state="starting"],
+		[data-state="stopping"],
+		[data-state="restarting"],
+		[data-state="degraded"]
+	) {
+	--signal: var(--warn);
 }
 .device,
 .card,
@@ -691,6 +759,7 @@ header.floating {
 	align-items: center;
 	padding-inline: 10px;
 	border-radius: 10px;
+	border: 1px solid var(--line-control);
 	background: var(--accent-soft);
 }
 .fleet .cards {
@@ -717,23 +786,6 @@ header.floating {
 	width: max-content;
 	font-size: 12px;
 	text-transform: capitalize;
-}
-.server {
-	--signal: var(--idle);
-}
-[data-state="online"] {
-	--signal: var(--ok);
-}
-[data-state="crashed"] {
-	--signal: var(--crit);
-}
-:is(
-		[data-state="starting"],
-		[data-state="stopping"],
-		[data-state="restarting"],
-		[data-state="degraded"]
-	) {
-	--signal: var(--warn);
 }
 .state:before {
 	content: "";
@@ -767,7 +819,7 @@ header.floating {
 	font-weight: 650;
 }
 .identity > button {
-	font-family: GeistMono, monospace;
+	font-family: var(--font-mono);
 }
 .power button:first-child {
 	color: var(--ok);
@@ -901,11 +953,6 @@ header.floating {
 	.fleet .kpis {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
-	input,
-	select,
-	textarea {
-		font-size: 16px;
-	}
 }
 @media (max-width: 639px) {
 	.shell header .menu,
@@ -927,7 +974,7 @@ header.floating {
 		z-index: 12;
 		background: var(--bg-rail);
 		padding-bottom: env(safe-area-inset-bottom);
-		border-top: 1px solid var(--line-default);
+		border-top: 1px solid var(--line-control);
 	}
 	.bottom nav {
 		grid-template-columns: repeat(5, 1fr);
@@ -988,7 +1035,7 @@ header.floating {
 	align-items: center;
 	gap: 8px;
 	font:
-		16px GeistMono,
+		16px "JetBrains Mono",
 		monospace;
 }
 .fleet .console form input {
@@ -1049,7 +1096,7 @@ header.floating {
 	color: var(--text-2);
 }
 .fleet .console .logs {
-	font-family: GeistMono, monospace;
+	font-family: var(--font-mono);
 }
 @media (max-width: 639px) {
 	.fleet .changes {
@@ -1130,7 +1177,6 @@ aside nav a:focus-visible {
 }
 .sheet legend,
 .fieldError,
-.budget strong,
 [data-severity="Critical"] {
 	color: var(--crit);
 }
@@ -1217,6 +1263,7 @@ aside nav a:focus-visible {
 		flex: 1;
 		max-width: 160px;
 		background-color: var(--bg-inset);
+		border: 1px solid var(--line-control);
 		border-radius: 10px;
 	}
 	.fleet .quick :is(a, button):hover {
@@ -1242,15 +1289,23 @@ aside nav a:focus-visible {
 	}
 	.fleet .identity:has(.mobilePower) {
 		position: sticky;
-		top: 56px;
+		top: var(--header-offset, 56px);
 		background: var(--bg-surface-solid);
 		z-index: 4;
-		grid-template-columns: 1fr auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		padding: 8px;
 		gap: 4px;
 	}
-	.identity:has(.mobilePower) > :is(small, p, button, .state) {
+	.identity:has(.mobilePower) > :is(small, p:not([role="alert"]), button, .state) {
 		display: none;
+	}
+	.identity:has(.mobilePower) > p[role="alert"] {
+		grid-column: 1 / -1;
+		justify-self: stretch;
+		width: 100%;
+		margin: 0;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.fleet .identity > .mobilePower {
 		grid-column: 2;
@@ -1264,13 +1319,18 @@ aside nav a:focus-visible {
 		max-width: 100%;
 	}
 	.fleet .console .logs {
-		height: max(120px, calc(100dvh - var(--dock, 0px) - 350px));
+		height: max(120px, calc(100dvh - var(--dock, 0px) - 430px));
 	}
 	[data-keyboard] .workspace main {
 		padding-bottom: calc(var(--keyboard, 0px) + 16px);
 	}
 	[data-keyboard] .fleet .console .logs {
-		height: max(120px, calc(100dvh - var(--keyboard, 0px) - 350px));
+		height: max(120px, calc(100dvh - var(--keyboard, 0px) - 430px));
+	}
+}
+@media (max-height: 520px) and (max-width: 1023px) {
+	.fleet .identity:has(.mobilePower) {
+		position: static;
 	}
 }
 @media (max-width: 639px) {
@@ -1289,6 +1349,9 @@ aside nav a:focus-visible {
 		font-size: 12px;
 		padding: 0;
 		min-height: 64px;
+	}
+	.bottom.phone button:focus-visible {
+		outline-offset: -2px;
 	}
 	.bottom.phone small {
 		max-width: 100%;
@@ -1330,7 +1393,13 @@ aside nav a:focus-visible {
 	.fleet .identity > .quick {
 		justify-content: space-evenly;
 	}
-	.fleet .quick :is(a, button):focus-visible {
+	.fleet .quick :is(a, button):focus-visible,
+	.fleet .dk .dk-panel--hero .quick :is(a, button):focus-visible {
+		outline-offset: -2px;
+	}
+	.fleet .quick button.primary:focus-visible,
+	.fleet .dk .dk-panel--hero .quick button.primary:focus-visible {
+		outline-color: var(--on-accent);
 		outline-offset: -2px;
 	}
 }
@@ -1364,6 +1433,42 @@ aside nav a:focus-visible {
   border-bottom: 1px solid var(--line-default);
   box-shadow: var(--shadow-1);
 }
+.workspace > header.floating > button {
+  border: 1px solid var(--line-control);
+  background-color: var(--bg-inset);
+  color: var(--text-1);
+}
+.workspace > header.floating > button:hover {
+  background-color: var(--bg-hover);
+}
+.workspace:has(.dk-fleet, .dk-instance) > header.floating > button,
+.workspace:has(.dk-fleet, .dk-instance) > header.floating .pulse summary {
+  border-color: var(--dk-control-edge);
+  background-color: var(--dk-plane-1);
+  color: var(--dk-ink);
+}
+.workspace:has(.dk-fleet, .dk-instance) > header.floating > button:hover,
+.workspace:has(.dk-fleet, .dk-instance) > header.floating .pulse summary:hover {
+  background-color: var(--dk-plane-hover);
+}
+.workspace:has(.dk-fleet, .dk-instance) > header.floating :is(button, summary):focus-visible {
+  outline: 2px solid var(--dk-focus);
+  outline-offset: 2px;
+}
+.workspace:has(.operations) > header.floating > button,
+.workspace:has(.operations) > header.floating .pulse summary {
+  border-color: var(--ops-control-edge);
+  background-color: var(--ops-plane);
+  color: var(--ops-ink);
+}
+.workspace:has(.operations) > header.floating > button:hover,
+.workspace:has(.operations) > header.floating .pulse summary:hover {
+  background-color: var(--ops-hover);
+}
+.workspace:has(.operations) > header.floating :is(button, summary):focus-visible {
+  outline: 2px solid var(--ops-focus);
+  outline-offset: 2px;
+}
 .pulse summary {
   display: inline-flex;
   align-items: center;
@@ -1386,6 +1491,7 @@ aside nav a:focus-visible {
 .login input[name="totp"] { letter-spacing: .18em; font-variant-numeric: tabular-nums; }
 .palette { width: min(32rem, 92vw); max-height: 80dvh; overflow-y: auto; background: var(--bg-elevated); }
 .palette .eyebrow { letter-spacing: .08em; }
+:is(.palette, .sheet) button { border: 1px solid var(--line-control); background-color: var(--bg-inset); color: var(--text-1); }
 .palette button[data-result] { text-align: start; justify-content: flex-start; }
 .palette button[data-result]:is(:hover, :focus-visible) { background: var(--accent-soft); }
 @media (max-width: 639px) {
@@ -1422,4 +1528,31 @@ aside nav a:focus-visible {
 .retained-age {
 	color: var(--warn);
 	margin-inline-end: 8px;
+}
+
+/* Foundation-only semantic bridge: existing views keep their structures. */
+:root {
+	--accent-readable: var(--accent-text);
+	--canvas-atmosphere: radial-gradient(ellipse 68% 48% at 18% -6%, var(--ambient-orb-1), transparent 65%), radial-gradient(ellipse 52% 44% at 88% 8%, var(--ambient-orb-2), transparent 60%), radial-gradient(rgb(148 163 184 / 0.08) 1px, transparent 1px);
+	--hero-a: var(--bg-canvas-deep);
+	--hero-b: color-mix(in srgb, var(--accent-primary) 16%, #0e1428);
+	--hero-c: color-mix(in srgb, var(--accent-primary) 27%, #101c34);
+	scrollbar-color: var(--line-control) var(--bg-canvas);
+	scrollbar-width: thin;
+}
+[data-color-mode="light"] {
+	--accent-readable: #28579b;
+	--surface-base: linear-gradient(168deg, #ffffff, #f7f9fc);
+	--surface-base-solid: #fff;
+	--surface-elevated: linear-gradient(168deg, #f7f9fc, #f1f5fc);
+	--surface-elevated-solid: #f1f5fc;
+	--surface-glass-strong: linear-gradient(165deg, #ffffff, #eef3fa);
+	--surface-input: #e6e8eb;
+	--text-primary: #0c1322;
+	--shadow-focus: 0 0 0 2px #fff, 0 0 0 4px var(--accent-readable);
+}
+[data-color-mode="light"][data-theme="cyber-mint"] { --accent-readable: #00646a; }
+[data-color-mode="light"][data-theme="indigo"] { --accent-readable: #4b42a3; }
+@media (prefers-reduced-motion: reduce) {
+	:root { --dur-fast: 0ms; --dur-base: 0ms; --dur-drawer: 0ms; --dur-slow: 0ms; }
 }

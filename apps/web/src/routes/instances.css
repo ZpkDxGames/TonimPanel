@@ -80,7 +80,7 @@
 	overflow: auto;
 	background: var(--bg-canvas);
 	font:
-		13px / 26px "Geist Mono",
+		13px / 26px "JetBrains Mono",
 		monospace;
 	overflow-anchor: none;
 }
@@ -319,7 +319,7 @@
 
 .fleet .console-tools {
 	position: sticky;
-	top: var(--header-height, 56px);
+	top: var(--console-sticky-top, var(--header-offset, 56px));
 	z-index: 2;
 	align-items: center;
 	background: var(--bg-raised);
@@ -340,7 +340,6 @@
 .fleet .segments { scrollbar-width: thin; }
 @media (max-width: 639px) {
 	.fleet .console-tools {
-		top: 104px;
 		flex-wrap: nowrap;
 		overflow-x: auto;
 		align-items: center;
@@ -349,6 +348,11 @@
 	.fleet .console-tools :is(button,input), .fleet .quick :is(button,a), .fleet .mobilePower button { min-height: 44px; }
 	.fleet .terminal form :is(input,button) { min-height: 44px; }
 	.fleet .console form input { font-size: 16px; }
+}
+@media (max-height: 520px) and (max-width: 1023px) {
+	.fleet .console-tools {
+		position: static;
+	}
 }
 
 .fleet .identity[data-state] {
@@ -377,6 +381,9 @@
 	border-inline-start: 1px solid var(--line-default);
 	padding-inline-start: var(--s-2);
 }
+.dk .power-icon[data-action="kill"] {
+	border-inline-start-color: var(--dk-edge);
+}
 .fleet .desktopPower .power-icon-button,
 .dk .dk-inst-power-slot .desktopPower .power-icon-button {
 	display: grid;
@@ -393,19 +400,24 @@
 .power-icon-tooltip {
 	position: absolute;
 	z-index: 2;
-	inset-block-end: 100%;
+	inset-block-end: calc(100% + 4px);
 	inset-inline-start: 50%;
 	transform: translateX(-50%);
 	visibility: hidden;
 	pointer-events: none;
-	border: 1px solid var(--line-default);
+	border: 1px solid var(--line-control);
 	border-radius: var(--r-md);
 	padding: 4px 8px;
-	background: var(--bg-raised);
+	background-color: var(--bg-raised);
 	color: var(--text-1);
 	font-size: 12px;
 	font-weight: 550;
 	white-space: nowrap;
+}
+.dk .power-icon-tooltip {
+	background-color: var(--dk-plane-2);
+	color: var(--dk-ink);
+	border-color: var(--dk-control-edge);
 }
 .power-icon:hover .power-icon-tooltip,
 .power-icon:focus-within .power-icon-tooltip {

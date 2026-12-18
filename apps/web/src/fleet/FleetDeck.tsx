@@ -1,3 +1,4 @@
+import { Select } from "../components/primitives/Select";
 import "../deck/deck.css";
 import "./fleet.css";
 import { useQuery } from "@tanstack/react-query";
@@ -73,11 +74,15 @@ function FleetStateRing({
 	const cx = size / 2;
 	const transitional = counts.starting + counts.stopping + counts.restarting;
 	const slices: { key: string; count: number; color: string }[] = [
-		{ key: "crashed", count: counts.crashed, color: "var(--crit)" },
-		{ key: "degraded", count: counts.degraded, color: "var(--warn)" },
-		{ key: "transitional", count: transitional, color: "var(--warn)" },
-		{ key: "online", count: counts.online, color: "var(--ok)" },
-		{ key: "offline", count: counts.offline, color: "var(--idle)" },
+		{ key: "crashed", count: counts.crashed, color: "var(--dk-hero-crit)" },
+		{ key: "degraded", count: counts.degraded, color: "var(--dk-hero-warn)" },
+		{
+			key: "transitional",
+			count: transitional,
+			color: "var(--dk-hero-warn)",
+		},
+		{ key: "online", count: counts.online, color: "var(--dk-hero-ok)" },
+		{ key: "offline", count: counts.offline, color: "var(--dk-hero-idle)" },
 	].filter((s) => s.count > 0);
 
 	let offset = 0;
@@ -97,8 +102,8 @@ function FleetStateRing({
 					cy={cx}
 					r={r}
 					fill="none"
-					stroke="var(--dk-control-edge)"
-					strokeOpacity={total === 0 ? 0.65 : 0.35}
+					stroke="var(--dk-hero-line)"
+					strokeOpacity={total === 0 ? 0.85 : 0.7}
 					strokeWidth={strokeWidth}
 					strokeDasharray={total === 0 ? "4 4" : undefined}
 				/>
@@ -260,11 +265,13 @@ export function FleetDeck({
 				? "degraded"
 				: undefined;
 
-	const trendPoints: TrendSample[] = (cpuTrend.data?.points ?? []).map((pt) => ({
-		t: Date.parse(pt.timestamp),
-		iso: pt.timestamp,
-		v: pt.percent,
-	}));
+	const trendPoints: TrendSample[] = (cpuTrend.data?.points ?? []).map(
+		(pt) => ({
+			t: Date.parse(pt.timestamp),
+			iso: pt.timestamp,
+			v: pt.percent,
+		}),
+	);
 
 	const hostCpuPct = host?.cpu.total_percent ?? null;
 	const hostCpuState: GaugeState =
@@ -353,7 +360,10 @@ export function FleetDeck({
 		<div className="dk dk-fleet">
 			<div className="dk-fleet-head">
 				<div className="dk-fleet-meta">
-					<span className="dk-chip" data-tone={isStaleError ? "warn" : "online"}>
+					<span
+						className="dk-chip"
+						data-tone={isStaleError ? "warn" : "online"}
+					>
 						<Radio size={14} aria-hidden="true" />
 						<span>{isStaleError ? "Retained snapshot" : "Live · 1.5s"}</span>
 					</span>
@@ -428,6 +438,32 @@ export function FleetDeck({
 						</div>
 						<FleetStateRing counts={counts} total={list.length} />
 					</div>
+					{servers && (
+						<dl
+							className="dk-fleet-state-grid"
+							aria-label="Instance health breakdown"
+						>
+							{[
+								{ label: "Online", count: counts.online, tone: "online" },
+								{ label: "Stopped", count: counts.offline, tone: "idle" },
+								{
+									label: "Needs attention",
+									count: counts.crashed + counts.degraded,
+									tone: "warn",
+								},
+								{
+									label: "Transitioning",
+									count: counts.starting + counts.stopping + counts.restarting,
+									tone: "transition",
+								},
+							].map((item) => (
+								<div key={item.label} data-tone={item.tone}>
+									<dt>{item.label}</dt>
+									<dd>{item.count}</dd>
+								</div>
+							))}
+						</dl>
+					)}
 				</DeckPanel>
 
 				<DeckPanel className="dk-capacity">
@@ -498,28 +534,26 @@ export function FleetDeck({
 						aria-label="Search instances"
 						onChange={(e) => onSearch(e.target.value)}
 					/>
-					<select
+					<Select
 						value={filter}
-						aria-label="Filter status"
-						onChange={(e) => onFilter(e.target.value)}
-					>
-						<option value="">All states</option>
-						{Array.from(new Set(list.map((s) => s.status))).map((v) => (
-							<option key={v} value={v}>
-								{v}
-							</option>
-						))}
-					</select>
-					<select
+						label="Filter status"
+						onValue={onFilter}
+						options={[
+							{ value: "", label: "All states" },
+							...Array.from(new Set(list.map((s) => s.status))).map(
+								(value) => ({ value, label: value }),
+							),
+						]}
+					/>
+					<Select
 						value={sort}
-						aria-label="Sort"
-						onChange={(e) =>
-							onSort(e.target.value === "name" ? "name" : "status")
-						}
-					>
-						<option value="name">Name</option>
-						<option value="status">Needs attention</option>
-					</select>
+						label="Sort"
+						onValue={(value) => onSort(value === "name" ? "name" : "status")}
+						options={[
+							{ value: "name", label: "Name" },
+							{ value: "status", label: "Needs attention" },
+						]}
+					/>
 					<button type="button" className="dk-btn" onClick={onToggleDense}>
 						{dense ? "Fleet rows" : "Table"}
 					</button>
@@ -760,11 +794,7 @@ function RosterCard({
 					state={memGaugeState}
 				/>
 
-				<Metric
-					label="Players"
-					value={playersValue}
-					caption={playersCaption}
-				/>
+				<Metric label="Players" value={playersValue} caption={playersCaption} />
 
 				<div>
 					<Metric
@@ -778,7 +808,7 @@ function RosterCard({
 							<span
 								className="dk-cpu-fill"
 								data-state={cpuState === "nominal" ? undefined : cpuState}
-								style={{ width: `${Math.max(2, Math.min(100, cpuVal))}%` }}
+								style={{ width: `${Math.max(0, Math.min(100, cpuVal))}%` }}
 							/>
 						</div>
 					)}

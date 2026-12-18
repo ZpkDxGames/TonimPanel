@@ -1,3 +1,9 @@
+import { Select } from "../components/primitives/Select";
+import { trapTab } from "../components/primitives/focus";
+import {
+	powerAllowed,
+	type PowerIntent,
+} from "../components/primitives/CommandPalette";
 import { z } from "zod";
 import { usePins, pin } from "../stores/pins";
 import { useStream } from "../stores/telemetry";
@@ -28,6 +34,7 @@ import { ApiInstanceList, ApiInstanceSummary, Roster } from "../contracts";
 import Console from "./Console";
 import { FleetDeck } from "../fleet/FleetDeck";
 import { InstanceDeck } from "../instance/InstanceDeck";
+import { InstanceHeader } from "../instance/InstanceHeader";
 import "./instances.css";
 
 const Worlds = lazy(() => import("./Worlds"));
@@ -112,7 +119,15 @@ function Link(
 		/>
 	);
 }
-export default function Instances({ path }: { path: string }) {
+export default function Instances({
+	path,
+	powerIntent,
+	consumePowerIntent,
+}: {
+	path: string;
+	powerIntent?: PowerIntent;
+	consumePowerIntent: () => void;
+}) {
 	const [, , id, tab] = path.split("/");
 	const query = useQuery({
 		queryKey: ["instances", id],
@@ -143,6 +158,8 @@ export default function Instances({ path }: { path: string }) {
 				<Workspace
 					key={id}
 					sampledAt={query.dataUpdatedAt}
+					powerIntent={powerIntent}
+					consumePowerIntent={consumePowerIntent}
 					server={query.data[0]}
 					consoleOpen={tab === "console"}
 					playersOpen={tab === "players"}
@@ -220,7 +237,7 @@ function Library({
 				problems[String(issue.path[0])] = issue.message;
 		if (servers.some((i) => i.id === f.get("id")))
 			problems.id = "Instance ID already exists";
-		if (servers.some((i) => i.address.endsWith(":" + Number(f.get("port")))))
+		if (servers.some((i) => i.address.endsWith(`:${Number(f.get("port"))}`)))
 			problems.port = "Port is assigned to another instance";
 		setIssues((prev) =>
 			field ? { ...prev, [field]: problems[field] ?? "" } : problems,
@@ -316,6 +333,8 @@ function Library({
 			/>
 			<dialog
 				ref={modal}
+				aria-modal="true"
+				onKeyDown={trapTab}
 				className="creation floating"
 				aria-labelledby="new-title"
 			>
@@ -385,15 +404,22 @@ function Library({
 							{issues.id}
 						</small>
 					</label>
-					<label>
+					<label htmlFor="java-software">
 						Java software
-						<select name="software">
-							<option>vanilla</option>
-							<option>paper</option>
-							<option>velocity</option>
-							<option>fabric</option>
-							<option>neoforge</option>
-						</select>
+						<Select
+							id="java-software"
+							name="software"
+							label="Java software"
+							defaultValue="vanilla"
+							disabled={busy}
+							options={[
+								"vanilla",
+								"paper",
+								"velocity",
+								"fabric",
+								"neoforge",
+							].map((value) => ({ value, label: value }))}
+						/>
 					</label>
 					<label>
 						Version
@@ -531,6 +557,8 @@ function Library({
 	);
 }
 function Workspace({
+	powerIntent,
+	consumePowerIntent,
 	sampledAt,
 	server: s,
 	consoleOpen,
@@ -538,6 +566,8 @@ function Workspace({
 	section,
 	refresh,
 }: {
+	powerIntent?: PowerIntent;
+	consumePowerIntent: () => void;
 	sampledAt: number;
 	server: Server;
 	consoleOpen: boolean;
@@ -551,8 +581,41 @@ function Workspace({
 		[error, report] = useState(""),
 		[copied, copy] = useState(false);
 	const dialog = useRef<HTMLDialogElement>(null),
+		identityRef = useRef<HTMLElement>(null),
 		timer = useRef<number | undefined>(undefined),
 		lock = useRef(false);
+	useEffect(() => {
+		if (!consoleOpen) return;
+		const el = identityRef.current;
+		const fleetEl = el?.closest<HTMLElement>(".fleet");
+		if (!el || !fleetEl) return;
+		const headerEl = document.querySelector<HTMLElement>(".workspace > header");
+		const sync = () => {
+			const headerH = headerEl
+				? Math.ceil(headerEl.getBoundingClientRect().height)
+				: 0;
+			const identityH =
+				getComputedStyle(el).position === "sticky"
+					? Math.ceil(el.getBoundingClientRect().height)
+					: 0;
+			fleetEl.style.setProperty("--header-offset", `${headerH}px`);
+			fleetEl.style.setProperty(
+				"--console-sticky-top",
+				`${headerH + identityH}px`,
+			);
+		};
+		sync();
+		const ro = new ResizeObserver(sync);
+		ro.observe(el);
+		if (headerEl) ro.observe(headerEl);
+		window.addEventListener("resize", sync);
+		return () => {
+			ro.disconnect();
+			window.removeEventListener("resize", sync);
+			fleetEl.style.removeProperty("--header-offset");
+			fleetEl.style.removeProperty("--console-sticky-top");
+		};
+	}, [consoleOpen]);
 	const cancel = useCallback(() => {
 		setHolding(false);
 		clearTimeout(timer.current);
@@ -572,6 +635,22 @@ function Workspace({
 				?.querySelector<HTMLButtonElement>('button[type="button"]:last-child')
 				?.focus();
 	}, [pending]);
+	useEffect(() => {
+		if (!powerIntent || powerIntent.id !== s.id) return;
+		if (Date.now() - powerIntent.issuedAt > 5000) {
+			consumePowerIntent();
+			report("Power review expired. Open the command again.");
+			return;
+		}
+		if (Date.now() - sampledAt > 3500) return;
+		consumePowerIntent();
+		if (busy || !powerAllowed(s.pid, s.status, powerIntent.action)) {
+			report("Power action unavailable for current server state.");
+			return;
+		}
+		ask(powerIntent.action);
+		dialog.current?.showModal();
+	}, [powerIntent, s.id, s.pid, s.status, sampledAt, busy, consumePowerIntent]);
 	const base = `/instances/${s.id}`,
 		alive = s.pid !== null,
 		crash = s.last_crash;
@@ -621,9 +700,24 @@ function Workspace({
 	const tabs = useRef<HTMLElement>(null);
 	useEffect(() => {
 		const nav = tabs.current;
-		const current = Array.from(nav?.querySelectorAll("a") ?? []).find((link) => link.pathname === (section ? base + "/" + section : base));
-		if (nav && current && nav.scrollWidth > nav.clientWidth)
-			nav.scrollLeft += current.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+		if (!nav) return;
+		const current = Array.from(nav.querySelectorAll("a")).find(
+			(link) => link.pathname === (section ? `${base}/${section}` : base),
+		);
+		if (!current) return;
+		function measure() {
+			if (!nav || !current) return;
+			nav.style.setProperty("--tab-x", `${current.offsetLeft}px`);
+			nav.style.setProperty("--tab-w", `${current.offsetWidth}px`);
+		}
+		if (nav.scrollWidth > nav.clientWidth)
+			nav.scrollLeft +=
+				current.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(nav);
+		observer.observe(current);
+		return () => observer.disconnect();
 	}, [section, base]);
 	const more = useRef<HTMLDialogElement>(null);
 	const cores = useStream((st) => st.sample?.payload.cpu.core_count);
@@ -694,19 +788,20 @@ function Workspace({
 			)}
 			{alive && (
 				<>
-					{(s.status === "starting" ? (["stop"] as const) : (["restart", "stop"] as const)).map(
-						(action) => (
-							<DesktopPowerButton
-								key={action}
-								action={action}
-								disabled={busy || ["stopping", "restarting"].includes(s.status)}
-								onClick={() => {
-									ask(action);
-									if (s.players.online !== 0) dialog.current?.showModal();
-								}}
-							/>
-						),
-					)}
+					{(s.status === "starting"
+						? (["stop"] as const)
+						: (["restart", "stop"] as const)
+					).map((action) => (
+						<DesktopPowerButton
+							key={action}
+							action={action}
+							disabled={busy || ["stopping", "restarting"].includes(s.status)}
+							onClick={() => {
+								ask(action);
+								if (s.players.online !== 0) dialog.current?.showModal();
+							}}
+						/>
+					))}
 					<DesktopPowerButton
 						action="kill"
 						disabled={busy}
@@ -771,25 +866,20 @@ function Workspace({
 				Close
 			</button>
 			<div className="tiles">
-				{[
-					"Dashboard",
-					"Console",
-					"Players",
-					"Worlds",
-					"Mods",
-					"Settings",
-				].map((t) => (
-					<button
-						type="button"
-						key={t}
-						onClick={() => {
-							more.current?.close();
-							go(`${base}${t === "Dashboard" ? "" : `/${t.toLowerCase()}`}`);
-						}}
-					>
-						{t === "Mods" ? "Mods & files" : t}
-					</button>
-				))}
+				{["Dashboard", "Console", "Players", "Worlds", "Mods", "Settings"].map(
+					(t) => (
+						<button
+							type="button"
+							key={t}
+							onClick={() => {
+								more.current?.close();
+								go(`${base}${t === "Dashboard" ? "" : `/${t.toLowerCase()}`}`);
+							}}
+						>
+							{t === "Mods" ? "Mods & files" : t}
+						</button>
+					),
+				)}
 			</div>
 			{consoleOpen && !alive && s.status !== "restarting" && (
 				<button
@@ -824,11 +914,7 @@ function Workspace({
 									dialog.current?.showModal();
 								}}
 							>
-								{a === "kill"
-									? "Kill…"
-									: a === "restart"
-										? "Restart"
-										: "Stop"}
+								{a === "kill" ? "Kill…" : a === "restart" ? "Restart" : "Stop"}
 							</button>
 						))}
 				</fieldset>
@@ -839,6 +925,7 @@ function Workspace({
 	const inlineConfirm =
 		pending && pending !== "kill" && s.players.online === 0 ? (
 			<div>
+				<span className="confirm-target">{`${s.name} · 0 online`}</span>
 				<button type="button" onClick={() => act(pending)}>
 					Confirm {pending}
 				</button>
@@ -849,7 +936,16 @@ function Workspace({
 		) : null;
 
 	const confirmDialog = (
-		<dialog onClose={() => ask("")} ref={dialog} onCancel={() => ask("")}>
+		<dialog
+			className="power-confirm"
+			onKeyDown={trapTab}
+			aria-modal="true"
+			aria-label={pending ? `Confirm ${pending} · ${s.name}` : "Confirm action"}
+			data-power-action={pending}
+			onClose={() => ask("")}
+			ref={dialog}
+			onCancel={() => ask("")}
+		>
 			<form
 				key={pending}
 				onSubmit={(e) => {
@@ -859,7 +955,17 @@ function Workspace({
 						void act(pending, Number(f.get("delay")));
 				}}
 			>
-				<h2>Confirm {pending}</h2>
+				<div className="power-confirm-heading">
+					<span className="notice-icon">
+						<Power size={23} aria-hidden="true" />
+					</span>
+					<div>
+						<small>POWER ACTION</small>
+						<h2>
+							{pending ? `Confirm ${pending} · ${s.name}` : "Confirm action"}
+						</h2>
+					</div>
+				</div>
 				{pending === "kill" ? (
 					<>
 						<p>Unsaved world changes will be lost.</p>
@@ -925,7 +1031,11 @@ function Workspace({
 	);
 
 	const tabsNav = (
-		<nav ref={tabs} className="segments" aria-label="Instance tabs">
+		<nav
+			ref={tabs}
+			className="segments tp-instance-tabs"
+			aria-label="Instance tabs"
+		>
 			<Link href="/instances">
 				<Rack size={16} />
 				Library
@@ -944,7 +1054,7 @@ function Workspace({
 			</Link>
 			<Link href={`${base}/worlds`}>
 				<Globe size={16} />
-				Worlds
+				Worlds &amp; backups
 			</Link>
 			<Link href={`${base}/mods`}>
 				<Folder size={16} />
@@ -961,7 +1071,9 @@ function Workspace({
 		<details open={Boolean(section) && s.status === "crashed"}>
 			<summary>
 				Last crash
-				{!section && crash.exit_code !== null ? ` · Exit ${crash.exit_code}` : ""}{" "}
+				{!section && crash.exit_code !== null
+					? ` · Exit ${crash.exit_code}`
+					: ""}{" "}
 				· {crash.crashed_at}
 			</summary>
 			<p>
@@ -1009,6 +1121,7 @@ function Workspace({
 				confirmDialogSlot={confirmDialog}
 				tabsSlot={tabsNav}
 				crashSlot={crashDetails}
+				identityRef={identityRef}
 				NavLink={Link}
 			/>
 		);
@@ -1016,32 +1129,20 @@ function Workspace({
 
 	return (
 		<>
-			<section className="server identity" data-state={s.status}>
-				<h1>{s.name}</h1>
-				<strong className="state">{s.status}</strong>
-				<small>
-					{s.software} · {s.version} · {s.exposure}
-				</small>
-				{addressButton}
-				{desktopPower}
-				{mobileQuick}
-				{sectionsSheet}
-				{inlineConfirm}
-				{confirmDialog}
-				{error && <p role="alert">{error}</p>}
-				{!alive && (
-					<p>
-						Stage a trusted server.jar in {s.id}/ before first start.{" "}
-						{s.software === "velocity"
-							? ""
-							: "Review the Minecraft EULA separately."}
-					</p>
-				)}
-				{s.headroom_warning && (
-					<p role="alert">Allocated heaps exceed 21 GiB.</p>
-				)}
-			</section>
-			{tabsNav}
+			<InstanceHeader
+				server={s}
+				section={section}
+				errorMessage={error}
+				addressSlot={addressButton}
+				desktopPowerSlot={desktopPower}
+				inlineConfirmSlot={inlineConfirm}
+				mobileQuickSlot={mobileQuick}
+				sectionsSheetSlot={sectionsSheet}
+				confirmDialogSlot={confirmDialog}
+				tabsSlot={tabsNav}
+				identityRef={identityRef}
+				NavLink={Link}
+			/>
 			<Suspense fallback={<p>Loading workspace…</p>}>
 				{section === "worlds" && (
 					<Worlds

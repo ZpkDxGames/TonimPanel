@@ -1,0 +1,82 @@
+/* Shared Phase 2 primitives. Floating controls use root tokens; not page-scoped styles. */
+.tp-select {position:relative;display:block;min-width:0;width:100%;}
+.tp-select > button[role=combobox] {width:100%;height:44px;min-width:0;justify-content:flex-start;display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--line-control);border-radius:12px;background:var(--bg-inset);color:var(--text-1);text-align:left;font:inherit;}
+.tp-select > button[role=combobox] > span:not(.tp-select-glyph){flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.tp-select > button[aria-expanded=true]{border-color:var(--accent-readable);box-shadow:var(--shadow-focus);}
+.tp-select-chevron{flex:none;margin-left:auto;transition:transform var(--dur-fast) var(--ease-out-expo);}
+.tp-select > button[aria-expanded=true] .tp-select-chevron{transform:rotate(180deg);}
+.tp-select-glyph,.tp-option-icon{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:7px;color:var(--accent-readable);background:var(--accent-soft);}
+.tp-select[data-status=enabled] .tp-select-glyph{color:var(--ok);background:var(--ok-soft);}
+.tp-select[data-status=disabled] .tp-select-glyph{color:var(--idle);background:var(--idle-soft);}
+.tp-option-dot{width:6px;height:6px;border-radius:50%;background:var(--accent-readable);}
+.tp-floating{position:fixed;z-index:var(--z-popover);margin:0;inset:auto;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:6px;border:1px solid var(--line-control);border-radius:12px;background-color:var(--surface-elevated-solid);background-image:var(--surface-glass-strong);color:var(--text-1);box-shadow:var(--specular-top-strong),var(--shadow-popover);animation:tp-fade-in var(--dur-fast) var(--ease-out-expo) both;}
+.tp-floating [role=option],.tp-floating [role=menuitem]{width:100%;min-height:44px;display:flex;align-items:center;gap:9px;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--text-1);font:inherit;cursor:pointer;text-align:left;overflow-wrap:anywhere;}
+.tp-floating [role=option] > span:nth-child(2),.tp-floating [role=menuitem] > span{flex:1;min-width:0;}
+.tp-floating [role=option] small{display:block;color:var(--text-2);}
+.tp-floating [data-active=true],.tp-floating [role=menuitem]:is(:hover,:focus-visible){background:var(--accent-soft);}
+.tp-floating [aria-selected=true]{color:var(--accent-readable);}
+.tp-floating [role=option][aria-disabled=true],.tp-floating [role=menuitem]:disabled{opacity:.65;cursor:not-allowed;}
+.tp-floating [role=menuitem][data-danger=true]{color:var(--crit);}
+.tp-floating [role=menuitem][data-danger=true]:is(:hover,:focus-visible){background:var(--crit-soft);}
+.tp-floating [role=menuitem]:focus-visible{outline-offset:-2px;}
+@supports(backdrop-filter:blur(1px)){
+ @media(prefers-reduced-motion:no-preference){.tp-floating{background-color:transparent;backdrop-filter:blur(24px) saturate(140%);}}
+}
+[data-reduced-transparency] .tp-floating{background-color:var(--surface-elevated-solid);backdrop-filter:none;}
+.tp-stepper{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;min-height:44px;overflow:hidden;}
+.tp-step-minus{grid-column:1;grid-row:1;}
+.tp-stepper .mg-number-field{grid-column:2;grid-row:1;}
+.tp-step-plus{grid-column:3;grid-row:1;}
+.tp-step-track{position:absolute;inset:auto 3px 1px;height:2px;overflow:hidden;pointer-events:none;background:var(--line-default);}
+.tp-step-track span{display:block;height:100%;background:var(--accent-gradient);transition:width var(--dur-fast) var(--ease-out-expo);}
+.tp-file-dropzone{display:grid;gap:8px;width:100%;min-width:0;}
+.tp-drop-target{padding:10px;border:1px dashed var(--line-control);border-radius:14px;background:var(--bg-inset);}
+.tp-drop-target[data-drag=true]{border-color:var(--accent-readable);box-shadow:var(--accent-glow);background:var(--accent-soft);}
+.tp-drop-target > button{display:grid;justify-items:center;gap:6px;width:100%;min-width:0;background:transparent;border:0;text-align:center;padding:14px;}
+.tp-drop-target input[hidden]{display:none;}
+.tp-drop-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:11px;background:var(--accent-soft);color:var(--accent-readable);}
+.tp-upload-selected{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px;background:var(--surface-elevated-solid);border:1px solid var(--border-default);border-radius:12px;}
+.tp-upload-selected strong,.tp-upload-selected small{display:block;overflow-wrap:anywhere;}
+.tp-upload-selected .tp-primary{grid-column:1/-1;background:var(--accent-readable);color:var(--on-accent);}
+.tp-field-error{color:var(--crit);}
+.tp-sheet-handle{display:none;}
+.tp-command-palette[open]{max-width:580px;width:min(580px,calc(100vw - 24px));padding:14px;gap:8px;}
+.tp-command-head{display:flex;justify-content:space-between;align-items:center;}
+.tp-command-head button{min-width:44px;min-height:44px;}
+.tp-command-input{display:flex;align-items:center;gap:8px;color:var(--text-2);}
+.tp-command-input input{flex:1;min-width:0;}
+.tp-command-results{max-height:min(54dvh,480px);overflow:auto;}
+.tp-command-results button[data-result]{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;overflow-wrap:anywhere;}
+.tp-command-results small{color:var(--text-2);text-align:right;flex:none;}
+.tp-command-palette footer{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--text-2);}
+.notice-trigger{position:relative;}
+.tp-unread{position:absolute;right:-4px;top:-3px;min-width:20px;padding:2px 4px;background:var(--accent-readable);color:var(--on-accent);border-radius:999px;font-size:10px;font-weight:700;}
+.notice-center[open]{grid-template-rows:auto auto auto minmax(0,1fr) auto;}
+.tp-mark-read{margin:0 12px 6px;justify-self:end;}
+.notice-card{background-color:var(--surface-elevated-solid);background-image:var(--surface-glass-strong);box-shadow:var(--specular-top-strong),var(--shadow-popover);}
+.notice-stack{z-index:var(--z-toast);}
+@media(max-width:639px){
+ dialog.mg-dialog[data-presentation=modal][open],.fleet .manage-workspace dialog.mg-dialog[data-presentation=modal][open]{position:fixed;inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:85dvh;grid-template-rows:auto auto minmax(0,1fr) auto;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom);animation:tp-sheet-up var(--dur-drawer) var(--ease-out-expo) both;}
+ dialog.mg-dialog[data-presentation=modal] .tp-sheet-handle{display:block;width:36px;height:4px;border-radius:999px;margin:7px auto;background:var(--line-control);flex:none;}
+ dialog.mg-dialog[data-presentation=modal] .mg-dialog-footer button{width:100%;min-height:48px;}
+ .fleet .manage-workspace dialog.mg-dialog[data-presentation=modal] .mg-dialog-footer button{width:100%;min-height:48px;}
+ .notice-stack{top:calc(64px + env(safe-area-inset-top));bottom:auto;right:10px;width:calc(100vw - 20px);}
+ .tp-command-results small{max-width:30%;white-space:normal;}
+}
+@media(prefers-reduced-motion:reduce){
+ .tp-floating,dialog.mg-dialog[data-presentation=modal][open],.fleet .manage-workspace dialog.mg-dialog[data-presentation=modal][open]{animation:none;}
+ .tp-step-track span,.tp-select-chevron{transition:none;}
+}
+@media(forced-colors:active){.tp-floating{background:Canvas;color:CanvasText;border:1px solid CanvasText;backdrop-filter:none;}}
+
+@media(max-height:380px){.fleet .manage-workspace dialog.mg-dialog[data-presentation=modal][open]{overflow:auto;grid-template-rows:auto auto auto auto;}}
+.dk .tp-select {flex:0 1 180px;min-width:min(130px,100%);}
+.dk .tp-select > button[role=combobox]{width:100%;min-width:0;text-align:start;}
+.overview .card label .tp-select{max-width:230px;}
+@media(max-width:639px){.dk .tp-select{flex:1 1 125px;}.overview .card label .tp-select{max-width:100%;}}
+
+/* Keep an active operation message clear of the notification drawer on tall phones. */
+@media(max-width:639px) and (min-height:650px){
+ body:has(.notice-center[open]) .notice-stack{top:auto;bottom:calc(72px + env(safe-area-inset-bottom));}
+ body:has(.notice-stack) .notice-center[open]{max-height:calc(100dvh - 220px);}
+}

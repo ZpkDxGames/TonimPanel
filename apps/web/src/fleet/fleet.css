@@ -6,7 +6,8 @@
 
 /* neutralize legacy .server[data-state] background washes while keeping .server hook */
 .dk .server[data-state] {
-	background: linear-gradient(148deg, var(--dk-plane-1), var(--dk-plane-2));
+	background-color: var(--dk-plane-1);
+	background-image: var(--surface-base);
 	color: var(--dk-ink);
 	border: 1px solid var(--dk-edge);
 	border-radius: var(--dk-r-card);
@@ -17,7 +18,8 @@
 
 .dk .dk-panel--hero.server[data-state],
 .dk .dk-panel--hero {
-	background: linear-gradient(
+	background-color: var(--dk-hero-b);
+	background-image: linear-gradient(
 		112deg,
 		var(--dk-hero-a) 8%,
 		var(--dk-hero-b) 59%,
@@ -291,7 +293,7 @@
 }
 
 .dk-card-addr {
-	font-family: GeistMono, monospace;
+	font-family: var(--font-mono);
 	font-size: 12px;
 	line-height: 16px;
 	color: var(--dk-soft);
@@ -513,4 +515,64 @@
 	.dk .dk-card .tools {
 		gap: 8px;
 	}
+}
+
+/* Sapphire Fleet: calm, atmospheric canvas and bounded data surfaces. */
+.dk.dk-fleet,
+.workspace:has(.dk-fleet) {
+	--dk-canvas: var(--bg-canvas);
+	--dk-floor: var(--bg-canvas-deep);
+	--dk-plane-1: var(--surface-base-solid);
+	--dk-plane-2: var(--bg-inset);
+	--dk-plane-3: var(--surface-elevated-solid);
+	--dk-plane-hover: color-mix(in srgb, var(--accent-primary) 12%, var(--surface-elevated-solid));
+	--dk-edge: var(--border-subtle);
+	--dk-chart-grid: #2e415b;
+	--dk-control-edge: #607c9b;
+	--dk-hero-a: var(--hero-a);
+	--dk-hero-b: var(--hero-b);
+	--dk-hero-c: var(--hero-c);
+	background-image: var(--canvas-atmosphere);
+	background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+[data-color-mode="light"] .dk.dk-fleet,
+[data-color-mode="light"] .workspace:has(.dk-fleet) {
+	--dk-canvas: #e8eff8;
+	--dk-floor: #e8eff8;
+	--dk-plane-1: #f8fbff;
+	--dk-plane-2: #e9f1fc;
+	--dk-plane-3: #ffffff;
+	--dk-plane-hover: #dce8fb;
+	--dk-edge: #a6bbd8;
+	--dk-chart-grid: #a6bbd8;
+	--dk-control-edge: #5879a5;
+	--dk-hero-a: var(--hero-a);
+	--dk-hero-b: var(--hero-b);
+	--dk-hero-c: var(--hero-c);
+	background-image: radial-gradient(ellipse 75% 48% at 59% 0%, #639bf335, transparent 100%), radial-gradient(#496aa914 1px, transparent 1px);
+	background-size: 100% 100%, 24px 24px;
+}
+
+.dk-fleet .dk-fleet-band > .dk-panel--hero {
+	align-content: start;
+}
+.dk-fleet-state-grid {
+	display:grid;
+	grid-template-columns:repeat(2,minmax(0,1fr));
+	gap:8px;
+	margin:12px 0 0;
+}
+.dk-fleet-state-grid > div {
+	padding:10px 12px;
+	border:1px solid var(--dk-hero-line);
+	border-radius:12px;
+	background:var(--dk-hero-a);
+}
+.dk-fleet-state-grid dt { font-size:12px; color:var(--dk-hero-soft); }
+.dk-fleet-state-grid dd { margin:2px 0 0; font-size:23px; font-weight:650; color:var(--dk-hero-ink); }
+.dk-fleet-state-grid [data-tone="online"] dd { color:var(--dk-hero-ok); }
+.dk-fleet-state-grid [data-tone="warn"] dd { color:var(--dk-hero-warn); }
+@media (max-width:639px) {
+	.dk-fleet-state-grid { margin-top:4px; }
+	.dk-fleet-state-grid > div { padding:8px; }
 }

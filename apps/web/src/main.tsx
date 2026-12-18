@@ -26,10 +26,10 @@ function viewport() {
 	);
 	document.documentElement.style.setProperty(
 		"--keyboard",
-		Math.max(
+		`${Math.max(
 			0,
 			innerHeight - (v?.height ?? innerHeight) - (v?.offsetTop ?? 0),
-		) + "px",
+		)}px`,
 	);
 }
 window.visualViewport?.addEventListener("resize", viewport);

@@ -1,0 +1,187 @@
+/* ==========================================================================
+   TonimPanel 2.0 — Core Design System Tokens
+   Obsidian-Slate 4-Tier Elevation + Multi-Layer Dark Glassmorphism
+   ========================================================================== */
+
+:root {
+  /* --- Typography --- */
+  --font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* --- L0–L3 Elevation Surfaces (Never Pure #000000) --- */
+  --bg-canvas: #060914;
+  --bg-canvas-deep: #04060e;
+  --surface-sidebar: rgba(8, 12, 26, 0.88);
+  --surface-topbar: rgba(9, 14, 30, 0.76);
+
+  /* Alpha-gradient surfaces simulate directional top-left light */
+  --surface-base: linear-gradient(168deg, rgba(19, 27, 50, 0.72) 0%, rgba(11, 16, 33, 0.84) 100%);
+  --surface-base-solid: #0e1428;
+  --surface-elevated: linear-gradient(168deg, rgba(27, 38, 69, 0.82) 0%, rgba(15, 22, 43, 0.90) 100%);
+  --surface-elevated-solid: #141d38;
+  --surface-input: rgba(8, 13, 27, 0.74);
+  --surface-input-hover: rgba(13, 20, 40, 0.88);
+
+  /* L3 Frosted Glass Overlays (Modals, Drawers, Menus, Toasts, Command Palette) */
+  --surface-glass: linear-gradient(165deg, rgba(22, 32, 60, 0.86) 0%, rgba(10, 15, 31, 0.94) 100%);
+  --surface-glass-strong: linear-gradient(165deg, rgba(25, 36, 66, 0.92) 0%, rgba(11, 16, 33, 0.97) 100%);
+  --backdrop-scrim: rgba(3, 6, 16, 0.68);
+  --blur-sm: 10px;
+  --blur-md: 18px;
+  --blur-lg: 26px;
+
+  /* --- Hairline & Specular "Light Catcher" Borders --- */
+  --border-subtle: rgba(255, 255, 255, 0.075);
+  --border-default: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.085);
+  --specular-top-strong: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+
+  /* --- Text Hierarchy (Tuned for Low-Luminance Legibility) --- */
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --text-faint: #475569;
+
+  /* --- Semantic Status Tokens --- */
+  --status-emerald: #10b981;
+  --status-emerald-bright: #34d399;
+  --status-emerald-bg: rgba(16, 185, 129, 0.12);
+  --status-emerald-border: rgba(52, 211, 153, 0.28);
+  --status-emerald-glow: 0 0 16px rgba(16, 185, 129, 0.35);
+
+  --status-amber: #f59e0b;
+  --status-amber-bright: #fbbf24;
+  --status-amber-bg: rgba(245, 158, 11, 0.12);
+  --status-amber-border: rgba(251, 191, 36, 0.28);
+
+  --status-crimson: #ef4444;
+  --status-crimson-bright: #f87171;
+  --status-crimson-bg: rgba(239, 68, 68, 0.13);
+  --status-crimson-border: rgba(248, 113, 113, 0.34);
+  --status-crimson-glow: 0 0 24px rgba(239, 68, 68, 0.32);
+
+  /* --- Default Accent Theme: Sapphire Core --- */
+  --accent-primary: #3b82f6;
+  --accent-secondary: #60a5fa;
+  --accent-gradient: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --accent-border: rgba(96, 165, 250, 0.38);
+  --accent-glow: 0 0 28px rgba(59, 130, 246, 0.32);
+  --accent-text: #93c5fd;
+  --ambient-orb-1: rgba(59, 130, 246, 0.14);
+  --ambient-orb-2: rgba(99, 102, 241, 0.10);
+
+  /* --- Radii --- */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-pill: 9999px;
+
+  /* --- Elevation Shadows --- */
+  --shadow-card: 0 12px 32px -14px rgba(2, 5, 16, 0.72);
+  --shadow-popover: 0 20px 50px -12px rgba(2, 5, 16, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-modal: 0 32px 80px -16px rgba(1, 4, 14, 0.92), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-focus: 0 0 0 2px #060914, 0 0 0 4px var(--accent-primary);
+
+  /* --- Motion Curves & Durations --- */
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --dur-fast: 150ms;
+  --dur-base: 230ms;
+  --dur-drawer: 300ms;
+
+  /* --- Z-Index Scale --- */
+  --z-sticky: 20;
+  --z-topbar: 30;
+  --z-popover: 50;
+  --z-drawer: 60;
+  --z-modal: 70;
+  --z-command: 80;
+  --z-toast: 90;
+}
+
+/* ==========================================================================
+   Theme Preset 2: Cyber Mint (Tonim Signature Cyan -> Mint Gradient)
+   ========================================================================== */
+[data-theme="cyber-mint"] {
+  --accent-primary: #00e6ff;
+  --accent-secondary: #00ffac;
+  --accent-gradient: linear-gradient(135deg, #00e6ff 0%, #00ffac 100%);
+  --accent-soft: rgba(0, 230, 255, 0.12);
+  --accent-border: rgba(0, 255, 172, 0.36);
+  --accent-glow: 0 0 28px rgba(0, 230, 255, 0.28);
+  --accent-text: #5efce8;
+  --ambient-orb-1: rgba(0, 230, 255, 0.13);
+  --ambient-orb-2: rgba(0, 255, 172, 0.09);
+}
+
+/* ==========================================================================
+   Theme Preset 3: Deep Indigo (Calm Nocturnal Engineering)
+   ========================================================================== */
+[data-theme="indigo"] {
+  --accent-primary: #818cf8;
+  --accent-secondary: #a78bfa;
+  --accent-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  --accent-soft: rgba(129, 140, 248, 0.14);
+  --accent-border: rgba(167, 139, 250, 0.38);
+  --accent-glow: 0 0 28px rgba(99, 102, 241, 0.32);
+  --accent-text: #c7d2fe;
+  --ambient-orb-1: rgba(99, 102, 241, 0.15);
+  --ambient-orb-2: rgba(139, 92, 246, 0.10);
+}
+
+/* ==========================================================================
+   Base Canvas & Precision Utilities
+   ========================================================================== */
+.tp-canvas {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(ellipse 68% 48% at 18% -6%, var(--ambient-orb-1), transparent 65%),
+    radial-gradient(ellipse 52% 44% at 88% 8%, var(--ambient-orb-2), transparent 60%),
+    radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tp-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-glass-card {
+  background: var(--surface-base);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--specular-top), var(--shadow-card);
+  /* Directional alpha gradients are sufficient for repeated cards. */
+}
+
+.tp-glass-overlay {
+  background-color: var(--surface-elevated-solid);
+  background-image: var(--surface-glass-strong);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--specular-top-strong), var(--shadow-modal);
+  backdrop-filter: blur(var(--blur-lg)) saturate(140%);
+}
+
+/* Opaque, non-blurred alternative preserves readability and forced-color preference. */
+@media (forced-colors: active) {
+  .tp-glass-overlay {
+    background-image: none;
+    backdrop-filter: none;
+  }
+}
+
+[data-reduced-transparency] .tp-glass-overlay {
+  background-image: none;
+  backdrop-filter: none;
+}

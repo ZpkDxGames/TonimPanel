@@ -1,0 +1,133 @@
+.console-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: var(--s-3);
+}
+.console-heading-title {
+	display: flex;
+	align-items: center;
+	gap: var(--s-3);
+}
+.console-heading-icon {
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	border-radius: var(--r-md);
+	color: var(--accent);
+	background: var(--accent-soft);
+	border: 1px solid var(--line-control);
+}
+.console-heading h2 {
+	margin: 0;
+	font-size: 18px;
+	font-weight: 650;
+}
+.console-heading p {
+	margin: 2px 0 0;
+	font-size: 12px;
+	color: var(--text-2);
+}
+.console-status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+	min-width: 0;
+}
+.console-status output {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 13px;
+	color: var(--text-1);
+}
+.console-status small {
+	color: var(--text-2);
+}
+.console-signal {
+	flex: 0 0 9px;
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: var(--warn);
+}
+.console-status[data-phase="live"] .console-signal {
+	background: var(--ok);
+}
+.console-status[data-phase="disconnected"] .console-signal {
+	background: var(--crit);
+}
+.console-search-group,
+.console-filter-group,
+.console-action-group {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	min-width: 0;
+}
+.console-search-group {
+	flex: 1 1 100%;
+}
+.console-search-icon {
+	display: inline-flex;
+	color: var(--text-2);
+}
+.console-search-group input {
+	flex: 1 1 12rem;
+	min-width: 0;
+}
+.console-filter-group {
+	padding: 4px;
+	background: var(--bg-inset);
+	border: 1px solid var(--line-default);
+	border-radius: var(--r-md);
+}
+.console-action-group {
+	margin-inline-start: auto;
+}
+.console-tools button {
+	display: inline-flex;
+	gap: 5px;
+	align-items: center;
+	justify-content: center;
+	white-space: nowrap;
+}
+.console .logs {
+	border: 1px solid var(--line-default);
+	border-radius: var(--r-md);
+}
+@media (max-width: 639px) {
+	.console-heading {
+		gap: 8px;
+	}
+	.console-heading-title p {
+		display: none;
+	}
+	.console-heading-icon {
+		width: 30px;
+		height: 30px;
+	}
+	.console-heading h2 {
+		font-size: 16px;
+	}
+	.console-status {
+		flex-basis: 100%;
+	}
+	.fleet .console-status button {
+		min-height: 44px;
+	}
+	.console-tools .console-search-group,
+	.console-tools .console-filter-group,
+	.console-tools .console-action-group {
+		flex: none;
+		flex-wrap: nowrap;
+	}
+	.console-tools .console-search-group input {
+		flex: none;
+		width: min(58vw, 220px);
+	}
+}

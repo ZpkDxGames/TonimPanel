@@ -11,8 +11,15 @@ import {
 	Radio,
 } from "lucide-react";
 import "./operations.css";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, type ReactNode, useId, useState } from "react";
+import { ReadingAge, signalKind } from "../components/TelemetryFreshness";
+import { OrbitalSignal } from "../components/OrbitalSignal";
 import { CpuTrendChart } from "../components/CpuTrendChart";
+import {
+	countByStatus,
+	type FleetServer,
+	STATUS_ORDER,
+} from "../fleet/fleetModel";
 import { retryNow, useStream } from "../stores/telemetry";
 
 const History = lazy(() => import("./History"));
@@ -38,6 +45,13 @@ function Ring({
 	total: number | null | undefined;
 }) {
 	const percent = value != null && total ? (100 * value) / total : null;
+	const ringId = useId();
+	const stroke =
+		level === "Critical"
+			? "var(--crit)"
+			: level === "Warning"
+				? "var(--warn)"
+				: `url(#${ringId})`;
 	return (
 		<figure>
 			<svg
@@ -48,6 +62,12 @@ function Ring({
 				aria-label={name}
 			>
 				<title>{name}</title>
+				<defs>
+					<linearGradient id={ringId} x1="0" y1="0" x2="1" y2="1">
+						<stop stopColor="var(--ops-ring-a)" />
+						<stop offset="1" stopColor="var(--ops-ring-b)" />
+					</linearGradient>
+				</defs>
 				<circle
 					cx="52"
 					cy="52"
@@ -56,26 +76,23 @@ function Ring({
 					stroke="var(--line-default)"
 					strokeWidth="10"
 				/>
-				{percent != null && (
+				{percent != null && percent > 0 && (
 					<circle
 						cx="52"
 						cy="52"
 						r="43"
 						fill="none"
-						stroke={
-							level === "Critical"
-								? "var(--crit)"
-								: level === "Warning"
-									? "var(--warn)"
-									: "var(--series-1)"
-						}
+						className="ops-ring-fill"
+						stroke={stroke}
+						strokeLinecap="round"
 						pathLength="100"
-						strokeDasharray={`${percent} 100`}
+						strokeDasharray="100 100"
+						strokeDashoffset={100 - Math.max(0, Math.min(percent, 100))}
 						strokeWidth="10"
 						transform="rotate(-90 52 52)"
 					/>
 				)}
-				<text x="52" y="56" textAnchor="middle" fill="var(--text-1)">
+				<text x="52" y="56" textAnchor="middle" fill="var(--ops-ink)">
 					{percent == null ? "—" : `${percent.toFixed(0)}%`}
 				</text>
 			</svg>
@@ -88,100 +105,201 @@ function Ring({
 		</figure>
 	);
 }
-function RetainedAge({ timestamp }: { timestamp: string }) {
-	const [now, setNow] = useState(Date.now);
-	useEffect(() => {
-		const timer = window.setInterval(() => setNow(Date.now()), 1000);
-		return () => window.clearInterval(timer);
-	}, []);
-	return (
-		<span className="retained-age">
-			Retained · {Math.max(0, Math.floor((now - Date.parse(timestamp)) / 1000))}
-			s ago
-		</span>
-	);
-}
 export default function Overview({
 	fleet,
 	openFleet,
+	openHost,
+	ribbon,
+	healthKnown,
 }: {
-	fleet: { id: string; name: string; status: string }[] | undefined;
+	fleet: FleetServer[] | undefined;
 	openFleet: (id?: string) => void;
+	openHost: () => void;
+	ribbon: ReactNode;
+	healthKnown: boolean;
 }) {
 	const s = useStream((state) => state);
+	const [cpuView, setCpuView] = useState<"trend" | "cores">("trend");
 	const p = s.sample?.payload;
+	const kind = signalKind(s.status, s.stale, Boolean(p), s.transport);
+	const retained = kind === "retained";
 	const attention = fleet?.filter(
 		(i) => i.status === "crashed" || i.status === "degraded",
 	);
 	const first = attention?.[0];
+	const counts = fleet ? countByStatus(fleet) : null;
+	const groups = counts
+		? [
+				{ label: "Online", count: counts.online, tone: "online" },
+				{ label: "Stopped", count: counts.offline, tone: "idle" },
+				{
+					label: "Attention",
+					count: counts.crashed + counts.degraded,
+					tone: "warn",
+				},
+				{
+					label: "Transitioning",
+					count: counts.starting + counts.stopping + counts.restarting,
+					tone: "transition",
+				},
+			]
+		: [];
+	const preview = [...(fleet ?? [])]
+		.sort(
+			(a, b) =>
+				STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) ||
+				a.name.localeCompare(b.name),
+		)
+		.slice(0, 1);
 	const pressure = [s.cpu, s.ram, s.disk].some(
 		(v) => v === "Critical" || v === "Warning",
 	);
 	const headline = !p
 		? "Awaiting host signal"
-		: s.stale
+		: retained
 			? "Host signal delayed"
 			: first
 				? "Fleet needs attention"
 				: pressure
 					? "Host under pressure"
-					: "Host operational";
+					: !healthKnown || fleet === undefined
+						? "Host telemetry current"
+						: "Host operational";
 	const readings = [
 		{
 			name: "CPU load",
 			value:
 				p?.cpu.total_percent == null
 					? "—"
-					: p.cpu.total_percent.toFixed(0) + "%",
+					: `${p.cpu.total_percent.toFixed(0)}%`,
 			detail: s.cpu,
+			context: p?.cpu.core_count
+				? `${p.cpu.core_count} logical cores`
+				: "CPU cores unavailable",
+			percent: p?.cpu.total_percent,
 			Icon: Cpu,
 		},
 		{
-			name: "Memory",
+			name: "Host OS RAM",
 			value: gib(p?.memory.used_bytes),
 			detail: s.ram,
+			context: p?.memory.total_bytes
+				? `of ${gib(p.memory.total_bytes)} · not JVM heap`
+				: "Host memory · not JVM heap",
+			percent:
+				p?.memory.used_bytes != null && p.memory.total_bytes
+					? (100 * p.memory.used_bytes) / p.memory.total_bytes
+					: null,
 			Icon: MemoryStick,
 		},
 		{
 			name: "Root disk",
 			value: gib(p?.disk.used_bytes),
 			detail: s.disk,
+			context: p?.disk.total_bytes
+				? `of ${gib(p.disk.total_bytes)} capacity`
+				: "Capacity unavailable",
+			percent:
+				p?.disk.used_bytes != null && p.disk.total_bytes
+					? (100 * p.disk.used_bytes) / p.disk.total_bytes
+					: null,
 			Icon: HardDrive,
 		},
 		{
 			name: "Inbound",
 			value: bps(p?.network.rx_bps),
 			detail: p?.network.interface || "Interface unavailable",
+			context: `TX ${bps(p?.network.tx_bps)}`,
+			percent: null,
 			Icon: Network,
 		},
 	];
 	return (
 		<div className="overview operations numeric">
+			<div className="ops-headband">
+				<header className="ops-overview-heading">
+					<div>
+						<p className="ops-label">Infrastructure / Host telemetry</p>
+						<h1>Overview</h1>
+					</div>
+					<span className="ops-dashboard-signal" data-signal={kind}>
+						<i className="tp-signal-dot" aria-hidden="true" />
+						{kind === "live"
+							? "Live stream"
+							: kind === "polling"
+								? "HTTPS polling"
+								: retained
+									? "Retained readings"
+									: "Awaiting telemetry"}
+					</span>
+				</header>
+				{ribbon}
+			</div>
 			<section className="ops-hero">
-				<div className="ops-orbit" aria-hidden="true">
-					<i />
-					<i />
-					<i />
+				<div className="ops-orbit-panel">
+					<OrbitalSignal />
+					<span className="ops-orbit-caption">
+						<i
+							className="tp-signal-dot"
+							data-signal={kind}
+							aria-hidden="true"
+						/>
+						{p?.hostname ?? "No host sample"}
+					</span>
 				</div>
 				<div className="ops-hero-copy">
 					<p className="ops-label">
 						<Radio size={16} aria-hidden="true" /> Host status
 					</p>
 					<h2>{headline}</h2>
-					<p>
-						{p?.hostname || "Awaiting hostname"} ·{" "}
-						{s.transport === "HTTPS polling" ? s.transport : s.status}
-					</p>
-					{s.stale && s.sample && (
-						<RetainedAge timestamp={s.sample.timestamp} />
-					)}
+					<span
+						className="ops-signal-badge"
+						data-tone={
+							!p
+								? "idle"
+								: retained || kind === "polling" || first || pressure
+									? "warning"
+									: "ok"
+						}
+					>
+						<span aria-hidden="true" />
+						{!p
+							? "Awaiting telemetry"
+							: retained
+								? "Signal delayed"
+								: kind === "polling"
+									? "Current via polling"
+									: first || pressure
+										? "Review health"
+										: "Signal current"}
+					</span>
+					<div className="ops-provenance">
+						<p className="ops-host-name">
+							{kind === "live"
+								? "WebSocket stream"
+								: kind === "polling"
+									? "WebSocket reconnecting · HTTPS polling"
+									: retained
+										? "Last successfully received frame"
+										: "Waiting for a valid telemetry frame"}
+						</p>
+						{s.sample && (
+							<ReadingAge
+								timestamp={s.sample.timestamp}
+								prefix={retained ? "Retained" : "Sample"}
+							/>
+						)}
+					</div>
 					{first && (
-						<p>
+						<p className="ops-attention-line">
 							{first.name} · {first.status}
 						</p>
 					)}
-					<button type="button" onClick={() => openFleet(first?.id)}>
-						{first ? "Inspect instance" : "Open fleet"}{" "}
+					<button
+						type="button"
+						onClick={() => (first ? openFleet(first.id) : openHost())}
+					>
+						{first ? "Inspect instance" : "Host diagnostics"}{" "}
 						<ArrowUpRight size={16} />
 					</button>
 					{s.status === "reconnecting" && (
@@ -192,71 +310,202 @@ export default function Overview({
 				</div>
 			</section>
 			<section className="ops-fleet">
-				<p className="ops-label">
-					<Layers3 size={16} /> Instance fleet
-				</p>
-				<h2>
-					{fleet ? fleet.filter((i) => i.status === "online").length : "—"}{" "}
-					<small>online</small>
-				</h2>
-				<p>
-					{fleet
-						? `${fleet.length} registered · ${attention?.length} need attention`
-						: "Inventory unavailable"}
-				</p>
-				<button type="button" onClick={() => openFleet()}>
-					View instances <ArrowRight size={15} />
-				</button>
+				<div className="ops-fleet-topline">
+					<p className="ops-label">
+						<Layers3 size={16} /> Instance fleet
+					</p>
+					<button
+						type="button"
+						className="ops-all-fleet"
+						onClick={() => openFleet()}
+					>
+						View instances <ArrowRight size={15} />
+					</button>
+				</div>
+				<div className="ops-fleet-headline">
+					<h2>
+						{counts ? counts.online : "—"} <small>online</small>
+					</h2>
+					<span>
+						{fleet ? `${fleet.length} registered` : "Inventory unavailable"}
+					</span>
+				</div>
+				{counts && fleet && fleet.length > 0 && (
+					<>
+						<div className="ops-fleet-segments" aria-hidden="true">
+							{groups
+								.filter((g) => g.count > 0)
+								.map((g) => (
+									<span
+										key={g.label}
+										data-tone={g.tone}
+										style={{ flexGrow: g.count }}
+									/>
+								))}
+						</div>
+						<ul className="ops-fleet-legend">
+							{groups.map((g) => (
+								<li key={g.label}>
+									<span data-tone={g.tone} aria-hidden="true" />
+									<strong>{g.count}</strong>
+									{g.label}
+								</li>
+							))}
+						</ul>
+						<ul className="ops-fleet-preview">
+							{preview.map((server) => (
+								<li key={server.id}>
+									<button type="button" onClick={() => openFleet(server.id)}>
+										<span>
+											<strong>{server.name}</strong>
+											<small>{server.software}</small>
+										</span>
+										<small
+											className="ops-fleet-state"
+											data-state={server.status}
+										>
+											{server.status}
+										</small>
+										<ArrowUpRight size={14} aria-hidden="true" />
+									</button>
+								</li>
+							))}
+						</ul>
+					</>
+				)}
+				{fleet && !fleet.length && <p>No instances registered.</p>}
 			</section>
 			<dl className="host-strip ops-kpis">
-				{readings.map(({ name, value, detail, Icon }) => (
+				{readings.map(({ name, value, detail, context, percent, Icon }) => (
 					<div key={name}>
 						<dt>
-							<Icon size={17} />
+							<span className="ops-icon-tile">
+								<Icon size={18} aria-hidden="true" />
+							</span>
 							{name}
 						</dt>
-						<dd>{value}</dd>
-						<small data-level={detail}>{detail}</small>
+						<dd className="ops-kpi-value">{value}</dd>
+						<dd className="ops-kpi-detail">
+							<small data-level={retained ? "Retained" : detail}>
+								{retained ? "Retained" : detail}
+							</small>
+							<small>{context}</small>
+						</dd>
+						{percent != null && (
+							<dd className="ops-kpi-meter-row">
+								<meter
+									className="ops-kpi-meter"
+									data-level={detail}
+									min={0}
+									max={100}
+									value={percent}
+									aria-label={`${name} utilization`}
+								/>
+							</dd>
+						)}
 					</div>
 				))}
 			</dl>
 			<section className="ops-chart">
-				<p className="ops-label">
-					<Activity size={16} /> Processor
-				</p>
-				<h2>CPU utilization</h2>
-				<p>
-					{p?.cpu.core_count ?? "—"} cores · {s.cpu}
-				</p>
-				<CpuTrendChart />
-				<details>
-					<summary>Per-core utilization</summary>
-					<ul>
-						{Object.entries(p?.cpu.cores_percent ?? []).map(([i, v]) => (
-							<li key={`core-${i}-reading`}>
-								CPU {i} · {v?.toFixed(0) ?? "—"}%
+				<div className="ops-chart-head">
+					<div>
+						<p className="ops-label">
+							<Activity size={16} /> Processor
+						</p>
+						<h2>CPU utilization</h2>
+						<p>
+							{p?.cpu.core_count ?? "—"} cores ·{" "}
+							{retained ? "Last recorded" : s.cpu}
+						</p>
+					</div>
+					<fieldset className="ops-mode-selector" aria-label="CPU view">
+						<button
+							type="button"
+							aria-pressed={cpuView === "trend"}
+							onClick={() => setCpuView("trend")}
+						>
+							Trend
+						</button>
+						<button
+							type="button"
+							aria-pressed={cpuView === "cores"}
+							onClick={() => setCpuView("cores")}
+						>
+							Core matrix
+						</button>
+					</fieldset>
+				</div>
+				{cpuView === "trend" && <CpuTrendChart />}
+				<div className="ops-core-caption">
+					<strong>Per-core utilization</strong>
+					<small>
+						{retained ? "Last recorded" : p ? "Current frame" : "No frame"}
+					</small>
+				</div>
+				{p?.cpu.cores_percent.length ? (
+					<ul className="ops-cores" data-view={cpuView}>
+						{Object.entries(p.cpu.cores_percent).map(([index, value]) => (
+							<li key={`cpu-${index}`}>
+								<span>CPU {index}</span>
+								<strong>{value == null ? "—" : `${value.toFixed(0)}%`}</strong>
+								<meter
+									min={0}
+									max={100}
+									value={value ?? 0}
+									aria-label={`CPU ${index} utilization`}
+									hidden={value == null}
+								/>
 							</li>
 						))}
 					</ul>
-				</details>
+				) : (
+					<p>No per-core readings.</p>
+				)}
 			</section>
 			<section className="ops-capacity">
 				<p className="ops-label">
 					<Gauge size={16} /> Capacity
 				</p>
 				<h2>Host reserves</h2>
-				<Ring
-					name="RAM used"
-					level={s.ram}
-					value={p?.memory.used_bytes}
-					total={p?.memory.total_bytes}
-				/>
-				<Ring
-					name="Disk used"
-					level={s.disk}
-					value={p?.disk.used_bytes}
-					total={p?.disk.total_bytes}
-				/>
+				<p className="ops-reserve-caption">
+					{p ? (
+						retained ? (
+							<ReadingAge timestamp={s.sample?.timestamp ?? ""} />
+						) : kind === "polling" ? (
+							"Current · HTTPS polling"
+						) : (
+							"Current host frame"
+						)
+					) : (
+						"No readings available"
+					)}
+				</p>
+				<div className="ops-reserve-rings">
+					<Ring
+						name="Host OS RAM used"
+						level={s.ram}
+						value={p?.memory.used_bytes}
+						total={p?.memory.total_bytes}
+					/>
+					<Ring
+						name="Disk used"
+						level={s.disk}
+						value={p?.disk.used_bytes}
+						total={p?.disk.total_bytes}
+					/>
+				</div>
+				<div className="ops-reserve-foot">
+					<span>Available RAM</span>
+					<strong>{gib(p?.memory.available_bytes)}</strong>
+					<span>Disk remaining</span>
+					<strong>
+						{gib(
+							p?.disk.total_bytes != null && p.disk.used_bytes != null
+								? Math.max(0, p.disk.total_bytes - p.disk.used_bytes)
+								: null,
+						)}
+					</strong>
+				</div>
 			</section>
 			<section className="ops-io">
 				<p className="ops-label">

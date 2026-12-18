@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { request } from "../api/request";
+import { TrendInspector } from "../deck/TrendInspector";
 import { CpuTrend } from "../contracts";
 export function CpuTrendChart() {
+	const fillId = useId();
 	const [open, setOpen] = useState(false);
 	const q = useQuery({
 		queryKey: ["cpu-trend"],
@@ -19,7 +21,7 @@ export function CpuTrendChart() {
 		lastX = "";
 	function closeArea() {
 		if (segment)
-			areas.push(segment + " L" + lastX + " 100 L" + firstX + " 100 Z");
+			areas.push(`${segment} L${lastX} 100 L${firstX} 100 Z`);
 		segment = "";
 	}
 	let last = 0,
@@ -36,14 +38,21 @@ export function CpuTrendChart() {
 			firstX = x;
 		}
 		lastX = x;
-		segment += (segment ? " L" : " M") + x + " " + (100 - p.percent).toFixed(2);
+		segment += `${(segment ? " L" : " M") + x} ${(100 - p.percent).toFixed(2)}`;
 		path += `${(last && t - last < 2500 ? " L" : " M") + ((t - start) / 9000).toFixed(3)} ${(100 - p.percent).toFixed(2)}`;
 		last = t;
 	}
 	closeArea();
 	return (
 		<div className="cpu-trend">
-			<h4>CPU trend · last 15 min</h4>
+			<h4>
+				CPU trend · last 15 min{" "}
+				{points.length > 0 && Number.isFinite(end) && (
+					<time dateTime={points.at(-1)?.timestamp}>
+						· ending {new Date(end).toISOString().slice(11, 19)} UTC
+					</time>
+				)}
+			</h4>
 			{q.isError ? (
 				<button type="button" onClick={() => q.refetch()}>
 					Trend unavailable · Retry
@@ -57,40 +66,45 @@ export function CpuTrendChart() {
 								: "No CPU samples in this window."}
 						</p>
 					)}
-					<svg
-						viewBox="0 0 100 100"
-						width="100%"
-						height="48"
-						preserveAspectRatio="none"
-						role="img"
-						aria-label="CPU utilization from zero to 100 percent over the last fifteen minutes"
+					<TrendInspector
+						points={points.map((p) => ({
+							t: Date.parse(p.timestamp),
+							v: p.percent,
+						}))}
+						start={start}
+						end={end}
+						unit="%"
+						floatingTooltip
 					>
-						<title>CPU utilization over time (%)</title>
-						<defs>
-							<linearGradient
-								id="cpu-area-fill"
-								x1="0"
-								y1="0"
-								x2="0%"
-								y2="100%"
-							>
-								<stop stopColor="var(--series-1)" stopOpacity=".64" />
-								<stop
-									offset="1"
-									stopColor="var(--series-1)"
-									stopOpacity=".06"
-								/>
-							</linearGradient>
-						</defs>
-						<path d={areas.join(" ")} fill="url(#cpu-area-fill)" />
-						<path
-							d={path}
-							fill="none"
-							vectorEffect="non-scaling-stroke"
-							strokeWidth="2"
-							stroke="var(--series-1)"
-						/>
-					</svg>
+						<svg
+							viewBox="0 0 100 100"
+							width="100%"
+							height="48"
+							preserveAspectRatio="none"
+							role="img"
+							aria-label="CPU utilization from zero to 100 percent over the last fifteen minutes"
+						>
+							<title>CPU utilization over time (%)</title>
+							<defs>
+								<linearGradient id={fillId} x1="0" y1="0" x2="0%" y2="100%">
+									<stop stopColor="var(--series-1)" stopOpacity=".64" />
+									<stop
+										offset="1"
+										stopColor="var(--series-1)"
+										stopOpacity=".06"
+									/>
+								</linearGradient>
+							</defs>
+							<path d={areas.join(" ")} fill={`url(#${fillId})`} />
+							<path
+								d={path}
+								fill="none"
+								vectorEffect="non-scaling-stroke"
+								strokeWidth="2"
+								stroke="var(--series-1)"
+							/>
+						</svg>
+					</TrendInspector>
 					<div className="ops-chart-axis">
 						<span>15 min ago</span>
 						<span>Utilization · 0–100%</span>

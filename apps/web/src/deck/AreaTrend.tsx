@@ -1,3 +1,4 @@
+import { TrendInspector } from "./TrendInspector";
 import { useId } from "react";
 
 export type TrendSample = {
@@ -93,41 +94,43 @@ export function AreaTrend({
 								: "No samples collected in this window."}
 						</p>
 					)}
-					<svg
-						viewBox="0 0 100 100"
-						width="100%"
-						height="76"
-						preserveAspectRatio="none"
-						role="img"
-						aria-label={ariaLabel}
-					>
-						<title>{ariaLabel}</title>
-						<defs>
-							<linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-								<stop stopColor="var(--dk-bright)" stopOpacity="0.32" />
-								<stop
-									offset="1"
-									stopColor="var(--dk-bright)"
-									stopOpacity="0.02"
+					<TrendInspector points={points} start={start} end={end} unit={unit}>
+						<svg
+							viewBox="0 0 100 100"
+							width="100%"
+							height="76"
+							preserveAspectRatio="none"
+							role="img"
+							aria-label={ariaLabel}
+						>
+							<title>{ariaLabel}</title>
+							<defs>
+								<linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+									<stop stopColor="var(--dk-bright)" stopOpacity="0.32" />
+									<stop
+										offset="1"
+										stopColor="var(--dk-bright)"
+										stopOpacity="0.02"
+									/>
+								</linearGradient>
+							</defs>
+							{areas.length > 0 && (
+								<path d={areas.join(" ")} fill={`url(#${gradId})`} />
+							)}
+							{linePath && (
+								<path
+									d={linePath}
+									fill="none"
+									vectorEffect="non-scaling-stroke"
+									strokeWidth="2"
+									stroke="var(--dk-bright)"
 								/>
-							</linearGradient>
-						</defs>
-						{areas.length > 0 && (
-							<path d={areas.join(" ")} fill={`url(#${gradId})`} />
-						)}
-						{linePath && (
-							<path
-								d={linePath}
-								fill="none"
-								vectorEffect="non-scaling-stroke"
-								strokeWidth="2"
-								stroke="var(--dk-bright)"
-							/>
-						)}
-					</svg>
+							)}
+						</svg>
+					</TrendInspector>
 					<div className="dk-trend-foot">
 						<div className="dk-trend-axis">
-							<span>15 min ago</span>
+							<span>{windowMs / 60000} min ago</span>
 							<span>·</span>
 							<span>{`${min}–${max}${unit}`}</span>
 							<span>·</span>

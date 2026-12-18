@@ -24,6 +24,33 @@ export type InstanceHeroPlan =
 			secondaryHref: string;
 	  };
 
+export type InstanceHeaderActionPlan =
+	| InstanceHeroPlan
+	| {
+			mode: "active-console";
+			badgeLabel: string;
+			badgeTone: "online" | "warn";
+			secondaryLabel: "Worlds & backups";
+			secondaryHref: string;
+			statusHint: string;
+	  }
+	| {
+			mode: "console-transition";
+			progressLabel: string;
+	  }
+	| {
+			mode: "console-start";
+			secondaryLabel: "Worlds & backups";
+			secondaryHref: string;
+			statusHint: string;
+	  }
+	| {
+			mode: "subview-online";
+			secondaryLabel: "Open console";
+			secondaryHref: string;
+			statusHint: string;
+	  };
+
 export type TabLoadPoint = {
 	at: number;
 	cpuPercent: number | null;
@@ -124,6 +151,90 @@ export function selectInstanceHeroPlan(
 				? (server.status_reason ??
 					"Process running with degraded telemetry · inspect console or adapter.")
 				: "Process running · power transitions require confirmation.",
+	};
+}
+
+export function describeInstanceSection(section: string): string {
+	switch (section) {
+		case "":
+		case "dashboard":
+			return "Dashboard";
+		case "console":
+			return "Console";
+		case "players":
+			return "Players";
+		case "worlds":
+			return "Worlds & backups";
+		case "mods":
+			return "Mods & files";
+		case "settings":
+			return "Settings";
+		default:
+			return section.charAt(0).toUpperCase() + section.slice(1);
+	}
+}
+
+export function selectInstanceHeaderActions(
+	server: Pick<InstanceSummary, "id" | "status" | "pid" | "status_reason">,
+	section: string,
+): InstanceHeaderActionPlan {
+	if (!section || section === "dashboard") {
+		return selectInstanceHeroPlan(server);
+	}
+
+	const base = `/instances/${server.id}`;
+	const heroPlan = selectInstanceHeroPlan(server);
+
+	if (section === "console") {
+		if (heroPlan.mode === "transition") {
+			return {
+				mode: "console-transition",
+				progressLabel: heroPlan.progressLabel,
+			};
+		}
+		if (heroPlan.mode === "start") {
+			return {
+				mode: "console-start",
+				secondaryLabel: "Worlds & backups",
+				secondaryHref: `${base}/worlds`,
+				statusHint: heroPlan.statusHint,
+			};
+		}
+		return {
+			mode: "active-console",
+			badgeLabel:
+				server.status === "degraded" ? "Degraded stream" : "Console active",
+			badgeTone: server.status === "degraded" ? "warn" : "online",
+			secondaryLabel: "Worlds & backups",
+			secondaryHref: `${base}/worlds`,
+			statusHint: heroPlan.statusHint,
+		};
+	}
+
+	if (heroPlan.mode === "start") {
+		return {
+			...heroPlan,
+			secondaryLabel:
+				server.status === "crashed" ? "Crash log" : "Console",
+			statusHint:
+				section === "worlds" && server.status === "offline"
+					? "Offline · ready for consistent backup or world restore."
+					: heroPlan.statusHint,
+		};
+	}
+
+	if (heroPlan.mode === "transition") {
+		return heroPlan;
+	}
+
+	return {
+		mode: "subview-online",
+		secondaryLabel: "Open console",
+		secondaryHref: `${base}/console`,
+		statusHint:
+			section === "worlds"
+				? "Running · stop the server first to restore a world snapshot."
+				: heroPlan.statusHint,
 	};
 }
 

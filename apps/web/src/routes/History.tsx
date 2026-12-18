@@ -1,5 +1,6 @@
+import { Select } from "../components/primitives/Select";
 import { useQuery } from "@tanstack/react-query";
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import {
 	CartesianGrid,
 	Line,
@@ -12,6 +13,12 @@ import {
 } from "recharts";
 import { request } from "../api/request";
 import { ApiTelemetryHistory } from "../contracts";
+import {
+	chartHistory,
+	historyAxisTicks,
+	historyTick,
+	latestHistoryMeasurement,
+} from "./historyModel";
 
 const metrics = {
 	CPU: {
@@ -57,41 +64,54 @@ function History() {
 			),
 		refetchInterval: 60000,
 	});
-	const points = q.data?.points ?? [],
-		marks = q.data?.markers ?? [];
+	const history = useMemo(
+		() => chartHistory(q.data?.points ?? [], q.data?.bucket_seconds ?? 0),
+		[q.data],
+	);
+	const { points, domain } = history;
+	const latest = latestHistoryMeasurement(
+		points,
+		config.series.map(([key]) => key),
+	);
+	const marks = q.data?.markers ?? [];
+	const wideRange = range === "24h" || range === "7d";
 	return (
 		<section className="card">
 			<h2>{config.question}</h2>
-			<label>
+			<label htmlFor="history-metric">
 				Historical metric
-				<select
+				<Select
+					id="history-metric"
+					label="Historical metric"
 					value={metric}
-					onChange={(e) => {
-						setMetric(e.target.value as keyof typeof metrics);
-						setHidden([]);
+					onValue={(value) => {
+						if (Object.hasOwn(metrics, value)) {
+							setMetric(value as keyof typeof metrics);
+							setHidden([]);
+						}
 					}}
-				>
-					{Object.keys(metrics).map((k) => (
-						<option key={k}>{k}</option>
-					))}
-				</select>
+					options={Object.keys(metrics).map((value) => ({
+						value,
+						label: value,
+					}))}
+				/>
 			</label>
 			<p>
 				{config.series.map((x) => x[1]).join(" / ")} in {config.unit} per{" "}
-				{q.data?.bucket_seconds ?? "—"}-second bucket.
+				{q.data?.bucket_seconds ?? "—"}-second bucket. Times are UTC.
 			</p>
-			<label>
+			<label htmlFor="history-range">
 				History range
-				<select
+				<Select
+					id="history-range"
+					label="History range"
 					value={range}
-					onChange={(e) => {
-						setRange(e.target.value);
-					}}
-				>
-					{["15m", "1h", "6h", "24h", "7d"].map((v) => (
-						<option key={v}>{v}</option>
-					))}
-				</select>
+					onValue={setRange}
+					options={["15m", "1h", "6h", "24h", "7d"].map((value) => ({
+						value,
+						label: value,
+					}))}
+				/>
 			</label>
 			{q.isError ? (
 				<button type="button" onClick={() => q.refetch()}>
@@ -101,9 +121,20 @@ function History() {
 				<p>Loading history…</p>
 			) : (
 				<>
-					{!points.some((p) =>
-						config.series.some(([key]) => p[key] != null),
-					) && <p>No completed {metric} measurements for this range.</p>}
+					{latest ? (
+						<p>
+							Latest {metric} recorded bucket:{" "}
+							<time dateTime={latest.timestamp}>
+								{historyTick(latest.timeMs, true)} UTC
+							</time>
+							.
+							{latest.timeMs !== points.at(-1)?.timeMs &&
+								" More recent data is missing."}
+							{" Gaps mean no measurement."}
+						</p>
+					) : (
+						<p>No completed {metric} measurements for this range.</p>
+					)}
 					<fieldset>
 						<legend>Visible series</legend>
 						{config.series.map(([key, name]) => (
@@ -121,60 +152,90 @@ function History() {
 							</button>
 						))}
 					</fieldset>
-					<ResponsiveContainer width="100%" height={250}>
-						<LineChart data={points}>
-							<CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-							<XAxis
-								dataKey="timestamp"
-								tickFormatter={(v) => String(v).slice(11, 16)}
-								stroke="var(--text-2)"
-							/>
-							<YAxis
-								domain={[0, metric === "CPU" ? 100 : "auto"]}
-								unit={config.unit}
-								stroke="var(--text-2)"
-							/>
-							<Tooltip
-								contentStyle={{
-									background: "var(--bg-raised)",
-									borderColor: "var(--line-default)",
-									color: "var(--text-1)",
-								}}
-							/>
-							{config.series.map(([k, name], i) => (
-								<Line
-									key={k}
-									hide={hidden.includes(k)}
-									dataKey={(p: (typeof points)[number]) =>
-										p[k] == null ? null : p[k] / config.divisor
+					{domain && (
+						<ResponsiveContainer width="100%" height={250}>
+							<LineChart data={points}>
+								<CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+								<XAxis
+									dataKey="timeMs"
+									type="number"
+									scale="linear"
+									domain={[...domain]}
+									ticks={historyAxisTicks(
+										domain,
+										q.data.bucket_seconds,
+										wideRange ? 4 : 6,
+									)}
+									minTickGap={20}
+									tickFormatter={(value) =>
+										historyTick(Number(value), wideRange)
 									}
-									name={`${name} (${config.unit})`}
-									stroke={`var(--series-${i + 1})`}
-									strokeWidth={i === 0 ? 2 : 1.5}
-									strokeDasharray={
-										i === 2 ? "2 3" : i === 1 ? "6 3" : undefined
-									}
-									dot={false}
-									connectNulls={false}
-									isAnimationActive={false}
+									stroke="var(--text-2)"
 								/>
-							))}
-							{marks.map((m) => (
-								<ReferenceLine
-									key={m.timestamp + m.label}
-									x={
-										[...points]
-											.reverse()
-											.find((p) => p.timestamp <= m.timestamp)?.timestamp
-									}
-									stroke="var(--warn)"
-									label={m.kind}
+								<YAxis
+									domain={[0, metric === "CPU" ? 100 : "auto"]}
+									unit={config.unit}
+									stroke="var(--text-2)"
 								/>
-							))}
-						</LineChart>
-					</ResponsiveContainer>
+								<Tooltip
+									labelFormatter={(value) =>
+										`${historyTick(Number(value), true)} UTC`
+									}
+									contentStyle={{
+										background: "var(--bg-raised)",
+										borderColor: "var(--line-default)",
+										color: "var(--text-1)",
+									}}
+								/>
+								{config.series.map(([k, name], i) => (
+									<Line
+										key={k}
+										hide={hidden.includes(k)}
+										dataKey={(p: (typeof points)[number]) =>
+											p[k] == null ? null : p[k] / config.divisor
+										}
+										name={`${name} (${config.unit})`}
+										stroke={`var(--series-${i + 1})`}
+										strokeWidth={i === 0 ? 2 : 1.5}
+										strokeDasharray={
+											i === 2 ? "2 3" : i === 1 ? "6 3" : undefined
+										}
+										dot={({ index, cx, cy }) =>
+											cx !== undefined &&
+											cy !== undefined &&
+											points[index]?.[k] != null &&
+											points[index - 1]?.[k] == null &&
+											points[index + 1]?.[k] == null ? (
+												<circle
+													cx={cx}
+													cy={cy}
+													r={3}
+													fill={`var(--series-${i + 1})`}
+													data-history-isolated=""
+												/>
+											) : null
+										}
+										connectNulls={false}
+										isAnimationActive={false}
+									/>
+								))}
+								{marks.map((m) => {
+									const at = Date.parse(m.timestamp);
+									if (!(at >= domain[0] && at <= domain[1])) return null;
+									return (
+										<ReferenceLine
+											key={m.timestamp + m.kind + m.instance_id + m.label}
+											x={at}
+											stroke="var(--warn)"
+											label={m.kind}
+										/>
+									);
+								})}
+							</LineChart>
+						</ResponsiveContainer>
+					)}
 					{marks.map((m) => (
-						<p key={m.timestamp + m.kind}>
+						<p key={m.timestamp + m.kind + m.instance_id + m.label}>
 							{m.timestamp} · {m.label}
 						</p>
 					))}
@@ -199,7 +260,7 @@ function History() {
 									</tr>
 								</thead>
 								<tbody>
-									{points.map((p) => (
+									{q.data.points.map((p) => (
 										<tr key={p.timestamp}>
 											<td>{p.timestamp}</td>
 											{config.series.map(([key]) => (

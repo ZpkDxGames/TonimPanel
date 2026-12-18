@@ -1,0 +1,201 @@
+/* ==========================================================================
+   TonimPanel 2.0 — Motion Choreography & Micro-Interaction Primitives
+   ========================================================================== */
+
+@keyframes tp-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tp-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tp-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tp-drawer-right {
+  from {
+    opacity: 0.4;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tp-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tp-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tp-toast-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@keyframes tp-pulse-ring {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes tp-orbital-breathe {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.85; }
+  50% { transform: scale(1.04) rotate(6deg); opacity: 1; }
+}
+
+/* --- Animation Utility Classes --- */
+.tp-anim-scrim {
+  animation: tp-fade-in var(--dur-base) var(--ease-out-expo) forwards;
+}
+
+.tp-anim-modal {
+  animation: tp-modal-in var(--dur-base) var(--ease-out-expo) forwards;
+}
+
+.tp-anim-sheet {
+  animation: tp-sheet-up var(--dur-drawer) var(--ease-out-expo) forwards;
+}
+
+.tp-anim-drawer {
+  animation: tp-drawer-right var(--dur-drawer) var(--ease-out-expo) forwards;
+}
+
+.tp-anim-popover {
+  transform-origin: top center;
+  animation: tp-popover-in 190ms var(--ease-spring) forwards;
+}
+
+.tp-anim-toast {
+  animation: tp-toast-in 260ms var(--ease-spring) forwards;
+}
+
+/* Hover-pausing countdown bar for Toasts */
+.tp-toast-progress {
+  transform-origin: left center;
+  animation: tp-toast-countdown var(--toast-duration, 4800ms) linear forwards;
+}
+
+.tp-toast-card:hover .tp-toast-progress {
+  animation-play-state: paused;
+}
+
+/* Live Status Dot With Soft Halo Pulse */
+.tp-live-dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--status-emerald-bright);
+  box-shadow: var(--status-emerald-glow);
+}
+
+.tp-live-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--status-emerald-bright);
+  animation: tp-pulse-ring 2.2s var(--ease-out-expo) infinite;
+}
+
+/* Edited Field Left Accent Bar */
+.tp-field-edited {
+  position: relative;
+  padding-left: 14px;
+}
+
+.tp-field-edited::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--accent-gradient);
+  box-shadow: var(--accent-glow);
+}
+
+/* Tactile Press Micro-Interaction */
+.tp-btn-tactile {
+  transition:
+    transform var(--dur-fast) var(--ease-out-expo),
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
+}
+
+.tp-btn-tactile:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.tp-btn-tactile:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+/* Accessible Reduced Motion Override */
+@media (prefers-reduced-motion: reduce) {
+  .tp-anim-scrim,
+  .tp-anim-modal,
+  .tp-anim-sheet,
+  .tp-anim-drawer,
+  .tp-anim-popover,
+  .tp-anim-toast,
+  .tp-toast-progress {
+    animation: none;
+  }
+
+  .tp-live-dot::after,
+  .tp-orbital-breathe {
+    animation: none;
+  }
+
+  .tp-btn-tactile:hover:not(:disabled),
+  .tp-btn-tactile:active:not(:disabled) {
+    transform: none;
+  }
+}

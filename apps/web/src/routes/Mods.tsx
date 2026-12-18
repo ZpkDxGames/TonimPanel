@@ -1,6 +1,25 @@
+import { CopyValue } from "../components/CopyValue";
 import { useQuery } from "@tanstack/react-query";
+import {
+	ArrowUp,
+	FileText as Document,
+	FileCode2,
+	FilePlus2,
+	FolderOpen,
+	Package,
+	Save,
+	Search,
+	Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import { request } from "../api/request";
+import { Drawer } from "../components/primitives/Modal";
+import { FileDropzone } from "../components/primitives/FileDropzone";
+import { ManageSearch } from "../components/ManagementControls";
+import {
+	ManagementPanel,
+	ManagementWorkspace,
+} from "../components/ManagementWorkspace";
 import { FileListing, FileMods, FileText } from "../contracts";
 import { Modal, send, size, useJob } from "./FileTools";
 export default function Mods({ base }: { base: string }) {
@@ -11,7 +30,8 @@ export default function Mods({ base }: { base: string }) {
 	});
 	const [filter, find] = useState(""),
 		[detail, select] = useState(""),
-		[percent, progress] = useState(0),
+		[percent, progress] = useState<number | null>(null),
+		[uploading, setUploading] = useState(false),
 		[folder, cd] = useState(""),
 		[file, open] = useState(""),
 		[content, edit] = useState(""),
@@ -24,188 +44,282 @@ export default function Mods({ base }: { base: string }) {
 			),
 		retry: false,
 	});
-	const { busy, status, run } = useJob();
+	const { busy, status, run } = useJob(
+		`Mods & files · ${base.split("/").at(-1)}`,
+	);
 	const selected = q.data?.items.find((i) => i.name === detail);
 	const path = (name: string) => (folder ? `${folder}/${name}` : name);
 	const refresh = () => Promise.all([entries.refetch(), q.refetch()]);
-	function upload(f: File) {
-		progress(0);
-		void run(async () => {
-			if (f.size > 256 * 1024 * 1024) throw Error();
-			await new Promise<void>((ok, fail) => {
-				const xhr = new XMLHttpRequest();
-				xhr.open("POST", `${base}/upload?path=${encodeURIComponent(f.name)}`);
-				xhr.upload.onprogress = (e) =>
-					progress(Math.round((e.loaded * 100) / f.size));
-				xhr.onload = () => (xhr.status === 204 ? ok() : fail());
-				xhr.onerror = fail;
-				xhr.onabort = fail;
-				xhr.send(f);
-			});
-			await refresh();
-		}, "JAR uploaded");
+	async function upload(f: File) {
+		progress(null);
+		setUploading(true);
+		try {
+			return await run(async () => {
+				if (f.size > 256 * 1024 * 1024) throw Error();
+				await new Promise<void>((ok, fail) => {
+					const xhr = new XMLHttpRequest();
+					xhr.open("POST", `${base}/upload?path=${encodeURIComponent(f.name)}`);
+					xhr.upload.onprogress = (e) =>
+						progress(
+							e.lengthComputable
+								? Math.min(100, Math.round((e.loaded * 100) / f.size))
+								: null,
+						);
+					xhr.onload = () => (xhr.status === 204 ? ok() : fail());
+					xhr.onerror = fail;
+					xhr.onabort = fail;
+					xhr.send(f);
+				});
+				await refresh();
+			}, "JAR uploaded");
+		} finally {
+			setUploading(false);
+		}
 	}
 	return (
-		<section className="server">
-			<h2>Mods &amp; files</h2>
-			{status}
-			{q.data?.restart_required && <strong>Restart required</strong>}
-			{q.isError ? (
-				<button type="button" onClick={() => q.refetch()}>
-					Retry loading JARs
-				</button>
-			) : q.data ? (
+		<ManagementWorkspace
+			title="Mods & files"
+			description="Manage trusted JARs and confined instance files."
+			Icon={Package}
+			summary={
 				<>
-					<p>
-						Upload trusted JARs only · 256 MiB maximum. server.jar replaces the
-						launcher
-						{q.data.folder ? ` · other JARs go to /${q.data.folder}` : " only"}.
-					</p>
-					<div className="tools">
-						<label>
-							Upload JAR
-							<input
-								type="file"
-								accept=".jar"
-								disabled={busy}
-								onChange={(e) => {
-									const f = e.target.files?.[0];
-									if (f) upload(f);
-									e.target.value = "";
-								}}
-							/>
-						</label>
-						<label>
-							Search JARs
-							<input
-								type="search"
-								value={filter}
-								onChange={(e) => find(e.target.value)}
-							/>
-						</label>
-					</div>
-					{busy && (
-						<progress
-							aria-label="Transfer"
-							value={percent || undefined}
-							max={100}
-						/>
-					)}
-					{!q.data.items.length && <p>No JARs staged.</p>}
-					{q.data.items
-						.filter((i) => i.name.toLowerCase().includes(filter.toLowerCase()))
-						.map((i) => (
-							<button type="button" key={i.name} onClick={() => select(i.name)}>
-								{i.name} · {i.enabled ? "Enabled" : "Disabled"}
-							</button>
-						))}
-					{selected && (
-						<Modal title="JAR details" drawer close={() => select("")}>
-							<p>{selected.name}</p>
-							<p>
-								Version {selected.version || "—"} · {size(selected.size)}
-							</p>
-							{selected.name !== "server.jar" && (
-								<button
-									type="button"
-									disabled={busy}
-									onClick={() => {
-										select("");
-										void run(async () => {
-											await send(`${base}/toggle`, { name: selected.name });
-											await refresh();
-										});
-									}}
-								>
-									{selected.enabled ? "Disable" : "Enable"}
-								</button>
-							)}
-						</Modal>
+					<span>
+						<strong>{q.data?.items.length ?? "—"}</strong> JARs
+					</span>
+					{q.data?.restart_required && (
+						<output className="manage-warning">Restart required</output>
 					)}
 				</>
-			) : (
-				<p>Reading JARs…</p>
-			)}
-			<h3>Files · /{folder}</h3>
-			{folder && (
-				<button
-					type="button"
-					onClick={() => {
-						cd(folder.split("/").slice(0, -1).join("/"));
-						open("");
-					}}
+			}
+		>
+			{!selected && status}
+			<div className="manage-grid tp-mods-layout" data-layout="equal">
+				<ManagementPanel
+					title="JAR library"
+					description="Review version and enablement before changing files."
+					Icon={Package}
 				>
-					Parent directory
-				</button>
-			)}
-			{entries.isError ? (
-				<button type="button" onClick={() => entries.refetch()}>
-					Retry reading directory
-				</button>
-			) : entries.data ? (
-				<div className="tools">
-					{entries.data.entries.map((i) =>
-						i.directory || i.editable ? (
-							<button
-								type="button"
-								key={i.name}
-								disabled={busy}
-								onClick={() => {
-									open("");
-									if (i.directory) cd(path(i.name));
-									else
-										void run(async () => {
-											const b = FileText.parse(
-												await request(
-													base +
-														"/text?path=" +
-														encodeURIComponent(path(i.name)),
-												),
-											);
-											open(b.path);
-											edit(b.content);
-										}, "Opened");
-								}}
-							>
-								{i.name}
-								{i.directory ? "/" : ""}
-							</button>
-						) : (
-							<span key={i.name}>
-								{i.name} · {size(i.size)}
-							</span>
-						),
+					{q.isError ? (
+						<button type="button" onClick={() => q.refetch()}>
+							Retry loading JARs
+						</button>
+					) : q.data ? (
+						<>
+							<p>
+								Upload trusted JARs only · 256 MiB maximum. server.jar replaces
+								the launcher
+								{q.data.folder
+									? ` · other JARs go to /${q.data.folder}`
+									: " only"}
+								.
+							</p>
+							<div className="tp-jar-tools">
+								<FileDropzone
+									busy={busy}
+									uploading={uploading}
+									progress={percent}
+									onUpload={upload}
+								/>
+								<div className="manage-search-label">
+									<span>
+										<Search size={14} aria-hidden="true" /> Search JARs
+									</span>
+									<ManageSearch
+										value={filter}
+										onValue={find}
+										label="Search JARs"
+										placeholder="Filter by filename"
+									/>
+								</div>
+							</div>
+							{!q.data.items.length && <p>No JARs staged.</p>}
+							<ul className="manage-file-list tp-jar-list">
+								{q.data.items
+									.filter((i) =>
+										i.name.toLowerCase().includes(filter.toLowerCase()),
+									)
+									.map((i) => (
+										<li key={i.name}>
+											<button type="button" onClick={() => select(i.name)}>
+												<span className="manage-file-name">
+													<Package size={16} aria-hidden="true" />
+													{i.name}
+												</span>
+												<small
+													className="manage-file-meta tp-jar-state"
+													data-enabled={i.enabled}
+												>
+													{i.enabled ? "Enabled" : "Disabled"}
+												</small>
+											</button>
+										</li>
+									))}
+							</ul>
+							{selected && (
+								<Drawer
+									title="JAR details"
+									busy={busy}
+									close={() => select("")}
+									description="Review the selected file before changing enablement."
+									action={
+										selected.name !== "server.jar" && (
+											<button
+												type="button"
+												disabled={busy}
+												onClick={async () => {
+													if (
+														await run(async () => {
+															await send(`${base}/toggle`, {
+																name: selected.name,
+															});
+															await refresh();
+														}, "JAR enablement updated")
+													)
+														select("");
+												}}
+											>
+												{busy
+													? "Applying…"
+													: selected.enabled
+														? "Disable"
+														: "Enable"}
+											</button>
+										)
+									}
+								>
+									<div className="mg-target-card">
+										<Package size={24} aria-hidden="true" />
+										<div>
+											<small>Selected JAR</small>
+											<CopyValue label="JAR filename" value={selected.name} />
+										</div>
+									</div>
+									<dl className="mg-detail-grid">
+										<div>
+											<dt>Version</dt>
+											<dd>{selected.version || "—"}</dd>
+										</div>
+										<div>
+											<dt>File size</dt>
+											<dd>{size(selected.size)}</dd>
+										</div>
+										<div>
+											<dt>State</dt>
+											<dd>{selected.enabled ? "Enabled" : "Disabled"}</dd>
+										</div>
+									</dl>
+								</Drawer>
+							)}
+						</>
+					) : (
+						<p>Reading JARs…</p>
 					)}
-				</div>
-			) : (
-				<p>Reading files…</p>
-			)}
-			<form
-				className="tools"
-				onSubmit={(e) => {
-					e.preventDefault();
-					const n = String(new FormData(e.currentTarget).get("filename"));
-					if (!entries.data?.entries.some((i) => i.name === n)) {
-						open(path(n));
-						edit("");
-					}
-				}}
-			>
-				<label>
-					New text file
-					<input
-						name="filename"
-						required
-						pattern="[a-zA-Z0-9_]+[.](txt|json|yml|yaml|cfg|toml|md)"
-						placeholder="notes.txt"
-					/>
-				</label>
-				<button type="submit" disabled={busy}>
-					New file
-				</button>
-			</form>
+				</ManagementPanel>
+				<ManagementPanel
+					title={`Files · /${folder}`}
+					description="Browse editable files inside the instance directory."
+					Icon={FolderOpen}
+				>
+					{folder && (
+						<button
+							type="button"
+							onClick={() => {
+								cd(folder.split("/").slice(0, -1).join("/"));
+								open("");
+							}}
+						>
+							<ArrowUp size={16} aria-hidden="true" /> Parent directory
+						</button>
+					)}
+					{entries.isError ? (
+						<button type="button" onClick={() => entries.refetch()}>
+							Retry reading directory
+						</button>
+					) : entries.data ? (
+						<ul className="manage-file-list">
+							{entries.data.entries.map((i) => (
+								<li key={i.name}>
+									{i.directory || i.editable ? (
+										<button
+											type="button"
+											disabled={busy}
+											onClick={() => {
+												open("");
+												if (i.directory) cd(path(i.name));
+												else
+													void run(async () => {
+														const b = FileText.parse(
+															await request(
+																base +
+																	"/text?path=" +
+																	encodeURIComponent(path(i.name)),
+															),
+														);
+														open(b.path);
+														edit(b.content);
+													}, "Opened");
+											}}
+										>
+											<span className="manage-file-name">
+												{i.directory ? (
+													<FolderOpen size={16} aria-hidden="true" />
+												) : (
+													<Document size={16} aria-hidden="true" />
+												)}
+												{i.name}
+												{i.directory ? "/" : ""}
+											</span>{" "}
+											<small className="manage-file-meta">
+												{i.directory ? "Folder" : size(i.size)}
+											</small>
+										</button>
+									) : (
+										<span>
+											<span className="manage-file-name">
+												<Document size={16} aria-hidden="true" />
+												{i.name}
+											</span>{" "}
+											<small className="manage-file-meta">{size(i.size)}</small>
+										</span>
+									)}
+								</li>
+							))}
+						</ul>
+					) : (
+						<p>Reading files…</p>
+					)}
+					<form
+						className="tools"
+						onSubmit={(e) => {
+							e.preventDefault();
+							const n = String(new FormData(e.currentTarget).get("filename"));
+							if (!entries.data?.entries.some((i) => i.name === n)) {
+								open(path(n));
+								edit("");
+							}
+						}}
+					>
+						<label>
+							New text file
+							<input
+								name="filename"
+								required
+								pattern="[a-zA-Z0-9_]+[.](txt|json|yml|yaml|cfg|toml|md)"
+								placeholder="notes.txt"
+							/>
+						</label>
+						<button type="submit" disabled={busy}>
+							<FilePlus2 size={16} aria-hidden="true" /> New file
+						</button>
+					</form>
+				</ManagementPanel>
+			</div>
 			{file && (
-				<>
+				<ManagementPanel
+					title="Text editor"
+					description="Save only after reviewing file changes."
+					Icon={FileCode2}
+				>
 					<label>
 						{file}
 						<textarea
@@ -218,6 +332,7 @@ export default function Mods({ base }: { base: string }) {
 						<button
 							type="button"
 							disabled={busy}
+							className="manage-primary"
 							onClick={() =>
 								run(async () => {
 									await send(`${base}/text`, { path: file, content }, "PUT");
@@ -225,36 +340,55 @@ export default function Mods({ base }: { base: string }) {
 								})
 							}
 						>
-							Save file
+							<Save size={16} aria-hidden="true" /> Save file
 						</button>
-						<button type="button" disabled={busy} onClick={() => ask(true)}>
-							Delete file
+						<button
+							className="manage-danger"
+							type="button"
+							disabled={busy}
+							onClick={() => ask(true)}
+						>
+							<Trash2 size={16} aria-hidden="true" /> Delete file
 						</button>
 					</div>
-				</>
+				</ManagementPanel>
 			)}
 			{deleting && (
-				<Modal title={`Delete ${file}?`} close={() => ask(false)}>
-					<button
-						type="button"
-						disabled={busy}
-						onClick={() => {
-							ask(false);
-							void run(async () => {
-								await send(
-									`${base}/text`,
-									{ path: file, confirm: true },
-									"DELETE",
-								);
-								open("");
-								await refresh();
-							}, "File deleted");
-						}}
-					>
-						Confirm deletion
-					</button>
+				<Modal
+					danger
+					title="Delete this text file?"
+					description="This permanently removes the selected file."
+					close={() => ask(false)}
+					action={
+						<button
+							type="button"
+							disabled={busy}
+							onClick={() => {
+								ask(false);
+								void run(async () => {
+									await send(
+										`${base}/text`,
+										{ path: file, confirm: true },
+										"DELETE",
+									);
+									open("");
+									await refresh();
+								}, "File deleted");
+							}}
+						>
+							<Trash2 size={16} aria-hidden="true" /> Confirm deletion
+						</button>
+					}
+				>
+					<div className="mg-target-card">
+						<Document size={24} aria-hidden="true" />
+						<div>
+							<small>Selected file</small>
+							<code>{file}</code>
+						</div>
+					</div>
 				</Modal>
 			)}
-		</section>
+		</ManagementWorkspace>
 	);
 }

@@ -1,30 +1,41 @@
-import { usePins } from "../stores/pins";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	Activity,
-	CheckCircle2,
-	Command,
 	History,
 	LayoutDashboard,
 	LogOut,
 	Menu,
-	Moon,
 	PanelLeftClose,
 	Search,
 	Settings,
-	Sun,
 	Terminal,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { RequestError, request } from "../api/request";
+import {
+	CommandPalette,
+	powerAllowed,
+	type PowerIntent,
+	type CommandChoice,
+} from "../components/primitives/CommandPalette";
+import { accentPresets, setAccent } from "../stores/accent";
 import { Brand } from "../components/Brand";
 import {
 	SidebarHostStatus,
 	SidebarServerSwitcher,
 } from "../components/DesktopSidebar";
+import { AccentSwitcher } from "../components/AccentSwitcher";
+import { DaemonRibbon } from "../components/DaemonRibbon";
+import { trapTab } from "../components/primitives/focus";
 import { HostPill } from "../components/HostPill";
+import {
+	NotificationCenter,
+	NotificationProvider,
+} from "../components/Notifications";
 import { ApiAuthMe, ApiInstanceList, ApiShellHealth } from "../contracts";
+import { describeInstanceSection } from "../instance/instanceModel";
 import { type Page, pages, routes, selected } from "../stores/navigation";
+import { usePins } from "../stores/pins";
 import { connect, disconnect } from "../stores/telemetry";
 import { Login } from "./Login";
 
@@ -32,6 +43,9 @@ const Audit = lazy(() => import("./Activity"));
 const Preferences = lazy(() => import("./Preferences"));
 const Instances = lazy(() => import("./Instances"));
 const Overview = lazy(() => import("./Overview"));
+const DaemonHealth = lazy(() =>
+	import("./DaemonHealth").then((m) => ({ default: m.DaemonHealth })),
+);
 export function App() {
 	const client = useQueryClient();
 	const me = useQuery({
@@ -50,7 +64,7 @@ export function App() {
 			ApiShellHealth.parse(await request("/api/shell/health")),
 		refetchInterval: 30000,
 	});
-	const [, search] = useState(false);
+	const [powerIntent, setPowerIntent] = useState<PowerIntent>();
 	const servers = useQuery({
 		queryKey: ["palette"],
 		enabled: !!me.data,
@@ -61,8 +75,15 @@ export function App() {
 	const [path, setPath] = useState(location.pathname);
 	const pins = usePins();
 	const fleet = servers.data?.instances ?? [];
-	const current =
-		path.split("/")[1] === "instances" ? path.split("/")[2] : undefined;
+	const pathParts = path.split("/");
+	const current = pathParts[1] === "instances" ? pathParts[2] : undefined;
+	const currentSection =
+		pathParts[1] === "instances" && current
+			? describeInstanceSection(pathParts[3] ?? "")
+			: undefined;
+	const currentInstance = current
+		? fleet.find((i) => i.id === current)
+		: undefined;
 	const active = fleet.find(
 		(i) => i.id === (current || localStorage.getItem("recent-instance")),
 	);
@@ -83,13 +104,12 @@ export function App() {
 	}, [client]);
 	const [page, setPage] = useState<Page>(selected),
 		[light, applyLight] = useState(
-			() => document.documentElement.dataset.theme === "light",
+			() => document.documentElement.dataset.colorMode === "light",
 		),
 		[collapsed, setCollapsed] = useState(
 			() => localStorage.getItem("sidebar") === "compact",
 		),
 		[drawer, setDrawer] = useState(false),
-		[filter, setFilter] = useState(""),
 		[error, setError] = useState(""),
 		[busy, setBusy] = useState(false);
 	function setLight(value: boolean) {
@@ -131,10 +151,11 @@ export function App() {
 	const dialog = useRef<HTMLDialogElement>(null),
 		drawerRef = useRef<HTMLDialogElement>(null);
 	useEffect(() => {
-		document.documentElement.dataset.theme = light ? "light" : "dark";
+		document.documentElement.dataset.colorMode = light ? "light" : "dark";
 	}, [light]);
 	useEffect(() => {
 		const change = () => {
+			setPowerIntent(undefined);
 			setPath(location.pathname);
 			setPage(selected());
 		};
@@ -143,10 +164,18 @@ export function App() {
 	}, []);
 	useEffect(() => {
 		function shortcut(e: KeyboardEvent) {
-			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+			if (
+				(e.ctrlKey || e.metaKey) &&
+				e.key.toLowerCase() === "k" &&
+				!(
+					e.target instanceof HTMLElement &&
+					(e.target.isContentEditable ||
+						["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName))
+				) &&
+				!document.querySelector("dialog[open]")
+			) {
 				e.preventDefault();
-				setFilter("");
-				search(true);
+
 				dialog.current?.showModal();
 				dialog.current?.querySelector("input")?.focus();
 			}
@@ -189,25 +218,8 @@ export function App() {
 				</button>
 			</main>
 		);
-	const choices = pages
-		.map((p) => ({ title: String(p), url: routes[p] }))
-		.concat(
-			(servers.data?.instances ?? []).flatMap((i) =>
-				["Dashboard", "Console", "Players", "Worlds", "Mods", "Settings"].map(
-					(t) => ({
-						title: `${i.name} · ${t} (${i.id})`,
-						url: `/instances/${i.id}${t === "Dashboard" ? "" : `/${t.toLowerCase()}`}`,
-					}),
-				),
-			),
-		)
-		.filter((v) =>
-			filter
-				.toLowerCase()
-				.split(/\s+/)
-				.every((word) => v.title.toLowerCase().includes(word)),
-		);
 	const navigate = (p: Page, url = routes[p]) => {
+		setPowerIntent(undefined);
 		history.pushState(null, "", url);
 		setPath(location.pathname);
 		setPage(p);
@@ -216,6 +228,48 @@ export function App() {
 		picker("");
 		window.scrollTo(0, 0);
 	};
+	const choices: CommandChoice[] = [
+		...pages.map((p) => ({
+			id: routes[p],
+			title: String(p),
+			group: "Views",
+			run: () => navigate(p),
+		})),
+		...fleet.flatMap((i) =>
+			["Dashboard", "Console", "Players", "Worlds", "Mods", "Settings"].map(
+				(t) => {
+					const url = `/instances/${i.id}${t === "Dashboard" ? "" : `/${t.toLowerCase()}`}`;
+					return {
+						id: url,
+						title: `${i.name} · ${t} (${i.id})`,
+						group: "Instances",
+						run: () => navigate("Instances", url),
+					};
+				},
+			),
+		),
+		...(!servers.isError
+			? fleet.flatMap((i) =>
+					(["restart", "stop", "kill"] as const)
+						.filter((action) => powerAllowed(i.pid, i.status, action))
+						.map((action) => ({
+							id: `power-${i.id}-${action}`,
+							title: `Review ${action === "kill" ? "force kill" : action} · ${i.name}`,
+							group: "Power confirmation",
+							run: () => {
+								navigate("Instances", `/instances/${i.id}`);
+								setPowerIntent({ id: i.id, action, issuedAt: Date.now() });
+							},
+						})),
+				)
+			: []),
+		...accentPresets.map((accent, i) => ({
+			id: accent,
+			title: ["Sapphire Core", "Cyber Mint", "Deep Indigo"][i] ?? accent,
+			group: "Accent theme",
+			run: () => setAccent(accent),
+		})),
+	];
 	const navigation = (
 		<nav aria-label="Infrastructure">
 			{pages.map((p, i) => {
@@ -256,7 +310,7 @@ export function App() {
 		}
 	}
 	function shortcut(tab: string) {
-		if (active) navigate("Instances", "/instances/" + active.id + "/" + tab);
+		if (active) navigate("Instances", `/instances/${active.id}/${tab}`);
 		else {
 			picker(tab);
 			setDrawer(true);
@@ -264,361 +318,312 @@ export function App() {
 	}
 	const h = health.isError ? undefined : health.data;
 	return (
-		<div className={`shell ${collapsed ? "compact" : ""}`}>
-			<a href="#content" className="skip">
-				Skip to content
-			</a>
-			<aside className="desktop-rail">
-				<Brand />
-				{navigation}
-				<SidebarServerSwitcher
-					servers={fleet}
-					current={current}
-					listState={
-						servers.isPending ? "loading" : servers.isError ? "error" : "ready"
-					}
-					onNavigate={(url) => navigate("Instances", url)}
-				/>
-				{pins.length > 0 && (
-					<nav className="pins" aria-label="Pinned instances">
-						{fleet
-							.filter((i) => pins.includes(i.id))
-							.map((i) => (
-								<a
-									key={i.id}
-									href={`/instances/${i.id}`}
-									title={i.name + " · " + i.status}
-									aria-label={i.name + " · " + i.status}
-									data-state={i.status}
-									onClick={(e) => {
-										if (!e.metaKey && !e.ctrlKey) {
-											e.preventDefault();
-											navigate("Instances", e.currentTarget.pathname);
-										}
-									}}
-								>
-									<b>{i.name.slice(0, 1)}</b>
-									<span>
-										{i.name}
-										<small>{i.status}</small>
-									</span>
-								</a>
-							))}
-					</nav>
-				)}
-				<SidebarHostStatus hostname={h?.hostname} />
-			</aside>
-			<nav className="bottom phone" aria-label="Remote operations">
-				<button type="button" onClick={() => navigate("Instances")}>
-					<LayoutDashboard />
-					Fleet
-				</button>
-				<button type="button" onClick={() => shortcut("console")}>
-					<Terminal />
-					Console<small>{active?.name ?? "Choose"}</small>
-				</button>
-				<button type="button" onClick={() => shortcut("worlds")}>
-					<History />
-					Backups<small>{active?.name ?? "Choose"}</small>
-				</button>
-				<button type="button" onClick={() => setDrawer(true)}>
-					<Menu />
-					More
-				</button>
-			</nav>
-			<div className="workspace">
-				<header className="floating">
-					<button
-						type="button"
-						className="menu"
-						title="Open navigation"
-						aria-label="Open navigation"
-						onClick={() => setDrawer(true)}
-					>
+		<NotificationProvider>
+			<div className={`shell ${collapsed ? "compact" : ""}`}>
+				<a href="#content" className="skip">
+					Skip to content
+				</a>
+				<aside className="desktop-rail">
+					<div className="tp-rail-brand">
+						<Brand />
+						<small>2.0</small>
+					</div>
+					<p className="tp-rail-heading">Infrastructure</p>
+					{navigation}
+					<p className="tp-rail-heading">Server workspace</p>
+					<SidebarServerSwitcher
+						servers={fleet}
+						current={current ?? active?.id}
+						sampledAt={servers.dataUpdatedAt}
+						listState={
+							servers.isPending
+								? "loading"
+								: servers.isError
+									? "error"
+									: "ready"
+						}
+						onNavigate={(url) => navigate("Instances", url)}
+					/>
+					{pins.length > 0 && (
+						<nav className="pins" aria-label="Pinned instances">
+							{fleet
+								.filter((i) => pins.includes(i.id))
+								.map((i) => (
+									<a
+										key={i.id}
+										href={`/instances/${i.id}`}
+										title={`${i.name} · ${i.status}`}
+										aria-label={`${i.name} · ${i.status}`}
+										data-state={i.status}
+										onClick={(e) => {
+											if (!e.metaKey && !e.ctrlKey) {
+												e.preventDefault();
+												navigate("Instances", e.currentTarget.pathname);
+											}
+										}}
+									>
+										<b>{i.name.slice(0, 1)}</b>
+										<span>
+											{i.name}
+											<small>{i.status}</small>
+										</span>
+									</a>
+								))}
+						</nav>
+					)}
+					<SidebarHostStatus hostname={h?.hostname} />
+				</aside>
+				<nav className="bottom phone" aria-label="Remote operations">
+					<button type="button" onClick={() => navigate("Instances")}>
+						<LayoutDashboard />
+						Fleet
+					</button>
+					<button type="button" onClick={() => shortcut("console")}>
+						<Terminal />
+						Console<small>{active?.name ?? "Choose"}</small>
+					</button>
+					<button type="button" onClick={() => shortcut("worlds")}>
+						<History />
+						Backups<small>{active?.name ?? "Choose"}</small>
+					</button>
+					<button type="button" onClick={() => setDrawer(true)}>
 						<Menu />
+						More
 					</button>
-					<button
-						type="button"
-						className="sidebar-toggle"
-						title="Toggle sidebar"
-						aria-label="Toggle sidebar"
-						onClick={() => {
-							setCollapsed(!collapsed);
-							localStorage.setItem("sidebar", collapsed ? "full" : "compact");
-						}}
-					>
-						<PanelLeftClose />
-					</button>
-					<span className="crumb">
-						{h?.hostname ?? "—"} / {page}
-					</span>
-					<details className="pulse">
-						<summary data-known={Boolean(h)}>
-							Host · {h ? "Running" : "Unknown"}
-						</summary>
-						<div className="floating">
-							<HostPill hostname={h?.hostname ?? "—"} />
-						</div>
-					</details>
-					<button
-						type="button"
-						title="Search navigation"
-						aria-label="Search navigation"
-						onClick={() => {
-							setFilter("");
-							search(true);
-							dialog.current?.showModal();
-							dialog.current?.querySelector("input")?.focus();
-						}}
-					>
-						<Search />
-						<kbd>{navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}</kbd>
-					</button>
-					<button
-						type="button"
-						title="Switch theme"
-						aria-label="Switch theme"
-						onClick={() => setLight(!light)}
-					>
-						{light ? <Moon /> : <Sun />}
-					</button>
-					<button
-						type="button"
-						title="Sign out"
-						aria-label="Sign out"
-						disabled={busy}
-						onClick={logout}
-					>
-						<LogOut />
-					</button>
-				</header>
-				<main id="content" tabIndex={-1}>
-					{!path.startsWith("/instances/") && <h1>{page}</h1>}
-					{error && <p role="alert">{error}</p>}
-					{page === "Activity" || page === "Preferences" ? (
-						<Suspense fallback={<p>Loading…</p>}>
-							{page === "Activity" ? (
-								<Audit />
-							) : (
-								<Preferences
-									light={light}
-									theme={setLight}
-									compact={collapsed}
-									sidebar={(b) => {
-										setCollapsed(b);
-										localStorage.setItem("sidebar", b ? "compact" : "full");
-									}}
-									owner={me.data.username}
-									version={h?.version ?? "—"}
-								/>
-							)}
-						</Suspense>
-					) : page === "Instances" ? (
-						<Suspense fallback={<p>Loading instances…</p>}>
-							<Instances path={path} />
-						</Suspense>
-					) : (
-						<section
-							className="hero"
-							data-health={h ? "running" : health.isError ? "error" : "unknown"}
+				</nav>
+				<div className="workspace" data-page={page}>
+					<header className="floating">
+						<button
+							type="button"
+							className="menu"
+							title="Open navigation"
+							aria-label="Open navigation"
+							onClick={() => setDrawer(true)}
 						>
-							<div className="eyebrow">
-								<Terminal size={18} />
-								Panel daemon
-							</div>
-							<h2>{h ? h.hostname : "—"}</h2>
-							<output>
-								{h ? (
-									<>
-										<CheckCircle2 size={18} /> Running
-									</>
-								) : health.isPending ? (
-									"Checking health…"
+							<Menu />
+						</button>
+						<button
+							type="button"
+							className="sidebar-toggle"
+							title="Toggle sidebar"
+							aria-label="Toggle sidebar"
+							onClick={() => {
+								setCollapsed(!collapsed);
+								localStorage.setItem("sidebar", collapsed ? "full" : "compact");
+							}}
+						>
+							<PanelLeftClose />
+						</button>
+						<nav className="crumb tp-shell-crumbs" aria-label="Breadcrumb">
+							{current && currentSection ? (
+								<>
+									<span className="crumb-root">
+										{h?.hostname ?? "Host"} / {page}
+									</span>
+									<span className="crumb-sep" aria-hidden="true">
+										/
+									</span>
+									<span className="crumb-instance">
+										{currentInstance?.name ?? current}
+									</span>
+									<span className="crumb-sep" aria-hidden="true">
+										/
+									</span>
+									<strong className="crumb-section">{currentSection}</strong>
+								</>
+							) : (
+								<>
+									<span className="crumb-root">{h?.hostname ?? "Host"}</span>
+									<span className="crumb-sep" aria-hidden="true">
+										/
+									</span>
+									<strong className="crumb-section">{page}</strong>
+								</>
+							)}
+						</nav>
+						<HostPill
+							hostname={h?.hostname ?? "Host"}
+							running={Boolean(h)}
+							checkedAt={health.dataUpdatedAt}
+						/>
+						<button
+							type="button"
+							title="Search navigation"
+							aria-label={`Search navigation ${navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}`}
+							aria-keyshortcuts="Control+K Meta+K"
+							onClick={() => {
+								dialog.current?.showModal();
+								dialog.current?.querySelector("input")?.focus();
+							}}
+						>
+							<Search />
+							<kbd>{navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}</kbd>
+						</button>
+						<NotificationCenter openActivity={() => navigate("Activity")} />
+						<AccentSwitcher light={light} setLight={setLight} />
+						<button
+							type="button"
+							title="Sign out"
+							aria-label={`${me.data.username} Sign out`}
+							className="tp-session-button"
+							disabled={busy}
+							onClick={logout}
+						>
+							<LogOut />
+							<span>{me.data.username}</span>
+						</button>
+					</header>
+					<main id="content" tabIndex={-1}>
+						{!path.startsWith("/instances/") && page !== "Overview" && (
+							<h1>{page}</h1>
+						)}
+						{error && <p role="alert">{error}</p>}
+						{page === "Activity" || page === "Preferences" ? (
+							<Suspense fallback={<p>Loading…</p>}>
+								{page === "Activity" ? (
+									<Audit />
 								) : (
-									"Health unavailable"
+									<Preferences
+										light={light}
+										theme={setLight}
+										compact={collapsed}
+										sidebar={(b) => {
+											setCollapsed(b);
+											localStorage.setItem("sidebar", b ? "compact" : "full");
+										}}
+										owner={me.data.username}
+										version={h?.version ?? "—"}
+									/>
 								)}
-							</output>
-							{health.isError && (
-								<button type="button" onClick={() => health.refetch()}>
-									Retry
+							</Suspense>
+						) : page === "Daemon health" ? (
+							<Suspense fallback={<p>Loading diagnostics…</p>}>
+								<DaemonHealth
+									health={h}
+									pending={health.isPending}
+									fetching={health.isFetching}
+									failed={health.isError}
+									updatedAt={health.dataUpdatedAt}
+									owner={me.data.username}
+									retry={() => void health.refetch()}
+								/>
+							</Suspense>
+						) : page === "Instances" ? (
+							<Suspense fallback={<p>Loading instances…</p>}>
+								<Instances
+									path={path}
+									powerIntent={powerIntent}
+									consumePowerIntent={() => setPowerIntent(undefined)}
+								/>
+							</Suspense>
+						) : null}
+
+						{page === "Overview" && (
+							<Suspense fallback={<p>Loading overview…</p>}>
+								<Overview
+									ribbon={
+										<DaemonRibbon
+											health={h}
+											failed={health.isError}
+											pending={health.isPending}
+											sampledAt={health.dataUpdatedAt}
+											retry={() => void health.refetch()}
+											openHost={() => navigate("Daemon health")}
+										/>
+									}
+									fleet={servers.isError ? undefined : servers.data?.instances}
+									healthKnown={Boolean(h)}
+									openFleet={(id) =>
+										navigate(
+											"Instances",
+											id ? `/instances/${id}` : "/instances",
+										)
+									}
+									openHost={() => navigate("Daemon health")}
+								/>
+							</Suspense>
+						)}
+					</main>
+				</div>
+				<CommandPalette
+					dialog={dialog}
+					choices={choices}
+					loading={servers.isFetching}
+					error={servers.isError}
+					retry={() => {
+						void servers.refetch();
+					}}
+				/>
+				<dialog
+					className="sheet"
+					aria-modal="true"
+					onKeyDown={trapTab}
+					aria-label="Navigation"
+					ref={drawerRef}
+					onClose={() => {
+						setDrawer(false);
+						picker("");
+					}}
+				>
+					<Brand />
+					{pick ? (
+						<>
+							<h2>Choose an instance</h2>
+							{fleet.map((i) => (
+								<button
+									type="button"
+									key={i.id}
+									onClick={() =>
+										navigate("Instances", `/instances/${i.id}/${pick}`)
+									}
+								>
+									{i.name}
+								</button>
+							))}
+							{!fleet.length && (
+								<button type="button" onClick={() => navigate("Instances")}>
+									Open fleet
 								</button>
 							)}
-							<dl>
-								<div>
-									<dt>Version</dt>
-									<dd>{h?.version ?? "—"}</dd>
-								</div>
-								<div>
-									<dt>Process uptime</dt>
-									<dd className="numeric">
-										{h ? formatUptime(h.uptime_seconds) : "—"}
-									</dd>
-								</div>
-								{page === "Daemon health" && (
-									<div>
-										<dt>Signed in as</dt>
-										<dd>{me.data.username}</dd>
+						</>
+					) : (
+						<>
+							{navigation}
+							{active && (
+								<>
+									<h2>{active.name}</h2>
+									<div className="tiles">
+										{[
+											"Dashboard",
+											"Console",
+											"Players",
+											"Worlds",
+											"Mods",
+											"Settings",
+										].map((t) => (
+											<button
+												key={t}
+												type="button"
+												onClick={() =>
+													navigate(
+														"Instances",
+														`/instances/${active.id}${t === "Dashboard" ? "" : `/${t.toLowerCase()}`}`,
+													)
+												}
+											>
+												{t === "Mods" ? "Mods & files" : t}
+											</button>
+										))}
 									</div>
-								)}
-							</dl>
-						</section>
+								</>
+							)}
+						</>
 					)}
-					{page === "Overview" && (
-						<Suspense fallback={<p>Loading overview…</p>}>
-							<Overview
-								fleet={servers.isError ? undefined : servers.data?.instances}
-								openFleet={(id) =>
-									navigate("Instances", id ? `/instances/${id}` : "/instances")
-								}
-							/>
-						</Suspense>
-					)}
-				</main>
+					<button type="button" onClick={() => drawerRef.current?.close()}>
+						Close navigation
+					</button>
+				</dialog>
 			</div>
-			<dialog
-				className="palette"
-				aria-label="Navigate"
-				ref={dialog}
-				onClose={() => search(false)}
-				onKeyDown={(e) => {
-					const buttons = Array.from(
-						e.currentTarget.querySelectorAll<HTMLButtonElement>(
-							"button[data-result]",
-						),
-					);
-					if (!buttons.length) return;
-					if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
-						e.preventDefault();
-						buttons[0]?.click();
-					}
-					if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-						e.preventDefault();
-						const i =
-							e.target instanceof HTMLButtonElement
-								? buttons.indexOf(e.target)
-								: -1;
-						buttons[
-							i < 0
-								? e.key === "ArrowDown"
-									? 0
-									: buttons.length - 1
-								: (i + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) %
-									buttons.length
-						]?.focus();
-					}
-				}}
-			>
-				<div className="eyebrow">
-					<Command size={18} />
-					Navigate
-				</div>
-				<label>
-					Find a page
-					<input value={filter} onChange={(e) => setFilter(e.target.value)} />
-				</label>
-				{!choices.length && (
-					<output>
-						{servers.isFetching ? "Searching…" : "No matching page"}
-					</output>
-				)}
-				{choices.map((v) => (
-					<button
-						type="button"
-						data-result=""
-						key={v.url}
-						onClick={() =>
-							navigate(
-								pages.find((p) => routes[p] === v.url) ?? "Instances",
-								v.url,
-							)
-						}
-					>
-						{v.title}
-					</button>
-				))}
-				{servers.isError && (
-					<button type="button" onClick={() => servers.refetch()}>
-						Retry instance navigation
-					</button>
-				)}
-				<button type="button" onClick={() => dialog.current?.close()}>
-					Close
-				</button>
-			</dialog>
-			<dialog
-				className="sheet"
-				aria-label="Navigation"
-				ref={drawerRef}
-				onClose={() => {
-					setDrawer(false);
-					picker("");
-				}}
-			>
-				<Brand />
-				{pick ? (
-					<>
-						<h2>Choose an instance</h2>
-						{fleet.map((i) => (
-							<button
-								type="button"
-								key={i.id}
-								onClick={() =>
-									navigate("Instances", `/instances/${i.id}/${pick}`)
-								}
-							>
-								{i.name}
-							</button>
-						))}
-						{!fleet.length && (
-							<button type="button" onClick={() => navigate("Instances")}>
-								Open fleet
-							</button>
-						)}
-					</>
-				) : (
-					<>
-						{navigation}
-						{active && (
-							<>
-								<h2>{active.name}</h2>
-								<div className="tiles">
-									{[
-										"Dashboard",
-										"Console",
-										"Players",
-										"Worlds",
-										"Mods",
-										"Settings",
-									].map((t) => (
-										<button
-											key={t}
-											type="button"
-											onClick={() =>
-												navigate(
-													"Instances",
-													`/instances/${active.id}${t === "Dashboard" ? "" : "/" + t.toLowerCase()}`,
-												)
-											}
-										>
-											{t === "Mods" ? "Mods & files" : t}
-										</button>
-									))}
-								</div>
-							</>
-						)}
-					</>
-				)}
-				<button type="button" onClick={() => drawerRef.current?.close()}>
-					Close navigation
-				</button>
-			</dialog>
-		</div>
+		</NotificationProvider>
 	);
-}
-function formatUptime(seconds: number) {
-	return seconds < 60
-		? `${seconds} s`
-		: seconds < 3600
-			? `${Math.floor(seconds / 60)} min`
-			: `${Math.floor(seconds / 3600)} h`;
 }

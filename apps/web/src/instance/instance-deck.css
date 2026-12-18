@@ -1,4 +1,5 @@
-.dk-instance {
+.dk-instance,
+.dk-inst-shell {
 	display: grid;
 	gap: var(--dk-gap);
 	min-width: 0;
@@ -14,7 +15,8 @@
 
 /* Neutralize legacy .server[data-state] background washes while keeping .server.identity[data-state] contract */
 .dk .dk-panel--hero.server.identity.dk-inst-identity {
-	background: linear-gradient(
+	background-color: var(--dk-hero-b);
+	background-image: linear-gradient(
 		112deg,
 		var(--dk-hero-a) 8%,
 		var(--dk-hero-b) 59%,
@@ -23,7 +25,7 @@
 	color: var(--dk-hero-ink);
 	border: 1px solid var(--dk-edge);
 	border-inline-start-width: 4px;
-	border-inline-start-color: var(--idle);
+	border-inline-start-color: var(--dk-hero-idle);
 	border-radius: var(--dk-r-card);
 	padding: 14px 18px;
 	display: grid;
@@ -37,11 +39,11 @@
 }
 
 .dk .dk-panel--hero.server.identity.dk-inst-identity[data-state="online"] {
-	border-inline-start-color: var(--ok);
+	border-inline-start-color: var(--dk-hero-ok);
 }
 
 .dk .dk-panel--hero.server.identity.dk-inst-identity[data-state="crashed"] {
-	border-inline-start-color: var(--crit);
+	border-inline-start-color: var(--dk-hero-crit);
 }
 
 .dk
@@ -51,7 +53,7 @@
 		[data-state="restarting"],
 		[data-state="degraded"]
 	) {
-	border-inline-start-color: var(--warn);
+	border-inline-start-color: var(--dk-hero-warn);
 }
 
 .dk-inst-id-head {
@@ -74,6 +76,16 @@
 	gap: 8px 14px;
 	min-width: 0;
 }
+
+.dk-inst-name {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 10px;
+	min-width: 0;
+}
+
+.dk-inst-name .dk-chip { flex-shrink: 0; }
 
 .dk-inst-identity h1 {
 	margin: 0;
@@ -105,7 +117,7 @@
 	font-size: 12px;
 	line-height: 16px;
 	font-weight: 550;
-	background: var(--dk-hero-a);
+	background-color: var(--dk-hero-a);
 	border: 1px solid var(--dk-hero-line);
 	color: var(--dk-hero-soft);
 }
@@ -119,21 +131,21 @@
 	min-width: 44px;
 	padding: 0 12px;
 	border-radius: var(--dk-r-ctl);
-	background: var(--dk-hero-a);
+	background-color: var(--dk-hero-a);
 	color: var(--dk-hero-ink);
 	border: 1px solid var(--dk-hero-soft);
-	font-family: GeistMono, monospace;
+	font-family: var(--font-mono);
 	font-size: 12px;
 	font-weight: 550;
 	cursor: pointer;
 }
 
 .dk .dk-inst-addr-slot button:hover {
-	background: var(--dk-hero-b);
+	background-color: var(--dk-hero-b);
 }
 
 .dk .dk-inst-addr-slot button span {
-	font-family: Geist, system-ui, sans-serif;
+	font-family: var(--font-sans);
 	font-weight: 650;
 	color: var(--dk-hero-soft);
 }
@@ -149,11 +161,12 @@
 	margin: 0;
 	padding: 6px 10px;
 	border-radius: var(--dk-r-ctl);
-	background: var(--dk-hero-a);
-	border: 1px solid var(--crit);
+	background-color: var(--dk-hero-a);
+	border: 1px solid var(--dk-hero-crit);
 	color: var(--dk-hero-ink);
 	font-size: 12px;
 	line-height: 17px;
+	overflow-wrap: anywhere;
 }
 
 /* Crash disclosure inside Identity card */
@@ -161,8 +174,8 @@
 	padding: 6px 10px;
 	margin: 0;
 	border-radius: var(--dk-r-ctl);
-	background: var(--dk-hero-a);
-	border: 1px solid var(--crit);
+	background-color: var(--dk-hero-a);
+	border: 1px solid var(--dk-hero-crit);
 	color: var(--dk-hero-ink);
 }
 
@@ -188,7 +201,7 @@
 	max-height: 3.2rem;
 	overflow: auto;
 	border-radius: 8px;
-	background: var(--dk-plane-2);
+	background-color: var(--dk-plane-2);
 	border: 1px solid var(--dk-edge);
 	color: var(--dk-ink);
 	font-size: 12px;
@@ -200,7 +213,7 @@
 	padding: 0 12px;
 	margin-inline-end: 8px;
 	border-radius: var(--dk-r-ctl);
-	background: var(--dk-hero-b);
+	background-color: var(--dk-hero-b);
 	color: var(--dk-hero-ink);
 	border: 1px solid var(--dk-hero-soft);
 	font-size: 13px;
@@ -261,19 +274,19 @@
 	min-height: 48px;
 	flex: 1 1 140px;
 	padding: 0 18px;
-	background: var(--dk-cta-bg);
+	background-color: var(--dk-cta-bg);
 	color: var(--dk-cta-ink);
-	border-color: transparent;
+	border-color: var(--dk-cta-edge);
 	font-size: 14px;
 	font-weight: 650;
 }
 
 .dk .dk-inst-power-slot .desktopPower button:not(.primary):hover {
-	background: var(--dk-plane-hover);
+	background-color: var(--dk-plane-hover);
 }
 
 .dk .dk-inst-power-slot .desktopPower button.primary:hover {
-	background: var(--dk-cta-hover);
+	background-color: var(--dk-cta-hover);
 	color: var(--dk-cta-ink);
 }
 
@@ -287,20 +300,33 @@
 .dk .dk-inst-inline-confirm > div {
 	display: flex;
 	flex-wrap: wrap;
+	align-items: center;
 	gap: 8px;
 	padding-top: 6px;
 	border-top: 1px solid var(--dk-edge);
+}
+
+.dk .dk-inst-inline-confirm .confirm-target {
+	flex: 1 1 100%;
+	font-size: 12px;
+	line-height: 16px;
+	font-weight: 600;
+	color: var(--dk-soft);
 }
 
 .dk .dk-inst-inline-confirm button {
 	min-height: 44px;
 	padding: 0 12px;
 	border-radius: var(--dk-r-ctl);
-	background: var(--dk-plane-2);
+	background-color: var(--dk-plane-2);
 	color: var(--dk-ink);
 	border: 1px solid var(--dk-control-edge);
 	font-size: 13px;
 	font-weight: 600;
+}
+
+.dk .dk-inst-inline-confirm button:hover {
+	background-color: var(--dk-plane-hover);
 }
 
 /* Band 2: Instance Tabs (.segments) */
@@ -310,7 +336,7 @@
 	gap: 6px;
 	padding: 5px 8px;
 	border-radius: var(--dk-r-tile);
-	background: var(--dk-plane-1);
+	background-color: var(--dk-plane-1);
 	border: 1px solid var(--dk-edge);
 	overflow-x: auto;
 }
@@ -330,14 +356,19 @@
 	white-space: nowrap;
 }
 
+.dk nav.segments a:focus-visible,
+.fleet .dk nav.segments a:focus-visible {
+	outline-offset: -2px;
+}
+
 .dk nav.segments a:hover {
 	color: var(--dk-ink);
-	background: var(--dk-plane-hover);
+	background-color: var(--dk-plane-hover);
 }
 
 .dk nav.segments a[aria-current="page"] {
 	color: var(--dk-ink);
-	background: var(--dk-plane-3);
+	background-color: var(--dk-plane-3);
 	border-color: var(--dk-control-edge);
 	box-shadow: inset 0 -2px 0 var(--dk-bright);
 	font-weight: 650;
@@ -427,7 +458,7 @@
 			to top,
 			transparent 0,
 			transparent calc(25% - 1px),
-			var(--dk-edge) 25%
+			var(--dk-chart-grid) 25%
 		),
 		var(--dk-plane-2);
 	min-height: 100px;
@@ -513,7 +544,8 @@
 	padding: 8px 12px;
 	border-radius: var(--dk-r-card);
 	border: 1px solid var(--dk-edge);
-	background: linear-gradient(148deg, var(--dk-plane-1), var(--dk-plane-2));
+	background-color: var(--dk-plane-1);
+	background-image: linear-gradient(148deg, var(--dk-plane-1), var(--dk-plane-2));
 	box-shadow:
 		inset 0 1px 0 var(--dk-spec),
 		0 12px 30px var(--dk-shadow);
@@ -526,7 +558,7 @@
 	align-content: space-between;
 	padding: 8px 12px;
 	border-radius: var(--dk-r-ctl);
-	background: var(--dk-plane-2);
+	background-color: var(--dk-plane-2);
 	border: 1px solid var(--dk-edge);
 	min-width: 0;
 }
@@ -627,7 +659,7 @@
 	gap: 8px 14px;
 	padding: 10px 14px;
 	border-radius: var(--dk-r-ctl);
-	background: var(--dk-plane-2);
+	background-color: var(--dk-plane-2);
 	border: 1px dashed var(--dk-control-edge);
 	color: var(--dk-ink);
 	font-size: 13px;
@@ -658,7 +690,7 @@
 	min-height: 72px;
 	padding: 10px 12px;
 	border-radius: var(--dk-r-ctl);
-	background: var(--dk-plane-2);
+	background-color: var(--dk-plane-2);
 	border: 1px solid var(--dk-edge);
 }
 
@@ -748,5 +780,96 @@
 	.dk-inst-action-card,
 	.dk nav.segments {
 		display: none;
+	}
+	.dk .dk-panel--hero.server.identity.dk-inst-identity:has(.mobilePower) {
+		position: sticky;
+		top: var(--header-offset, 56px);
+		z-index: 4;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		padding: 8px 12px;
+		gap: 6px 10px;
+		border-radius: var(--dk-r-tile);
+	}
+	.dk
+		.dk-inst-identity:has(.mobilePower)
+		> :is(
+			.dk-inst-id-head,
+			.dk-inst-meta-row,
+			.dk-inst-note,
+			.dk-inst-crash,
+			p:not([role="alert"])
+		),
+	.dk .dk-inst-identity:has(.mobilePower) .dk-inst-addr-slot {
+		display: none;
+	}
+	.dk .dk-inst-identity:has(.mobilePower) .dk-inst-title-row {
+		grid-column: 1;
+		grid-row: 1;
+		min-width: 0;
+	}
+	.dk .dk-inst-identity:has(.mobilePower) .dk-inst-name {
+		display: grid;
+		justify-items: start;
+		gap: 3px;
+	}
+	.dk .dk-inst-identity:has(.mobilePower) h1 {
+		font-size: 16px;
+		line-height: 22px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		max-width: 100%;
+	}
+	.dk .dk-inst-identity:has(.mobilePower) > .mobilePower {
+		grid-column: 2;
+		grid-row: 1;
+	}
+	.dk .dk-inst-identity:has(.mobilePower) > .mobilePower button {
+		min-height: 44px;
+		padding: 0 12px;
+		border-radius: var(--dk-r-ctl);
+		background-color: var(--dk-hero-a);
+		color: var(--dk-hero-ink);
+		border: 1px solid var(--dk-hero-soft);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.dk .dk-inst-identity:has(.mobilePower) > .mobilePower button:hover {
+		background-color: var(--dk-hero-b);
+	}
+	.dk .dk-inst-identity:has(.mobilePower) > p[role="alert"] {
+		display: block;
+		grid-column: 1 / -1;
+		justify-self: stretch;
+		width: 100%;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+}
+
+@media (max-height: 520px) and (max-width: 1023px) {
+	.dk .dk-panel--hero.server.identity.dk-inst-identity:has(.mobilePower) {
+		position: static;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dk .dk-inst-power-slot .desktopPower button {
+		transition: none;
+	}
+}
+
+
+@media (min-width: 1024px) {
+	.dk-inst-shell[data-section="console"] .dk-inst-top {
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	}
+	.dk .dk-inst-shell[data-section="console"] .dk-inst-identity {
+		padding: 12px 16px;
+		gap: 6px;
+	}
+	.dk-inst-shell[data-section="console"] .dk-inst-identity h1 {
+		font-size: clamp(20px, 2vw, 28px);
 	}
 }

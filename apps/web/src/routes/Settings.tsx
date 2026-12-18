@@ -1,14 +1,41 @@
 import { useQuery } from "@tanstack/react-query";
+import {
+	CheckCircle2,
+	LockKeyhole,
+	Save,
+	Settings2,
+	ShieldCheck,
+	Undo2,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { request } from "../api/request";
+import { ManageNumber, ManageSelect } from "../components/ManagementControls";
+import {
+	ManagementPanel,
+	ManagementWorkspace,
+} from "../components/ManagementWorkspace";
 import { FileSettings } from "../contracts";
 import { send, useJob } from "./FileTools";
+import { revealSettingsFocus } from "./settingsFocus";
 
 const groups = [
 	["Server", "online-mode", "motd", "max-players", "white-list"],
 	["World", "view-distance", "simulation-distance", "spawn-protection"],
 	["Gameplay", "gamemode", "difficulty", "pvp", "allow-flight"],
 ] as const;
+const settingLabels: Record<string, string> = {
+	"online-mode": "Online authentication",
+	motd: "Server list message",
+	"max-players": "Player capacity",
+	"white-list": "Allowlist required",
+	"view-distance": "View distance",
+	"simulation-distance": "Simulation distance",
+	"spawn-protection": "Spawn protection",
+	gamemode: "Game mode",
+	difficulty: "Difficulty",
+	pvp: "Player vs player",
+	"allow-flight": "Allow flight",
+};
 const help: Record<string, string> = {
 	"online-mode": "Authenticate players with Mojang",
 	motd: "Server list description · up to 256 bytes",
@@ -38,7 +65,9 @@ export default function Settings({
 	const [edits, edit] = useState<Record<string, string>>({}),
 		[agree, accept] = useState(false);
 	const form = useRef<HTMLFormElement>(null);
-	const { run, busy, status } = useJob();
+	const { run, busy, status } = useJob(
+		`Server settings · ${base.split("/").at(-1)}`,
+	);
 	useEffect(() => {
 		function key(e: KeyboardEvent) {
 			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
@@ -49,54 +78,104 @@ export default function Settings({
 		window.addEventListener("keydown", key);
 		return () => window.removeEventListener("keydown", key);
 	}, []);
-	if (q.isError)
-		return (
-			<button type="button" onClick={() => q.refetch()}>
-				Retry loading settings
-			</button>
-		);
 	const s = q.data;
-	if (!s) return <p>Reading settings…</p>;
+	if (q.isError || !s)
+		return (
+			<ManagementWorkspace
+				title="Server settings"
+				description="Permitted configuration keys"
+				Icon={Settings2}
+			>
+				<ManagementPanel
+					title={q.isError ? "Settings unavailable" : "Reading settings…"}
+					Icon={LockKeyhole}
+				>
+					{q.isError ? (
+						<>
+							<p role="alert">
+								Settings could not be loaded. No changes were made.
+							</p>
+							<button
+								type="button"
+								onFocus={(event) => revealSettingsFocus(event.currentTarget)}
+								onClick={() => q.refetch()}
+							>
+								Retry loading settings
+							</button>
+						</>
+					) : (
+						<output>Waiting for server configuration.</output>
+					)}
+				</ManagementPanel>
+			</ManagementWorkspace>
+		);
 	const values = Object.fromEntries(s.entries.map((i) => [i.key, i.value]));
 	const changes = s.entries
 		.filter((i) => edits[i.key] !== undefined && edits[i.key] !== i.value)
 		.map((i) => ({ key: i.key, value: edits[i.key] ?? "" }));
 	return (
-		<section className="server">
-			<h2>Server settings</h2>
+		<ManagementWorkspace
+			title="Server settings"
+			description="Edit permitted configuration keys. Daemon-owned settings stay locked."
+			Icon={Settings2}
+			summary={
+				<>
+					<span>{changes.length} unsaved</span>
+					<span>{s.eula ? "License accepted" : "License pending"}</span>
+				</>
+			}
+		>
 			{status}
-			{s.restart_required && <strong>Restart required</strong>}
-			{s.eula ? (
-				<p>EULA accepted</p>
-			) : (
-				<div className="tools">
-					<label>
-						<input
-							type="checkbox"
-							checked={agree}
-							onChange={(e) => accept(e.target.checked)}
-						/>
-						I agree to the Minecraft EULA, which I have read separately on the
-						official Minecraft site.
-					</label>
-					<button
-						type="button"
-						disabled={!agree || busy}
-						onClick={() =>
-							run(async () => {
-								await send(`${base}/eula`, { accept: true });
-								await q.refetch();
-							})
-						}
-					>
-						Accept EULA
-					</button>
-				</div>
-			)}
-			<p>Locked by daemon · {s.locked.join(" · ")}</p>
+			<div className="manage-grid tp-settings-status" data-layout="equal">
+				<ManagementPanel title="EULA & restart" Icon={ShieldCheck}>
+					{s.restart_required && <strong>Restart required</strong>}
+					{s.eula ? (
+						<p className="manage-result-inline">
+							<CheckCircle2 size={18} aria-hidden="true" /> EULA accepted
+						</p>
+					) : (
+						<div className="manage-eula">
+							<label className="manage-consent">
+								<input
+									type="checkbox"
+									checked={agree}
+									onChange={(e) => accept(e.target.checked)}
+								/>
+								I agree to the Minecraft EULA, which I have read separately on
+								the official Minecraft site.
+							</label>
+							<button
+								type="button"
+								className="manage-primary"
+								disabled={!agree || busy}
+								onClick={() =>
+									run(async () => {
+										await send(`${base}/eula`, { accept: true });
+										await q.refetch();
+									})
+								}
+							>
+								Accept EULA
+							</button>
+						</div>
+					)}
+				</ManagementPanel>
+				<ManagementPanel title="Daemon-owned configuration" Icon={LockKeyhole}>
+					<p className="manage-note">Protected keys are read-only.</p>
+					<div className="manage-locked-keys">
+						{s.locked.map((key) => (
+							<code key={key}>{key}</code>
+						))}
+					</div>
+				</ManagementPanel>
+			</div>
 			<form
 				className="fleet"
 				ref={form}
+				onFocusCapture={(event) => {
+					if (event.target instanceof HTMLElement)
+						revealSettingsFocus(event.target);
+				}}
 				onSubmit={(e) => {
 					e.preventDefault();
 					if (changes.length)
@@ -111,126 +190,201 @@ export default function Settings({
 						});
 				}}
 			>
-				{groups.map(([title, ...keys]) => (
-					<fieldset key={title} className="cards" disabled={busy}>
-						<legend>{title}</legend>
-						{keys.map((key) => {
-							const value = edits[key] ?? values[key] ?? "",
-								change = (v: string) => edit({ ...edits, [key]: v });
-							const options =
-								key === "gamemode"
-									? ["survival", "creative", "adventure", "spectator"]
-									: key === "difficulty"
-										? ["peaceful", "easy", "normal", "hard"]
-										: [
-													"online-mode",
-													"pvp",
-													"white-list",
-													"allow-flight",
-												].includes(key)
-											? ["true", "false"]
-											: null;
-							return (
-								<label htmlFor={key} key={key}>
-									{key}
-									{options ? (
-										<select
-											id={key}
-											aria-label={key}
-											value={value}
-											onChange={(e) => change(e.target.value)}
-										>
-											{options.map((v) => (
-												<option key={v}>{v}</option>
-											))}
-										</select>
-									) : key === "motd" ? (
-										<input
-											id={key}
-											aria-label={key}
-											value={value}
-											maxLength={256}
-											onChange={(e) => {
-												const v = e.target.value;
-												e.target.setCustomValidity(
-													v.trim() !== v ||
-														v.includes("\\") ||
-														new TextEncoder().encode(v).length > 256
-														? "Use up to 256 bytes without backslashes or outer spaces"
-														: "",
-												);
-												change(v);
-											}}
-										/>
-									) : (
-										<input
-											type="number"
-											required
-											id={key}
-											aria-label={key}
-											min={
-												key === "spawn-protection"
-													? 0
-													: key === "max-players"
-														? 1
-														: 3
-											}
-											max={key.endsWith("distance") ? 32 : 10000}
-											value={value}
-											onChange={(e) => change(e.target.value)}
-										/>
-									)}
-									<small>{help[key]}</small>
-									{isPublic && key === "online-mode" && value === "false" && (
-										<strong role="alert">
-											Public server with authentication disabled. Anyone can
-											impersonate a player. Bind the backend privately before
-											disabling online mode.
-										</strong>
-									)}
-								</label>
-							);
-						})}
-					</fieldset>
-				))}
-				<details>
+				<div className="manage-settings-grid">
+					{groups.map(([title, ...keys]) => (
+						<fieldset key={title} className="manage-panel" disabled={busy}>
+							<legend>{title}</legend>
+							{keys.map((key) => {
+								const value = edits[key] ?? values[key] ?? "",
+									change = (v: string) =>
+										edit((current) => ({ ...current, [key]: v }));
+								const options =
+									key === "gamemode"
+										? ["survival", "creative", "adventure", "spectator"]
+										: key === "difficulty"
+											? ["peaceful", "easy", "normal", "hard"]
+											: [
+														"online-mode",
+														"pvp",
+														"white-list",
+														"allow-flight",
+													].includes(key)
+												? ["true", "false"]
+												: null;
+								return (
+									<div
+										key={key}
+										className="manage-setting-field"
+										data-changed={changes.some((i) => i.key === key)}
+									>
+										<div className="manage-field-title">
+											<label htmlFor={key}>
+												<strong>{settingLabels[key] ?? key}</strong>
+											</label>
+											{changes.some((i) => i.key === key) && (
+												<small className="manage-edited">Edited</small>
+											)}
+										</div>
+										{options ? (
+											<ManageSelect
+												status={
+													value === "true"
+														? "enabled"
+														: value === "false"
+															? "disabled"
+															: undefined
+												}
+												id={key}
+												aria-label={key}
+												aria-describedby={`${key}-help`}
+												value={value}
+												onValue={change}
+											>
+												{options.map((v) => (
+													<option key={v} value={v}>
+														{v === "true"
+															? "Enabled"
+															: v === "false"
+																? "Disabled"
+																: v.charAt(0).toUpperCase() + v.slice(1)}
+													</option>
+												))}
+											</ManageSelect>
+										) : key === "motd" ? (
+											<div className="mg-text-meter">
+												<input
+													id={key}
+													aria-label={key}
+													aria-describedby={`${key}-help`}
+													value={value}
+													maxLength={256}
+													onChange={(e) => {
+														const v = e.target.value;
+														e.target.setCustomValidity(
+															v.trim() !== v ||
+																v.includes("\\") ||
+																new TextEncoder().encode(v).length > 256
+																? "Use up to 256 bytes without backslashes or outer spaces"
+																: "",
+														);
+														change(v);
+													}}
+												/>
+												<span className="mg-byte-count">
+													{new TextEncoder().encode(value).length}/256 bytes
+												</span>
+											</div>
+										) : (
+											<ManageNumber
+												label={settingLabels[key] ?? key}
+												unit={
+													key.endsWith("distance")
+														? "chunks"
+														: key === "max-players"
+															? "slots"
+															: "blocks"
+												}
+												id={key}
+												aria-label={key}
+												aria-describedby={`${key}-help`}
+												min={
+													key === "spawn-protection"
+														? 0
+														: key === "max-players"
+															? 1
+															: 3
+												}
+												max={key.endsWith("distance") ? 32 : 10000}
+												value={value}
+												onValue={change}
+											/>
+										)}
+										<small id={`${key}-help`}>{help[key]}</small>
+										{isPublic && key === "online-mode" && value === "false" && (
+											<strong role="alert">
+												Public server with authentication disabled. Anyone can
+												impersonate a player. Bind the backend privately before
+												disabling online mode.
+											</strong>
+										)}
+									</div>
+								);
+							})}
+						</fieldset>
+					))}
+				</div>
+				<details className="manage-panel tp-raw-settings">
 					<summary>Raw file · editable keys only</summary>
 					<pre>
-						{s.entries
-							.map((i) => `${i.key}=${edits[i.key] ?? i.value}`)
-							.join("\n")}
+						{s.entries.map((i, index) => (
+							<span className="tp-config-line" key={i.key}>
+								<span className="tp-config-number" aria-hidden="true">
+									{index + 1}{" "}
+								</span>
+								<span className="tp-config-key">{i.key}</span>=
+								<span
+									className="tp-config-value"
+									data-edited={
+										edits[i.key] !== undefined && edits[i.key] !== i.value
+									}
+								>
+									{edits[i.key] ?? i.value}
+								</span>
+								{"\n"}
+							</span>
+						))}
 					</pre>
 				</details>
 				{!!changes.length && (
-					<div className="tools changes">
-						<span>
+					<div className="manage-changebar changes">
+						<div className="manage-change-copy">
 							{isPublic &&
 								(edits["online-mode"] ?? values["online-mode"]) === "false" && (
 									<strong role="alert">
 										Warning: public server allows unauthenticated players.{" "}
 									</strong>
 								)}
-							Unsaved ·{" "}
-							{changes
-								.map((i) => `${i.key}: ${values[i.key]} → ${i.value}`)
-								.join(", ")}
-						</span>
-						<button
-							type="button"
-							disabled={busy}
-							onClick={() => {
-								edit({});
-								void q.refetch();
-							}}
-						>
-							Discard
-						</button>
-						<button type="submit" disabled={busy}>
-							Save changes
-						</button>
+							<strong>
+								{changes.length} unsaved{" "}
+								{changes.length === 1 ? "change" : "changes"}
+							</strong>
+							<details className="manage-diff">
+								<summary>Review changes</summary>
+								<ul>
+									{changes.map((i) => (
+										<li key={i.key}>
+											<strong>{settingLabels[i.key] ?? i.key}</strong>
+											<span className="tp-diff-values">
+												<del>{values[i.key] || "(empty)"}</del>
+												<span aria-hidden="true">→</span>
+												<ins>{i.value || "(empty)"}</ins>
+											</span>
+										</li>
+									))}
+								</ul>
+							</details>
+						</div>
+						<div className="manage-change-actions">
+							<button
+								type="button"
+								disabled={busy}
+								onClick={() => {
+									form.current
+										?.querySelector<HTMLInputElement>("#motd")
+										?.setCustomValidity("");
+									edit({});
+									void q.refetch();
+								}}
+							>
+								<Undo2 size={16} aria-hidden="true" /> Discard
+							</button>
+							<button type="submit" className="manage-primary" disabled={busy}>
+								<Save size={16} aria-hidden="true" /> Save changes
+							</button>
+						</div>
 					</div>
 				)}
 			</form>
-		</section>
+		</ManagementWorkspace>
 	);
 }

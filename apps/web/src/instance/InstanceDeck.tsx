@@ -1,19 +1,12 @@
 import "../deck/deck.css";
 import "./instance-deck.css";
-import {
-	Activity,
-	Cpu,
-	Gauge as GaugeIcon,
-	Power,
-	Server as Rack,
-	SquareTerminal,
-} from "lucide-react";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { Activity, Cpu, Gauge as GaugeIcon } from "lucide-react";
+import { type ReactNode, type RefObject, useEffect, useId, useState } from "react";
 import type { Roster } from "../contracts";
 import { DeckPanel } from "../deck/DeckPanel";
 import { Gauge } from "../deck/Gauge";
 import type { NavLinkComponent } from "../deck/HeroAction";
-import { StateChip } from "../deck/StateChip";
+import { InstanceHeader } from "./InstanceHeader";
 import {
 	appendTabLoadSample,
 	createEmptyTabLoadBuffer,
@@ -23,7 +16,6 @@ import {
 	describeInstancePlayers,
 	formatInstanceUptime,
 	type InstanceSummary,
-	selectInstanceHeroPlan,
 	type TabLoadBuffer,
 } from "./instanceModel";
 
@@ -299,6 +291,7 @@ export function InstanceDeck({
 	confirmDialogSlot,
 	tabsSlot,
 	crashSlot,
+	identityRef,
 	NavLink,
 }: {
 	server: InstanceSummary;
@@ -323,11 +316,10 @@ export function InstanceDeck({
 	confirmDialogSlot: ReactNode;
 	tabsSlot: ReactNode;
 	crashSlot: ReactNode;
+	identityRef?: RefObject<HTMLElement | null>;
 	NavLink: NavLinkComponent;
 }) {
 	const alive = s.pid !== null;
-	const port = s.address.split(":").pop() ?? "—";
-	const heroPlan = selectInstanceHeroPlan(s);
 
 	const [tabBuffer, setTabBuffer] = useState<TabLoadBuffer>(() =>
 		appendTabLoadSample(createEmptyTabLoadBuffer(), {
@@ -374,110 +366,21 @@ export function InstanceDeck({
 
 	return (
 		<div className="dk dk-instance">
-			<div className="dk-inst-top">
-				<section
-					className="dk-panel dk-panel--hero server identity dk-inst-identity"
-					data-state={s.status}
-				>
-					<div className="dk-inst-id-head">
-						<p className="dk-eyebrow">
-							<Rack size={15} aria-hidden="true" />
-							Instance overview
-						</p>
-						<StateChip status={s.status} reason={s.status_reason} />
-					</div>
-
-					<div className="dk-inst-title-row">
-						<h1>{s.name}</h1>
-						<div className="dk-inst-addr-slot">{addressSlot}</div>
-					</div>
-
-					<div className="dk-inst-meta-row">
-						<span className="dk-inst-pill">{`${s.software} · ${s.version}`}</span>
-						<span className="dk-inst-pill">{s.exposure}</span>
-						<span className="dk-inst-pill dk-num">{`TCP ${port}`}</span>
-						<span className="dk-inst-pill dk-num">
-							{alive ? `PID ${s.pid}` : "No active process"}
-						</span>
-						{s.status_reason && (
-							<span className="dk-inst-pill">{s.status_reason}</span>
-						)}
-					</div>
-
-					{errorMessage && (
-						<p role="alert" className="dk-inst-alert">
-							{errorMessage}
-						</p>
-					)}
-					{s.headroom_warning && (
-						<p role="alert" className="dk-inst-alert">
-							Allocated heaps exceed 21 GiB.
-						</p>
-					)}
-					{!alive && (
-						<p className="dk-inst-note">
-							Stage a trusted server.jar in {s.id}/ before first start.{" "}
-							{s.software === "velocity"
-								? ""
-								: "Review the Minecraft EULA separately."}
-						</p>
-					)}
-					{crashSlot && <div className="dk-inst-crash">{crashSlot}</div>}
-
-					{mobileQuickSlot}
-					{sectionsSheetSlot}
-				</section>
-
-				<DeckPanel
-					eyebrow="State-aware controls"
-					Icon={Power}
-					className="dk-inst-action-card"
-				>
-					<div className="dk-inst-hero-row">
-						{heroPlan.mode === "console" && (
-							<NavLink href={heroPlan.ctaHref} className="dk-cta">
-								<SquareTerminal size={16} aria-hidden="true" />
-								{heroPlan.ctaLabel}
-							</NavLink>
-						)}
-						{heroPlan.mode === "transition" && (
-							<>
-								<span
-									className="dk-chip"
-									data-tone="warn"
-									data-transitional="true"
-								>
-									{heroPlan.progressLabel}
-								</span>
-								<NavLink href={heroPlan.secondaryHref} className="dk-btn">
-									{heroPlan.secondaryLabel}
-								</NavLink>
-							</>
-						)}
-					</div>
-
-					<div className="dk-inst-power-slot">{desktopPowerSlot}</div>
-
-					{heroPlan.mode === "start" && (
-						<div className="dk-inst-hero-row">
-							<NavLink href={heroPlan.secondaryHref} className="dk-btn">
-								<SquareTerminal size={15} aria-hidden="true" />
-								{heroPlan.secondaryLabel}
-							</NavLink>
-						</div>
-					)}
-
-					<div className="dk-inst-inline-confirm">{inlineConfirmSlot}</div>
-
-					{heroPlan.mode === "start" && (
-						<p className="dk-inst-action-hint">{heroPlan.statusHint}</p>
-					)}
-				</DeckPanel>
-			</div>
-
-			{confirmDialogSlot}
-
-			{tabsSlot}
+			<InstanceHeader
+				server={s}
+				section=""
+				errorMessage={errorMessage}
+				addressSlot={addressSlot}
+				desktopPowerSlot={desktopPowerSlot}
+				inlineConfirmSlot={inlineConfirmSlot}
+				mobileQuickSlot={mobileQuickSlot}
+				sectionsSheetSlot={sectionsSheetSlot}
+				confirmDialogSlot={confirmDialogSlot}
+				tabsSlot={tabsSlot}
+				crashSlot={crashSlot}
+				identityRef={identityRef}
+				NavLink={NavLink}
+			/>
 
 			<div className="dk-inst-telemetry">
 				<DualProcessLoadChart
