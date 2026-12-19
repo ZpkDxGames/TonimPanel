@@ -1,77 +1,26 @@
+.notice-card > svg { color:var(--ok); }
 /* Shared sapphire interaction layer, using the actual form and audit contracts. */
 :root {
   --interaction-ease: var(--ease-out-expo);
   --interaction-plane: var(--surface-elevated-solid);
   --interaction-inset: var(--bg-inset);
-  --interaction-edge: #536b9e;
-  --interaction-ink: #eef4ff;
-  --interaction-soft: #b8c8e6;
+  --interaction-edge: var(--line-control);
+  --interaction-ink: var(--text-1);
+  --interaction-soft: var(--text-2);
   --interaction-accent: var(--accent-readable);
   --interaction-wash: var(--accent-soft);
   --interaction-shadow: var(--specular-top-strong), var(--shadow-modal);
 }
-[data-color-mode="light"] {
-  --interaction-plane: #f6f9ff;
-  --interaction-inset: #e5edfb;
-  --interaction-edge: #657eb4;
-  --interaction-ink: #13254b;
-  --interaction-soft: #40577f;
-  --interaction-accent: var(--accent-readable);
-  --interaction-wash: var(--accent-soft);
-  --interaction-shadow: 0 24px 64px rgb(29 50 91 / .24), inset 0 1px white;
-}
-@keyframes interaction-enter {
-  from { opacity:0; transform:translateY(10px) scale(.98); }
-  to { opacity:1; transform:translateY(0) scale(1); }
-}
-@keyframes interaction-drawer {
-  from { opacity:.2; transform:translateX(22px); }
-  to { opacity:1; transform:translateX(0); }
-}
-@keyframes interaction-scrim { from { opacity:0; } to { opacity:1; } }
 @keyframes interaction-countdown { from { transform:scaleX(1); } to { transform:scaleX(0); } }
 :is(.mg-dialog,.palette,.rail-switcher-dialog,.sheet,.notice-center,.power-confirm)[open] {
-  animation:interaction-enter .28s var(--interaction-ease) both;
+  animation:tp-modal-in var(--dur-base) var(--interaction-ease) both;
 }
 dialog:is(.mg-dialog.fileDrawer,.sheet,.notice-center)[open] {
-  animation:interaction-drawer .32s var(--interaction-ease) both;
+  animation:tp-drawer-right var(--dur-drawer) var(--interaction-ease) both;
 }
 dialog:is(.mg-dialog,.palette,.rail-switcher-dialog,.sheet,.notice-center,.power-confirm)::backdrop {
   background:var(--bg-scrim);
-  animation:interaction-scrim .22s ease both;
-}
-/* The browser's native customizable picker handles top-layer positioning,
-   keyboard selection, fieldset disabled state, typeahead and form submission.
-   Older browsers and touch/forced-colors keep the existing native select. */
-@supports (appearance: base-select) {
-  @media (hover:hover) and (pointer:fine) and (forced-colors:none) {
-    .fleet .manage-workspace .mg-select select { appearance:base-select; }
-    /* biome-ignore lint/correctness/noUnknownPseudoElement: native customizable select pseudo-element, feature-gated above. */
-    .mg-select select::picker-icon { display:none; }
-    /* biome-ignore lint/correctness/noUnknownPseudoElement: native customizable select picker, feature-gated above. */
-    .mg-select select::picker(select) {
-      appearance:base-select;
-      border:1px solid var(--interaction-edge);
-      border-radius:13px;
-      padding:5px;
-      margin-block:5px;
-      background:var(--interaction-plane);
-      color:var(--interaction-ink);
-      box-shadow:var(--interaction-shadow);
-      max-height:min(45dvh,360px);
-      overflow:auto;
-      animation:interaction-enter .2s var(--interaction-ease) both;
-    }
-    .mg-select select option {
-      display:flex; align-items:center; gap:10px; min-height:44px;
-      border-radius:8px; padding:10px 12px; color:var(--interaction-ink);
-    }
-    .mg-select select option:is(:hover,:focus-visible,:checked) { background:var(--interaction-wash); }
-    /* biome-ignore lint/correctness/noUnknownPseudoElement: native option selection marker, feature-gated above. */
-    .mg-select select option::checkmark { color:var(--interaction-accent); order:1; margin-inline-start:auto; font-weight:700; }
-    .mg-select:has(select:open) .mg-select-chevron { transform:translateY(-50%) rotate(180deg); }
-    .mg-select-chevron { transition:transform .2s var(--interaction-ease); }
-  }
+  animation:tp-fade-in var(--dur-base) ease both;
 }
 .notice-center {
   position:fixed; inset:64px 12px auto auto; margin:0;
@@ -94,7 +43,7 @@ dialog:is(.mg-dialog,.palette,.rail-switcher-dialog,.sheet,.notice-center,.power
   min-width:44px; min-height:44px; padding:8px 12px; border:1px solid var(--interaction-edge);
   border-radius:10px; background:var(--interaction-inset); color:var(--interaction-ink);
   display:inline-flex; justify-content:center; align-items:center; gap:6px;
-  transition:background-color .18s ease, border-color .18s ease, transform .15s ease;
+  transition:background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, transform .15s ease;
 }
 .notice-center button:hover,.notice-card button:hover { background:var(--interaction-wash); }
 .notice-center button:focus-visible,.notice-card button:focus-visible { outline:2px solid var(--interaction-accent); outline-offset:-3px; }
@@ -111,9 +60,9 @@ dialog:is(.mg-dialog,.palette,.rail-switcher-dialog,.sheet,.notice-center,.power
 .notice-feed li[data-outcome=success] > svg { color:var(--ok); }
 .notice-feed li[data-outcome=failure] > svg { color:var(--crit); }
 .notice-row-heading { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; justify-content:space-between; font-size:13px; }
-.notice-row-heading span { color:var(--interaction-soft); text-transform:capitalize; font-size:11px; }
+.notice-row-heading span { color:var(--interaction-soft); text-transform:capitalize; font-size:12px; }
 .notice-feed li p { margin:4px 0 5px; color:var(--interaction-ink); font-size:13px; line-height:1.45; }
-.notice-feed li small { font-size:11px; color:var(--interaction-soft); }
+.notice-feed li small { font-size:12px; color:var(--interaction-soft); }
 .notice-footer { display:flex; padding:12px 16px; border-top:1px solid var(--line-default); gap:12px; align-items:center; background:var(--interaction-inset); }
 .notice-footer small { flex:1; }
 .notice-footer button { white-space:nowrap; font-size:12px; }
@@ -122,9 +71,8 @@ dialog:is(.mg-dialog,.palette,.rail-switcher-dialog,.sheet,.notice-center,.power
   pointer-events:auto; position:relative; display:grid; grid-template-columns:24px minmax(0,1fr) auto; align-items:center;
   gap:10px; padding:14px; overflow:hidden; border:1px solid var(--interaction-edge);
   background:var(--interaction-plane); color:var(--interaction-ink); box-shadow:var(--interaction-shadow);
-  border-radius:14px; animation:interaction-enter .26s var(--interaction-ease) both;
+  border-radius:14px; animation:tp-toast-in var(--dur-base) var(--interaction-ease) both;
 }
-.notice-card > svg { color:var(--ok); }
 .notice-card[data-tone=error] > svg { color:var(--crit); }
 .notice-card strong { font-size:13px; }
 .notice-card p { margin:4px 0 0; line-height:1.4; font-size:12px; overflow-wrap:anywhere; color:var(--interaction-soft); }
@@ -156,7 +104,7 @@ dialog:is(.mg-dialog,.palette,.rail-switcher-dialog,.sheet,.notice-center,.power
 .power-confirm form { display:grid; gap:12px; padding:20px; }
 .power-confirm-heading { display:flex; gap:13px; align-items:center; border-bottom:1px solid var(--interaction-edge); padding-bottom:14px; }
 .power-confirm-heading h2 { font-size:20px; margin:3px 0 0; line-height:1.3; overflow-wrap:anywhere; }
-.power-confirm-heading small { color:var(--interaction-accent); font-size:10px; letter-spacing:.14em; font-weight:700; }
+.power-confirm-heading small { color:var(--interaction-accent); font-size:12px; letter-spacing:.14em; font-weight:700; }
 .power-confirm[data-power-action="kill"] .notice-icon,
 .power-confirm[data-power-action="stop"] .notice-icon { color:var(--crit); background:var(--crit-soft); border-color:var(--crit); }
 .fleet .power-confirm form > button[type=submit] { background:var(--interaction-accent); color:var(--interaction-inset); border:1px solid var(--interaction-edge); font-weight:650; }

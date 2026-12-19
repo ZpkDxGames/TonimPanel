@@ -1,35 +1,14 @@
+import { go } from "../components/Link";
 import { Select } from "../components/primitives/Select";
 import { trapTab } from "../components/primitives/focus";
-import {
-	powerAllowed,
-	type PowerIntent,
-} from "../components/primitives/CommandPalette";
+import type { PowerIntent } from "../components/primitives/CommandPalette";
 import { z } from "zod";
 import { usePins, pin } from "../stores/pins";
 import { useStream } from "../stores/telemetry";
-import { limits, severity, sustained } from "./readings";
-import {
-	LayoutDashboard,
-	Terminal,
-	Users,
-	Globe,
-	Folder,
-	Settings2,
-	Power,
-	RotateCw,
-	OctagonX,
-	Server as Rack,
-} from "lucide-react";
+
 import { useQuery } from "@tanstack/react-query";
-import {
-	lazy,
-	Suspense,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
-import { request } from "../api/request";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { RequestError, request } from "../api/request";
 import { ApiInstanceList, ApiInstanceSummary, Roster } from "../contracts";
 import Console from "./Console";
 import { FleetDeck } from "../fleet/FleetDeck";
@@ -42,48 +21,6 @@ const Mods = lazy(() => import("./Mods"));
 const Settings = lazy(() => import("./Settings"));
 const Players = lazy(() => import("./Players"));
 type Server = ReturnType<typeof ApiInstanceSummary.parse>;
-const desktopPowerActions = {
-	restart: { label: "Restart", Icon: RotateCw },
-	stop: { label: "Stop", Icon: Power },
-	kill: { label: "Kill…", Icon: OctagonX },
-} as const;
-
-function DesktopPowerButton({
-	action,
-	disabled,
-	onClick,
-}: {
-	action: keyof typeof desktopPowerActions;
-	disabled: boolean;
-	onClick: () => void;
-}) {
-	const { label, Icon } = desktopPowerActions[action];
-	const [dismissed, setDismissed] = useState(false);
-	return (
-		<span className="power-icon" data-action={action}>
-			<button
-				type="button"
-				className="power-icon-button"
-				aria-label={label}
-				disabled={disabled}
-				onClick={onClick}
-				onBlur={() => setDismissed(false)}
-				onMouseEnter={() => setDismissed(false)}
-				onKeyDown={(event) => {
-					if (event.key === "Escape") setDismissed(true);
-				}}
-			>
-				<Icon size={18} aria-hidden="true" />
-			</button>
-			{!dismissed && (
-				<span className="power-icon-tooltip" aria-hidden="true">
-					{label}
-				</span>
-			)}
-		</span>
-	);
-}
-
 export async function submit(path: string, body: unknown) {
 	return request(`/api/instances${path}`, {
 		method: "POST",
@@ -91,45 +28,31 @@ export async function submit(path: string, body: unknown) {
 		body: JSON.stringify(body),
 	});
 }
-function go(path: string) {
-	history.pushState(null, "", path);
-	window.scrollTo(0, 0);
-	window.dispatchEvent(new PopStateEvent("popstate"));
-}
-function Link(
-	props: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string },
-) {
-	return (
-		<a
-			{...props}
-			aria-current={location.pathname === props.href ? "page" : undefined}
-			href={props.href}
-			onClick={(e) => {
-				if (
-					e.button === 0 &&
-					!e.metaKey &&
-					!e.ctrlKey &&
-					!e.shiftKey &&
-					!e.altKey
-				) {
-					e.preventDefault();
-					go(props.href);
-				}
-			}}
-		/>
-	);
-}
 export default function Instances({
+	inventoryServer,
+	inventoryAt,
 	path,
 	powerIntent,
 	consumePowerIntent,
 }: {
 	path: string;
+	inventoryServer?: Server;
+	inventoryAt: number;
 	powerIntent?: PowerIntent;
 	consumePowerIntent: () => void;
 }) {
 	const [, , id, tab] = path.split("/");
+	// Only the requested server can populate a dashboard while its own GET is in flight.
+	// Keep the original timestamp and withhold actions until the detail response.
+	const preview =
+		(!tab || tab === "dashboard") &&
+		inventoryServer &&
+		inventoryServer.id === id &&
+		Date.now() - inventoryAt <= 5000
+			? inventoryServer
+			: undefined;
 	const query = useQuery({
+		placeholderData: preview ? [preview] : undefined,
 		queryKey: ["instances", id],
 		queryFn: async () =>
 			id
@@ -142,7 +65,17 @@ export default function Instances({
 		refetchInterval: 1500,
 		retry: false,
 	});
-	if (id && query.isError)
+	// A transient read failure must not dispose the only copy of an edit or command.
+	const retained =
+		!!id &&
+		query.isError &&
+		query.data?.[0]?.id === id &&
+		(tab === "settings" || tab === "mods" || tab === "console") &&
+		!(query.error instanceof RequestError && query.error.status < 500);
+	if (
+		id &&
+		((query.isError && !retained) || (query.data && query.data[0]?.id !== id))
+	)
 		return (
 			<p role="alert">
 				Instance state unavailable. Check daemon configuration and session.{" "}
@@ -151,20 +84,29 @@ export default function Instances({
 				</button>
 			</p>
 		);
-	if (id && !query.data) return <p>Reading instances…</p>;
+	if (id && !query.data)
+		return (
+			<div aria-busy="true" className="tp-skeleton">
+				Reading instance…
+			</div>
+		);
 	return (
 		<div className="fleet">
 			{id && query.data?.[0] ? (
 				<Workspace
+					retained={retained}
+					retry={() => void query.refetch()}
 					key={id}
-					sampledAt={query.dataUpdatedAt}
+					checking={query.isPlaceholderData}
+					sampledAt={
+						query.isPlaceholderData ? inventoryAt : query.dataUpdatedAt
+					}
 					powerIntent={powerIntent}
 					consumePowerIntent={consumePowerIntent}
 					server={query.data[0]}
 					consoleOpen={tab === "console"}
 					playersOpen={tab === "players"}
-					section={tab ?? ""}
-					refresh={() => query.refetch()}
+					section={tab === "dashboard" ? "" : (tab ?? "")}
 				/>
 			) : (
 				<Library
@@ -249,6 +191,9 @@ function Library({
 		return !Object.keys(problems).length;
 	}
 	const modal = useRef<HTMLDialogElement>(null);
+	const [discard, setDiscard] = useState(false);
+	const dirty = useRef(false);
+	const [software, setSoftware] = useState("vanilla");
 	const [restart, setRestart] = useState(false);
 	const [search, find] = useState(""),
 		[filter, setFilter] = useState(""),
@@ -258,29 +203,21 @@ function Library({
 		),
 		[error, report] = useState(""),
 		[busy, setBusy] = useState(false);
-	const rows = servers
-		.filter(
-			(s) =>
-				(!filter || s.status === filter) &&
-				s.name.toLowerCase().includes(search.toLowerCase()),
-		)
-		.sort((a, b) => {
-			const priority = [
-				"crashed",
-				"degraded",
-				"starting",
-				"stopping",
-				"restarting",
-				"online",
-				"offline",
-			];
-			return (
-				(sort === "status"
-					? priority.indexOf(a.status) - priority.indexOf(b.status)
-					: 0) || a.name.localeCompare(b.name)
-			);
-		});
 	async function startInstance(instanceId: string) {
+		const row = servers.find((s) => s.id === instanceId);
+		if (
+			starting ||
+			isError ||
+			!row ||
+			row.pid !== null ||
+			!["offline", "crashed"].includes(row.status) ||
+			location.pathname !== "/instances"
+		)
+			return;
+		if (!navigator.onLine || Date.now() - sampledAt > 3500) {
+			report("Refresh the inventory before starting a server.");
+			return;
+		}
 		start(instanceId);
 		report("");
 		try {
@@ -291,7 +228,7 @@ function Library({
 				countdown_seconds: 0,
 				reason: "Owner request",
 			});
-			go(`/instances/${instanceId}`);
+			if (location.pathname === "/instances") go(`/instances/${instanceId}`);
 		} catch {
 			report("Start rejected. Check the server configuration.");
 		} finally {
@@ -299,6 +236,8 @@ function Library({
 		}
 	}
 	function openCreationModal() {
+		report("");
+		setDiscard(false);
 		modal.current?.showModal();
 		modal.current?.querySelector<HTMLInputElement>("input")?.focus();
 	}
@@ -306,7 +245,6 @@ function Library({
 		<>
 			<FleetDeck
 				servers={list}
-				rows={rows}
 				isLoading={isLoading}
 				isStaleError={isError && list !== undefined}
 				isErrorWithoutData={isError && list === undefined}
@@ -329,10 +267,25 @@ function Library({
 				onStartInstance={(instanceId) => void startInstance(instanceId)}
 				onTogglePin={pin}
 				onRetryList={onRetry}
-				NavLink={Link}
 			/>
 			<dialog
 				ref={modal}
+				onCancel={(e) => {
+					if (busy || dirty.current) {
+						e.preventDefault();
+						if (!busy) setDiscard(true);
+					}
+				}}
+				onClose={() => {
+					dirty.current = false;
+					setDiscard(false);
+					setSoftware("vanilla");
+					setRestart(false);
+					setHeap(2);
+					setIssues({});
+					report("");
+					modal.current?.querySelector("form")?.reset();
+				}}
 				aria-modal="true"
 				onKeyDown={trapTab}
 				className="creation floating"
@@ -341,6 +294,9 @@ function Library({
 				<h2 id="new-title">New instance</h2>
 				<form
 					id="create"
+					onChange={() => {
+						dirty.current = true;
+					}}
 					noValidate
 					onBlur={(e) => {
 						if (e.target instanceof HTMLInputElement)
@@ -348,7 +304,13 @@ function Library({
 					}}
 					onSubmit={async (e) => {
 						e.preventDefault();
-						if (busy) return;
+						if (busy || discard || location.pathname !== "/instances") return;
+						if (isError || !navigator.onLine || Date.now() - sampledAt > 3500) {
+							report(
+								"Waiting for a fresh inventory. Check your connection and try again.",
+							);
+							return;
+						}
 						const f = new FormData(e.currentTarget);
 						if (!validate(e.currentTarget)) return;
 						setBusy(true);
@@ -369,7 +331,8 @@ function Library({
 									auto_restart: f.has("restart"),
 								}),
 							);
-							go(`/instances/${item.id}`);
+							if (location.pathname === "/instances")
+								go(`/instances/${item.id}`);
 						} catch {
 							report(
 								"Creation failed. Check the ID, port, memory limits and directory availability.",
@@ -410,7 +373,11 @@ function Library({
 							id="java-software"
 							name="software"
 							label="Java software"
-							defaultValue="vanilla"
+							value={software}
+							onValue={(v) => {
+								dirty.current = true;
+								setSoftware(v);
+							}}
 							disabled={busy}
 							options={[
 								"vanilla",
@@ -540,14 +507,31 @@ function Library({
 					{error && <p role="alert">{error}</p>}
 				</form>
 				<footer>
-					<button type="button" onClick={() => modal.current?.close()}>
-						Cancel
-					</button>
+					{discard ? (
+						<>
+							<button type="button" onClick={() => setDiscard(false)}>
+								Keep editing
+							</button>
+							<button type="button" onClick={() => modal.current?.close()}>
+								Discard changes
+							</button>
+						</>
+					) : (
+						<button
+							type="button"
+							disabled={busy}
+							onClick={() =>
+								dirty.current ? setDiscard(true) : modal.current?.close()
+							}
+						>
+							Cancel
+						</button>
+					)}
 					<button
 						className="primary"
 						type="submit"
 						form="create"
-						disabled={busy}
+						disabled={busy || discard}
 					>
 						{busy ? "Creating…" : "Create instance"}
 					</button>
@@ -557,6 +541,9 @@ function Library({
 	);
 }
 function Workspace({
+	checking,
+	retained,
+	retry,
 	powerIntent,
 	consumePowerIntent,
 	sampledAt,
@@ -564,130 +551,26 @@ function Workspace({
 	consoleOpen,
 	playersOpen,
 	section,
-	refresh,
 }: {
 	powerIntent?: PowerIntent;
 	consumePowerIntent: () => void;
 	sampledAt: number;
 	server: Server;
+	checking: boolean;
+	retained: boolean;
+	retry: () => void;
 	consoleOpen: boolean;
 	playersOpen: boolean;
 	section: string;
-	refresh: () => Promise<unknown>;
 }) {
-	const [holding, setHolding] = useState(false);
-	const [pending, ask] = useState(""),
-		[busy, setBusy] = useState(false),
-		[error, report] = useState(""),
-		[copied, copy] = useState(false);
-	const dialog = useRef<HTMLDialogElement>(null),
-		identityRef = useRef<HTMLElement>(null),
-		timer = useRef<number | undefined>(undefined),
-		lock = useRef(false);
-	useEffect(() => {
-		if (!consoleOpen) return;
-		const el = identityRef.current;
-		const fleetEl = el?.closest<HTMLElement>(".fleet");
-		if (!el || !fleetEl) return;
-		const headerEl = document.querySelector<HTMLElement>(".workspace > header");
-		const sync = () => {
-			const headerH = headerEl
-				? Math.ceil(headerEl.getBoundingClientRect().height)
-				: 0;
-			const identityH =
-				getComputedStyle(el).position === "sticky"
-					? Math.ceil(el.getBoundingClientRect().height)
-					: 0;
-			fleetEl.style.setProperty("--header-offset", `${headerH}px`);
-			fleetEl.style.setProperty(
-				"--console-sticky-top",
-				`${headerH + identityH}px`,
-			);
-		};
-		sync();
-		const ro = new ResizeObserver(sync);
-		ro.observe(el);
-		if (headerEl) ro.observe(headerEl);
-		window.addEventListener("resize", sync);
-		return () => {
-			ro.disconnect();
-			window.removeEventListener("resize", sync);
-			fleetEl.style.removeProperty("--header-offset");
-			fleetEl.style.removeProperty("--console-sticky-top");
-		};
-	}, [consoleOpen]);
-	const cancel = useCallback(() => {
-		setHolding(false);
-		clearTimeout(timer.current);
-		timer.current = undefined;
-	}, []);
-	useEffect(() => {
-		if (s.pid === null || pending !== "kill") cancel();
-		window.addEventListener("blur", cancel);
-		return () => {
-			cancel();
-			window.removeEventListener("blur", cancel);
-		};
-	}, [cancel, s.pid, pending]);
-	useEffect(() => {
-		if (pending)
-			dialog.current
-				?.querySelector<HTMLButtonElement>('button[type="button"]:last-child')
-				?.focus();
-	}, [pending]);
-	useEffect(() => {
-		if (!powerIntent || powerIntent.id !== s.id) return;
-		if (Date.now() - powerIntent.issuedAt > 5000) {
-			consumePowerIntent();
-			report("Power review expired. Open the command again.");
-			return;
-		}
-		if (Date.now() - sampledAt > 3500) return;
-		consumePowerIntent();
-		if (busy || !powerAllowed(s.pid, s.status, powerIntent.action)) {
-			report("Power action unavailable for current server state.");
-			return;
-		}
-		ask(powerIntent.action);
-		dialog.current?.showModal();
-	}, [powerIntent, s.id, s.pid, s.status, sampledAt, busy, consumePowerIntent]);
 	const base = `/instances/${s.id}`,
-		alive = s.pid !== null,
 		crash = s.last_crash;
-	async function act(action: string, countdown = 0) {
-		if (lock.current) return;
-		lock.current = true;
-		setBusy(true);
-		report("");
-		ask("");
-		dialog.current?.close();
-		try {
-			await submit(`/${s.id}/action`, {
-				action,
-				confirm: true,
-				confirm_name: null,
-				countdown_seconds: countdown,
-				reason: "Owner request",
-			});
-		} catch {
-			report(
-				"Action rejected. Check server state, trusted Java path and server.jar.",
-			);
-		} finally {
-			await refresh();
-			lock.current = false;
-			setBusy(false);
-		}
-	}
-	function hold() {
-		if (pending !== "kill" || !dialog.current?.open || !alive || busy) return;
-		setHolding(true);
-		if (timer.current === undefined)
-			timer.current = window.setTimeout(() => void act("kill"), 1500);
-	}
+	const cores = useStream((st) =>
+		st.stale ? null : st.sample?.payload.cpu.core_count,
+	);
 	const roster = useQuery({
 		queryKey: ["roster", s.id, s.pid],
-		enabled: !consoleOpen && s.capabilities.management_protocol,
+		enabled: !consoleOpen && !retained && s.capabilities.management_protocol,
 		queryFn: async () => Roster.parse(await request(`/api${base}/players`)),
 		refetchInterval: 2000,
 		retry: false,
@@ -696,42 +579,6 @@ function Workspace({
 		s.capabilities.management_protocol && !roster.isError
 			? roster.data
 			: undefined;
-	const r = s.resources;
-	const tabs = useRef<HTMLElement>(null);
-	useEffect(() => {
-		const nav = tabs.current;
-		if (!nav) return;
-		const current = Array.from(nav.querySelectorAll("a")).find(
-			(link) => link.pathname === (section ? `${base}/${section}` : base),
-		);
-		if (!current) return;
-		function measure() {
-			if (!nav || !current) return;
-			nav.style.setProperty("--tab-x", `${current.offsetLeft}px`);
-			nav.style.setProperty("--tab-w", `${current.offsetWidth}px`);
-		}
-		if (nav.scrollWidth > nav.clientWidth)
-			nav.scrollLeft +=
-				current.getBoundingClientRect().left - nav.getBoundingClientRect().left;
-		measure();
-		const observer = new ResizeObserver(measure);
-		observer.observe(nav);
-		observer.observe(current);
-		return () => observer.disconnect();
-	}, [section, base]);
-	const more = useRef<HTMLDialogElement>(null);
-	const cores = useStream((st) => st.sample?.payload.cpu.core_count);
-	const level = severity(r.cpu_percent, ...limits.cpu);
-	const [cpu, setCpu] = useState({ from: sampledAt, last: sampledAt, level });
-	useEffect(() => {
-		setCpu((old) => sustained(old, sampledAt, level));
-	}, [sampledAt, level]);
-	const memory = severity(
-		r.ram_used_bytes === null || !r.ram_allocated_bytes
-			? null
-			: (100 * r.ram_used_bytes) / r.ram_allocated_bytes,
-		...limits.memory,
-	);
 	const [last, remember] = useState<{
 		pid: number | null;
 		at: number;
@@ -743,332 +590,17 @@ function Workspace({
 		else if (!s.pid) remember(undefined);
 	}, [sampledAt, s.capabilities.deep_metrics_adapter, s.game_metrics, s.pid]);
 	const stale =
-		!s.capabilities.deep_metrics_adapter && last && last.pid === s.pid && alive
+		!s.capabilities.deep_metrics_adapter &&
+		last &&
+		last.pid === s.pid &&
+		s.pid !== null
 			? last
 			: undefined;
-	const sustainedCpu = cpu.last - cpu.from >= limits.duration ? cpu.level : "";
-
-	const addressButton = (
-		<button
-			type="button"
-			onClick={async (event) => {
-				const chip = event.currentTarget;
-				try {
-					await navigator.clipboard.writeText(s.address);
-				} catch {
-					const range = document.createRange();
-					range.selectNodeContents(chip.firstChild ?? chip);
-					const sel = window.getSelection();
-					sel?.removeAllRanges();
-					sel?.addRange(range);
-					return;
-				}
-				copy(true);
-				setTimeout(() => copy(false), 1600);
-			}}
-		>
-			{s.address}{" "}
-			<span aria-live="polite" style={{ width: "7ch" }}>
-				{copied ? "Copied" : "Copy"}
-			</span>
-		</button>
-	);
-
-	const desktopPower = (
-		<div className="tools power desktopPower">
-			{!alive && s.status !== "restarting" && (
-				<button
-					type="button"
-					className="primary"
-					disabled={busy}
-					onClick={() => act("start")}
-				>
-					Start
-				</button>
-			)}
-			{alive && (
-				<>
-					{(s.status === "starting"
-						? (["stop"] as const)
-						: (["restart", "stop"] as const)
-					).map((action) => (
-						<DesktopPowerButton
-							key={action}
-							action={action}
-							disabled={busy || ["stopping", "restarting"].includes(s.status)}
-							onClick={() => {
-								ask(action);
-								if (s.players.online !== 0) dialog.current?.showModal();
-							}}
-						/>
-					))}
-					<DesktopPowerButton
-						action="kill"
-						disabled={busy}
-						onClick={() => {
-							ask("kill");
-							dialog.current?.showModal();
-						}}
-					/>
-					<small>Force kill discards unsaved world changes.</small>
-				</>
-			)}
-		</div>
-	);
-
-	const mobileQuick = (
-		<div className={consoleOpen ? "mobilePower" : "quick"}>
-			{!consoleOpen && (
-				<>
-					{!alive && s.status !== "restarting" && (
-						<button
-							type="button"
-							className="primary"
-							disabled={busy}
-							onClick={() => act("start")}
-						>
-							Start
-						</button>
-					)}
-					{["online", "degraded"].includes(s.status) && (
-						<button
-							type="button"
-							disabled={busy}
-							onClick={() => {
-								ask("restart");
-								dialog.current?.showModal();
-							}}
-						>
-							Restart
-						</button>
-					)}
-					{["starting", "stopping", "restarting"].includes(s.status) && (
-						<span>{s.status}</span>
-					)}
-					<Link href={`${base}/console`}>
-						{s.status === "crashed" ? "Crash log" : "Console"}
-					</Link>
-					{section !== "worlds" && s.status === "online" && (
-						<Link href={`${base}/worlds`}>Back up</Link>
-					)}
-				</>
-			)}
-			<button type="button" onClick={() => more.current?.showModal()}>
-				{consoleOpen ? "Power & sections" : "Sections"}
-			</button>
-		</div>
-	);
-
-	const sectionsSheet = (
-		<dialog className="sheet" ref={more} aria-label="Instance sections">
-			<h2>{s.name}</h2>
-			<button type="button" onClick={() => more.current?.close()}>
-				Close
-			</button>
-			<div className="tiles">
-				{["Dashboard", "Console", "Players", "Worlds", "Mods", "Settings"].map(
-					(t) => (
-						<button
-							type="button"
-							key={t}
-							onClick={() => {
-								more.current?.close();
-								go(`${base}${t === "Dashboard" ? "" : `/${t.toLowerCase()}`}`);
-							}}
-						>
-							{t === "Mods" ? "Mods & files" : t}
-						</button>
-					),
-				)}
-			</div>
-			{consoleOpen && !alive && s.status !== "restarting" && (
-				<button
-					type="button"
-					disabled={busy}
-					onClick={() => {
-						more.current?.close();
-						void act("start");
-					}}
-				>
-					Start
-				</button>
-			)}
-			{alive && (
-				<fieldset>
-					<legend>Power · unsaved changes may be lost</legend>
-					{["restart", "stop", "kill"]
-						.filter(
-							(a) =>
-								a === "kill" ||
-								(!["stopping", "restarting"].includes(s.status) &&
-									(a !== "restart" || s.status !== "starting")),
-						)
-						.map((a) => (
-							<button
-								key={a}
-								type="button"
-								disabled={busy}
-								onClick={() => {
-									more.current?.close();
-									ask(a);
-									dialog.current?.showModal();
-								}}
-							>
-								{a === "kill" ? "Kill…" : a === "restart" ? "Restart" : "Stop"}
-							</button>
-						))}
-				</fieldset>
-			)}
-		</dialog>
-	);
-
-	const inlineConfirm =
-		pending && pending !== "kill" && s.players.online === 0 ? (
-			<div>
-				<span className="confirm-target">{`${s.name} · 0 online`}</span>
-				<button type="button" onClick={() => act(pending)}>
-					Confirm {pending}
-				</button>
-				<button type="button" onClick={() => ask("")}>
-					Cancel
-				</button>
-			</div>
-		) : null;
-
-	const confirmDialog = (
-		<dialog
-			className="power-confirm"
-			onKeyDown={trapTab}
-			aria-modal="true"
-			aria-label={pending ? `Confirm ${pending} · ${s.name}` : "Confirm action"}
-			data-power-action={pending}
-			onClose={() => ask("")}
-			ref={dialog}
-			onCancel={() => ask("")}
-		>
-			<form
-				key={pending}
-				onSubmit={(e) => {
-					e.preventDefault();
-					const f = new FormData(e.currentTarget);
-					if (pending !== "kill" || f.get("name") === s.name)
-						void act(pending, Number(f.get("delay")));
-				}}
-			>
-				<div className="power-confirm-heading">
-					<span className="notice-icon">
-						<Power size={23} aria-hidden="true" />
-					</span>
-					<div>
-						<small>POWER ACTION</small>
-						<h2>
-							{pending ? `Confirm ${pending} · ${s.name}` : "Confirm action"}
-						</h2>
-					</div>
-				</div>
-				{pending === "kill" ? (
-					<>
-						<p>Unsaved world changes will be lost.</p>
-						<button
-							type="button"
-							disabled={busy}
-							className={holding ? "holding" : undefined}
-							onPointerDown={(e) => {
-								if (e.button === 0) hold();
-							}}
-							onPointerLeave={cancel}
-							onPointerUp={cancel}
-							onPointerCancel={cancel}
-							onBlur={cancel}
-							onKeyDown={(e) => {
-								if ([" ", "Enter"].includes(e.key)) {
-									e.preventDefault();
-									if (!e.repeat) hold();
-								}
-							}}
-							onKeyUp={cancel}
-						>
-							Hold Kill · 1.5s
-						</button>
-						<label>
-							Type {s.name} to force exit
-							<input name="name" autoComplete="off" required />
-						</label>
-					</>
-				) : (
-					<>
-						<p>
-							{s.players.online === null
-								? "Player count unavailable"
-								: `${s.players.online} online`}
-						</p>
-						<label>
-							Countdown seconds
-							<input
-								type="number"
-								min={0}
-								max={300}
-								defaultValue={s.software === "velocity" ? 0 : 30}
-								disabled={s.software === "velocity"}
-								name="delay"
-								required
-							/>
-						</label>
-					</>
-				)}
-				<button type="submit">Confirm {pending}</button>
-				<button
-					type="button"
-					onClick={() => {
-						ask("");
-						dialog.current?.close();
-					}}
-				>
-					Cancel
-				</button>
-			</form>
-		</dialog>
-	);
-
-	const tabsNav = (
-		<nav
-			ref={tabs}
-			className="segments tp-instance-tabs"
-			aria-label="Instance tabs"
-		>
-			<Link href="/instances">
-				<Rack size={16} />
-				Library
-			</Link>
-			<Link href={base}>
-				<LayoutDashboard size={16} />
-				Dashboard
-			</Link>
-			<Link href={`${base}/console`}>
-				<Terminal size={16} />
-				Console
-			</Link>
-			<Link href={`${base}/players`}>
-				<Users size={16} />
-				Players
-			</Link>
-			<Link href={`${base}/worlds`}>
-				<Globe size={16} />
-				Worlds &amp; backups
-			</Link>
-			<Link href={`${base}/mods`}>
-				<Folder size={16} />
-				Mods &amp; files
-			</Link>
-			<Link href={`${base}/settings`}>
-				<Settings2 size={16} />
-				Settings
-			</Link>
-		</nav>
-	);
-
 	const crashDetails = crash ? (
-		<details open={Boolean(section) && s.status === "crashed"}>
+		<details
+			open={consoleOpen && s.status === "crashed"}
+			className="crash-report"
+		>
 			<summary>
 				Last crash
 				{!section && crash.exit_code !== null
@@ -1089,69 +621,54 @@ function Workspace({
 			>
 				Copy report
 			</button>
-			{s.status === "crashed" && (
-				<button
-					type="button"
-					className="primary"
-					disabled={busy}
-					onClick={() => act("start")}
-				>
-					Restart
-				</button>
-			)}
 		</details>
 	) : null;
-
-	if (!section) {
-		return (
-			<InstanceDeck
-				server={s}
-				sampledAt={sampledAt}
-				liveRoster={live}
-				cores={cores}
-				memorySeverity={memory}
-				cpuSustainedSeverity={sustainedCpu}
-				staleAdapter={stale}
-				errorMessage={error}
-				addressSlot={addressButton}
-				desktopPowerSlot={desktopPower}
-				inlineConfirmSlot={inlineConfirm}
-				mobileQuickSlot={mobileQuick}
-				sectionsSheetSlot={sectionsSheet}
-				confirmDialogSlot={confirmDialog}
-				tabsSlot={tabsNav}
-				crashSlot={crashDetails}
-				identityRef={identityRef}
-				NavLink={Link}
-			/>
-		);
-	}
-
+	const proxy = s.software === "velocity";
 	return (
 		<>
 			<InstanceHeader
+				checking={checking}
 				server={s}
-				section={section}
-				errorMessage={error}
-				addressSlot={addressButton}
-				desktopPowerSlot={desktopPower}
-				inlineConfirmSlot={inlineConfirm}
-				mobileQuickSlot={mobileQuick}
-				sectionsSheetSlot={sectionsSheet}
-				confirmDialogSlot={confirmDialog}
-				tabsSlot={tabsNav}
-				identityRef={identityRef}
-				NavLink={Link}
+				retained={retained}
+				{...{ section, sampledAt, powerIntent, consumePowerIntent }}
 			/>
+			{retained && (
+				<div role="alert" className="tp-recovery">
+					Server state unavailable. Drafts are kept and writes are locked.
+					<button type="button" onClick={retry}>
+						Retry
+					</button>
+				</div>
+			)}
+			{crashDetails}
+			{(!section || section === "dashboard") && (
+				<InstanceDeck
+					server={s}
+					sampledAt={sampledAt}
+					cores={cores}
+					staleAdapter={stale}
+					liveRoster={live}
+				/>
+			)}
 			<Suspense fallback={<p>Loading workspace…</p>}>
-				{section === "worlds" && (
+				{proxy && (playersOpen || section === "worlds") && (
+					<section className="tp-panel">
+						<h2>Velocity proxy</h2>
+						<p>
+							{playersOpen
+								? "The proxy has no Management Protocol roster. Check a backend server."
+								: "Worlds and backups belong to backend servers. This proxy has no world directory."}
+						</p>
+					</section>
+				)}
+				{!proxy && section === "worlds" && (
 					<Worlds
 						base={`/api${base}`}
 						name={s.name}
-						offline={s.status === "offline"}
+						offline={s.status === "offline" && s.pid === null}
 					/>
 				)}
-				{section === "mods" && <Mods base={`/api${base}`} />}
+				{section === "mods" && <Mods locked={retained} base={`/api${base}`} />}
 				{section === "settings" &&
 					(s.software === "velocity" ? (
 						<section className="server">
@@ -1164,10 +681,14 @@ function Workspace({
 							<p>Configure routing in velocity.toml on the host.</p>
 						</section>
 					) : (
-						<Settings isPublic={s.exposure === "public"} base={`/api${base}`} />
+						<Settings
+							locked={retained}
+							isPublic={s.exposure === "public"}
+							base={`/api${base}`}
+						/>
 					))}
 			</Suspense>
-			{playersOpen && (
+			{!proxy && playersOpen && (
 				<Suspense fallback={<p>Loading players…</p>}>
 					<Players
 						base={`/api${base}`}
@@ -1176,12 +697,17 @@ function Workspace({
 					/>
 				</Suspense>
 			)}
-			{crashDetails}
 			{consoleOpen && (
 				<Console
-					key={s.id}
+					key={`${s.id}:${s.pid}`}
 					id={s.id}
-					enabled={["online", "degraded"].includes(s.status)}
+					name={s.name}
+					sampledAt={sampledAt}
+					enabled={
+						!retained &&
+						s.pid !== null &&
+						["online", "degraded"].includes(s.status)
+					}
 				/>
 			)}
 		</>

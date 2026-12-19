@@ -22,7 +22,7 @@ import {
 
 const metrics = {
 	CPU: {
-		question: "How has CPU load changed?",
+		question: "How has host CPU utilization changed?",
 		unit: "%",
 		divisor: 1,
 		series: [
@@ -32,7 +32,7 @@ const metrics = {
 		],
 	},
 	RAM: {
-		question: "How much RAM was in use?",
+		question: "How much host OS RAM was in use?",
 		unit: "GiB",
 		divisor: 2 ** 30,
 		series: [
@@ -76,7 +76,7 @@ function History() {
 	const marks = q.data?.markers ?? [];
 	const wideRange = range === "24h" || range === "7d";
 	return (
-		<section className="card">
+		<section className="tp-panel ops-history">
 			<h2>{config.question}</h2>
 			<label htmlFor="history-metric">
 				Historical metric
@@ -178,6 +178,7 @@ function History() {
 									stroke="var(--text-2)"
 								/>
 								<Tooltip
+									isAnimationActive={false}
 									labelFormatter={(value) =>
 										`${historyTick(Number(value), true)} UTC`
 									}
@@ -250,7 +251,7 @@ function History() {
 						<div className="table-wrap">
 							<table>
 								<caption>
-									{metric} ({config.unit})
+									Host {metric === "RAM" ? "OS RAM" : metric} ({config.unit})
 								</caption>
 								<thead>
 									<tr>
@@ -260,7 +261,7 @@ function History() {
 									</tr>
 								</thead>
 								<tbody>
-									{q.data.points.map((p) => (
+									{points.map((p) => (
 										<tr key={p.timestamp}>
 											<td>{p.timestamp}</td>
 											{config.series.map(([key]) => (

@@ -95,7 +95,7 @@ export type EngineStripModel =
 			mode: "metrics";
 			isStale: boolean;
 			staleAgeSeconds: number | null;
-			targetTps: number;
+			targetTps: number | null;
 			tiles: readonly EngineTile[];
 	  };
 
@@ -214,8 +214,7 @@ export function selectInstanceHeaderActions(
 	if (heroPlan.mode === "start") {
 		return {
 			...heroPlan,
-			secondaryLabel:
-				server.status === "crashed" ? "Crash log" : "Console",
+			secondaryLabel: server.status === "crashed" ? "Crash log" : "Console",
 			statusHint:
 				section === "worlds" && server.status === "offline"
 					? "Offline · ready for consistent backup or world restore."
@@ -255,6 +254,7 @@ export function formatInstanceUptime(
 	};
 }
 
+/** Legacy model retained for the original regression suite only. The live UI uses memoryReadout. */
 export function describeInstanceMemory(
 	resources: InstanceSummary["resources"],
 	status: InstanceSummary["status"],
@@ -375,7 +375,7 @@ export function describeInstanceCpu(
 		secondaryBasis:
 			normalizedPct === null
 				? "Host capacity not available"
-				: "Ring: share of total CPU capacity",
+				: "Share of total CPU capacity",
 		severityLabel:
 			sustainedLevel === "Warning" || sustainedLevel === "Critical"
 				? sustainedLevel
@@ -492,7 +492,7 @@ export function describeEngineStrip(
 		? Math.max(0, Math.floor((sampledAt - staleSnapshot.at) / 1000))
 		: null;
 	const values = staleSnapshot?.metrics ?? server.game_metrics;
-	const targetTps = values.configured_tick_rate || 20;
+	const targetTps = values.configured_tick_rate || null;
 
 	const rawEntries: readonly [EngineTile["key"], number | null][] = [
 		["TPS", values.tps],
@@ -517,7 +517,11 @@ export function describeEngineStrip(
 				? "Not collected"
 				: isStale
 					? "Retained sample"
-					: severity || "Nominal";
+					: key === "Chunks" || key === "Entities"
+						? "Collected"
+						: !targetTps
+							? "Target unknown"
+							: severity || "Nominal";
 		return { key, displayValue, caption, severity };
 	});
 

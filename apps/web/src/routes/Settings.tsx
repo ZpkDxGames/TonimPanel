@@ -1,3 +1,6 @@
+import { DraftGuard } from "../components/DraftGuard";
+import { ConfirmDialog } from "../components/primitives/Modal";
+import { RequestError } from "../api/request";
 import { useQuery } from "@tanstack/react-query";
 import {
 	CheckCircle2,
@@ -50,11 +53,13 @@ const help: Record<string, string> = {
 	"allow-flight": "Allow flight without a server kick",
 };
 export default function Settings({
+	locked,
 	base,
 	isPublic,
 }: {
 	base: string;
 	isPublic: boolean;
+	locked: boolean;
 }) {
 	const q = useQuery({
 		queryKey: [base, "settings"],
@@ -64,25 +69,31 @@ export default function Settings({
 	});
 	const [edits, edit] = useState<Record<string, string>>({}),
 		[agree, accept] = useState(false);
+	const [review, show] = useState(false);
+	const [original, begin] = useState<ReturnType<typeof FileSettings.parse>>();
 	const form = useRef<HTMLFormElement>(null);
 	const { run, busy, status } = useJob(
 		`Server settings · ${base.split("/").at(-1)}`,
+		locked,
 	);
 	useEffect(() => {
 		function key(e: KeyboardEvent) {
 			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
 				e.preventDefault();
-				form.current?.requestSubmit();
+				if (!document.querySelector("dialog[open]"))
+					form.current?.requestSubmit();
 			}
 		}
 		window.addEventListener("keydown", key);
 		return () => window.removeEventListener("keydown", key);
 	}, []);
-	const s = q.data;
-	if (q.isError || !s)
+	const s = original ?? q.data;
+	const conflict = !!original && original.revision !== q.data?.revision;
+	const target = base.split("/").at(-1);
+	if (!s)
 		return (
 			<ManagementWorkspace
-				title="Server settings"
+				title="Server properties"
 				description="Permitted configuration keys"
 				Icon={Settings2}
 			>
@@ -115,15 +126,10 @@ export default function Settings({
 		.map((i) => ({ key: i.key, value: edits[i.key] ?? "" }));
 	return (
 		<ManagementWorkspace
-			title="Server settings"
-			description="Edit permitted configuration keys. Daemon-owned settings stay locked."
+			title="Server properties"
+			description="server.properties · Changes may require a restart."
 			Icon={Settings2}
-			summary={
-				<>
-					<span>{changes.length} unsaved</span>
-					<span>{s.eula ? "License accepted" : "License pending"}</span>
-				</>
-			}
+			summary={<span>{changes.length} unsaved</span>}
 		>
 			{status}
 			<div className="manage-grid tp-settings-status" data-layout="equal">
@@ -147,7 +153,7 @@ export default function Settings({
 							<button
 								type="button"
 								className="manage-primary"
-								disabled={!agree || busy}
+								disabled={!agree || busy || locked}
 								onClick={() =>
 									run(async () => {
 										await send(`${base}/eula`, { accept: true });
@@ -178,16 +184,7 @@ export default function Settings({
 				}}
 				onSubmit={(e) => {
 					e.preventDefault();
-					if (changes.length)
-						void run(async () => {
-							await send(
-								`${base}/settings`,
-								{ revision: s.revision, changes },
-								"PATCH",
-							);
-							edit({});
-							await q.refetch();
-						});
+					if (changes.length && !busy && !review) show(true);
 				}}
 			>
 				<div className="manage-settings-grid">
@@ -196,8 +193,13 @@ export default function Settings({
 							<legend>{title}</legend>
 							{keys.map((key) => {
 								const value = edits[key] ?? values[key] ?? "",
-									change = (v: string) =>
-										edit((current) => ({ ...current, [key]: v }));
+									change = (v: string) => {
+										const next = { ...edits, [key]: v };
+										if (v === values[key]) delete next[key];
+										edit(next);
+										begin(Object.keys(next).length ? s : undefined);
+									};
+								if (!(key in values) || s.locked.includes(key)) return null;
 								const options =
 									key === "gamemode"
 										? ["survival", "creative", "adventure", "spectator"]
@@ -348,21 +350,11 @@ export default function Settings({
 								{changes.length} unsaved{" "}
 								{changes.length === 1 ? "change" : "changes"}
 							</strong>
-							<details className="manage-diff">
-								<summary>Review changes</summary>
-								<ul>
-									{changes.map((i) => (
-										<li key={i.key}>
-											<strong>{settingLabels[i.key] ?? i.key}</strong>
-											<span className="tp-diff-values">
-												<del>{values[i.key] || "(empty)"}</del>
-												<span aria-hidden="true">→</span>
-												<ins>{i.value || "(empty)"}</ins>
-											</span>
-										</li>
-									))}
-								</ul>
-							</details>
+							{conflict && (
+								<strong role="alert">
+									Server file changed. Review both versions before discarding.
+								</strong>
+							)}
 						</div>
 						<div className="manage-change-actions">
 							<button
@@ -373,18 +365,119 @@ export default function Settings({
 										?.querySelector<HTMLInputElement>("#motd")
 										?.setCustomValidity("");
 									edit({});
+									begin(undefined);
+									show(false);
 									void q.refetch();
 								}}
 							>
 								<Undo2 size={16} aria-hidden="true" /> Discard
 							</button>
 							<button type="submit" className="manage-primary" disabled={busy}>
-								<Save size={16} aria-hidden="true" /> Save changes
+								<Save size={16} aria-hidden="true" /> Review changes
 							</button>
 						</div>
 					</div>
 				)}
 			</form>
+			<DraftGuard
+				dirty={!!changes.length}
+				busy={busy}
+				label={`server.properties · ${target}`}
+			/>
+			{review && changes.length > 0 && (
+				<ConfirmDialog
+					title="Review changes"
+					description={`server.properties · ${target}`}
+					close={() => show(false)}
+					busy={busy}
+					footerHint={
+						locked
+							? "Waiting for current server state."
+							: conflict
+								? "Reload the file before saving."
+								: "Saving does not restart the server."
+					}
+					action={
+						<button
+							type="button"
+							disabled={busy || locked || conflict || q.isError}
+							onClick={async () => {
+								if (
+									location.pathname !== `/instances/${target}/settings` ||
+									busy ||
+									conflict
+								)
+									return;
+								const ok = await run(async () => {
+									try {
+										await send(
+											`${base}/settings`,
+											{ revision: s.revision, changes },
+											"PATCH",
+										);
+									} catch (e) {
+										if (e instanceof RequestError && e.status === 409)
+											await q.refetch();
+										throw e;
+									}
+									edit({});
+									begin(undefined);
+									show(false);
+									await q.refetch();
+								}, "Properties saved");
+								if (!ok && q.isError) show(false);
+							}}
+						>
+							{busy ? "Saving…" : "Save changes"}
+						</button>
+					}
+				>
+					{isPublic &&
+						(edits["online-mode"] ?? values["online-mode"]) === "false" && (
+							<p role="alert">
+								Authentication is disabled. Anyone can impersonate a player on
+								this public server.
+							</p>
+						)}
+					{conflict && (
+						<p role="alert">
+							The server file changed. Your edits are preserved.
+						</p>
+					)}
+					{q.isError && (
+						<button type="button" onClick={() => q.refetch()}>
+							Retry reading server file
+						</button>
+					)}
+					<ul className="property-diff">
+						{changes.map((i) => (
+							<li key={i.key}>
+								<strong>{settingLabels[i.key] ?? i.key}</strong>{" "}
+								<code>{i.key}</code>
+								<span className="tp-diff-values">
+									<del>
+										<span className="sr-only">Before </span>
+										{values[i.key] || "(empty)"}
+									</del>
+									<span aria-hidden="true">→</span>
+									<ins>
+										<span className="sr-only">Proposed </span>
+										{i.value || "(empty)"}
+									</ins>
+								</span>
+								{conflict && (
+									<small>
+										Current server value ·{" "}
+										{q.data?.entries.find((v) => v.key === i.key)?.value ??
+											"Unavailable"}
+									</small>
+								)}
+							</li>
+						))}
+					</ul>
+					{status}
+				</ConfirmDialog>
+			)}
 		</ManagementWorkspace>
 	);
 }

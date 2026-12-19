@@ -1,3 +1,9 @@
+import {
+	navigateSafely,
+	handleTraversal,
+	pushPage,
+} from "../components/DraftGuard";
+import { Hint } from "../components/primitives/Hint";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	Activity,
@@ -10,7 +16,14 @@ import {
 	Settings,
 	Terminal,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+	lazy,
+	Suspense,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { RequestError, request } from "../api/request";
 import {
 	CommandPalette,
@@ -42,10 +55,33 @@ import { Login } from "./Login";
 const Audit = lazy(() => import("./Activity"));
 const Preferences = lazy(() => import("./Preferences"));
 const Instances = lazy(() => import("./Instances"));
-const Overview = lazy(() => import("./Overview"));
+import Overview from "./Overview";
 const DaemonHealth = lazy(() =>
 	import("./DaemonHealth").then((m) => ({ default: m.DaemonHealth })),
 );
+// The authenticated workspace stays mounted during a network outage.
+// Its drafts live only in memory and no control remains reachable behind this dialog.
+function NetworkPause() {
+	const ref = useRef<HTMLDialogElement>(null);
+	useLayoutEffect(() => {
+		const el = ref.current;
+		el?.showModal();
+		return () => el?.close();
+	}, []);
+	return (
+		<dialog
+			className="network-pause"
+			aria-labelledby="offline-title"
+			ref={ref}
+			onCancel={(e) => e.preventDefault()}
+		>
+			<h2 id="offline-title">Connection lost</h2>
+			<p>
+				Waiting for your network. Keep this tab open to retain unsaved edits.
+			</p>
+		</dialog>
+	);
+}
 export function App() {
 	const client = useQueryClient();
 	const me = useQuery({
@@ -68,7 +104,7 @@ export function App() {
 	const servers = useQuery({
 		queryKey: ["palette"],
 		enabled: !!me.data,
-		refetchInterval: 10000,
+		refetchInterval: 5000,
 		queryFn: async () => ApiInstanceList.parse(await request("/api/instances")),
 		retry: false,
 	});
@@ -154,7 +190,8 @@ export function App() {
 		document.documentElement.dataset.colorMode = light ? "light" : "dark";
 	}, [light]);
 	useEffect(() => {
-		const change = () => {
+		const change = (event: PopStateEvent) => {
+			if (handleTraversal(event)) return;
 			setPowerIntent(undefined);
 			setPath(location.pathname);
 			setPage(selected());
@@ -188,7 +225,7 @@ export function App() {
 	}, [drawer]);
 	const expired =
 		health.error instanceof RequestError && health.error.status === 401;
-	if (offline)
+	if (offline && !me.data)
 		return (
 			<main className="login">
 				<h1>Offline</h1>
@@ -218,20 +255,21 @@ export function App() {
 				</button>
 			</main>
 		);
-	const navigate = (p: Page, url = routes[p]) => {
-		setPowerIntent(undefined);
-		history.pushState(null, "", url);
-		setPath(location.pathname);
-		setPage(p);
-		dialog.current?.close();
-		drawerRef.current?.close();
-		picker("");
-		window.scrollTo(0, 0);
-	};
+	const navigate = (p: Page, url = routes[p], intent?: PowerIntent) =>
+		navigateSafely(() => {
+			setPowerIntent(intent);
+			pushPage(url);
+			setPath(location.pathname);
+			setPage(p);
+			dialog.current?.close();
+			drawerRef.current?.close();
+			picker("");
+			window.scrollTo(0, 0);
+		});
 	const choices: CommandChoice[] = [
 		...pages.map((p) => ({
 			id: routes[p],
-			title: String(p),
+			title: p === "Instances" ? "Fleet · Instances" : String(p),
 			group: "Views",
 			run: () => navigate(p),
 		})),
@@ -257,8 +295,11 @@ export function App() {
 							title: `Review ${action === "kill" ? "force kill" : action} · ${i.name}`,
 							group: "Power confirmation",
 							run: () => {
-								navigate("Instances", `/instances/${i.id}`);
-								setPowerIntent({ id: i.id, action, issuedAt: Date.now() });
+								navigate("Instances", `/instances/${i.id}`, {
+									id: i.id,
+									action,
+									issuedAt: Date.now(),
+								});
 							},
 						})),
 				)
@@ -280,8 +321,8 @@ export function App() {
 					<a
 						href={routes[p]}
 						key={p}
-						aria-label={p}
-						title={p}
+						aria-label={p === "Instances" ? "Fleet" : p}
+						title={p === "Instances" ? "Fleet" : p}
 						aria-current={p === page ? "page" : undefined}
 						onClick={(e) => {
 							if (!e.metaKey && !e.ctrlKey) {
@@ -291,7 +332,7 @@ export function App() {
 						}}
 					>
 						<Icon size={18} />
-						<span>{p}</span>
+						<span>{p === "Instances" ? "Fleet" : p}</span>
 					</a>
 				);
 			})}
@@ -319,6 +360,8 @@ export function App() {
 	const h = health.isError ? undefined : health.data;
 	return (
 		<NotificationProvider>
+			<Hint />
+			{offline && <NetworkPause />}
 			<div className={`shell ${collapsed ? "compact" : ""}`}>
 				<a href="#content" className="skip">
 					Skip to content
@@ -326,11 +369,10 @@ export function App() {
 				<aside className="desktop-rail">
 					<div className="tp-rail-brand">
 						<Brand />
-						<small>2.0</small>
 					</div>
-					<p className="tp-rail-heading">Infrastructure</p>
+					<p className="tp-rail-heading">Workspace</p>
 					{navigation}
-					<p className="tp-rail-heading">Server workspace</p>
+					<p className="tp-rail-heading">Servers</p>
 					<SidebarServerSwitcher
 						servers={fleet}
 						current={current ?? active?.id}
@@ -371,18 +413,30 @@ export function App() {
 								))}
 						</nav>
 					)}
-					<SidebarHostStatus hostname={h?.hostname} />
+					{page !== "Overview" && <SidebarHostStatus hostname={h?.hostname} />}
 				</aside>
 				<nav className="bottom phone" aria-label="Remote operations">
-					<button type="button" onClick={() => navigate("Instances")}>
+					<button
+						type="button"
+						aria-current={page === "Instances" && !current ? "page" : undefined}
+						onClick={() => navigate("Instances")}
+					>
 						<LayoutDashboard />
 						Fleet
 					</button>
-					<button type="button" onClick={() => shortcut("console")}>
+					<button
+						type="button"
+						aria-current={currentSection === "Console" ? "page" : undefined}
+						onClick={() => shortcut("console")}
+					>
 						<Terminal />
 						Console<small>{active?.name ?? "Choose"}</small>
 					</button>
-					<button type="button" onClick={() => shortcut("worlds")}>
+					<button
+						type="button"
+						aria-current={path.endsWith("/worlds") ? "page" : undefined}
+						onClick={() => shortcut("worlds")}
+					>
 						<History />
 						Backups<small>{active?.name ?? "Choose"}</small>
 					</button>
@@ -437,7 +491,9 @@ export function App() {
 									<span className="crumb-sep" aria-hidden="true">
 										/
 									</span>
-									<strong className="crumb-section">{page}</strong>
+									<strong className="crumb-section">
+										{page === "Instances" ? "Fleet" : page}
+									</strong>
 								</>
 							)}
 						</nav>
@@ -457,6 +513,7 @@ export function App() {
 							}}
 						>
 							<Search />
+							<span className="tp-find">Search</span>
 							<kbd>{navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}</kbd>
 						</button>
 						<NotificationCenter openActivity={() => navigate("Activity")} />
@@ -467,16 +524,13 @@ export function App() {
 							aria-label={`${me.data.username} Sign out`}
 							className="tp-session-button"
 							disabled={busy}
-							onClick={logout}
+							onClick={() => navigateSafely(() => void logout())}
 						>
 							<LogOut />
 							<span>{me.data.username}</span>
 						</button>
 					</header>
 					<main id="content" tabIndex={-1}>
-						{!path.startsWith("/instances/") && page !== "Overview" && (
-							<h1>{page}</h1>
-						)}
 						{error && <p role="alert">{error}</p>}
 						{page === "Activity" || page === "Preferences" ? (
 							<Suspense fallback={<p>Loading…</p>}>
@@ -511,6 +565,10 @@ export function App() {
 						) : page === "Instances" ? (
 							<Suspense fallback={<p>Loading instances…</p>}>
 								<Instances
+									inventoryServer={
+										servers.isError ? undefined : currentInstance
+									}
+									inventoryAt={servers.dataUpdatedAt}
 									path={path}
 									powerIntent={powerIntent}
 									consumePowerIntent={() => setPowerIntent(undefined)}
@@ -519,29 +577,22 @@ export function App() {
 						) : null}
 
 						{page === "Overview" && (
-							<Suspense fallback={<p>Loading overview…</p>}>
-								<Overview
-									ribbon={
-										<DaemonRibbon
-											health={h}
-											failed={health.isError}
-											pending={health.isPending}
-											sampledAt={health.dataUpdatedAt}
-											retry={() => void health.refetch()}
-											openHost={() => navigate("Daemon health")}
-										/>
-									}
-									fleet={servers.isError ? undefined : servers.data?.instances}
-									healthKnown={Boolean(h)}
-									openFleet={(id) =>
-										navigate(
-											"Instances",
-											id ? `/instances/${id}` : "/instances",
-										)
-									}
-									openHost={() => navigate("Daemon health")}
-								/>
-							</Suspense>
+							<Overview
+								ribbon={
+									<DaemonRibbon
+										health={h}
+										failed={health.isError}
+										pending={health.isPending}
+										sampledAt={health.dataUpdatedAt}
+										retry={() => void health.refetch()}
+										openHost={() => navigate("Daemon health")}
+									/>
+								}
+								fleet={servers.data?.instances}
+								failed={servers.isError}
+								sampledAt={servers.dataUpdatedAt}
+								retry={() => void servers.refetch()}
+							/>
 						)}
 					</main>
 				</div>
@@ -581,7 +632,13 @@ export function App() {
 								</button>
 							))}
 							{!fleet.length && (
-								<button type="button" onClick={() => navigate("Instances")}>
+								<button
+									type="button"
+									aria-current={
+										page === "Instances" && !current ? "page" : undefined
+									}
+									onClick={() => navigate("Instances")}
+								>
 									Open fleet
 								</button>
 							)}

@@ -17,7 +17,7 @@
 	--line-subtle: var(--border-subtle);
 	--line-default: var(--border-default);
 	--line-strong: var(--border-strong);
-	--line-control: #64748b;
+	--line-control: #778baa;
 	--specular: rgb(255 255 255 / 0.085);
 
 	--text-1: var(--text-primary);
@@ -34,15 +34,15 @@
 	--ok-soft: rgb(61 220 132 / 0.12);
 	--warn: #ffb938;
 	--warn-soft: rgb(255 185 56 / 0.12);
-	--crit: #ff6b76;
+	--crit: #ff929c;
 	--crit-soft: rgb(255 107 118 / 0.12);
 	--crit-solid: #c4293b;
 	--on-crit: #ffffff;
-	--idle: #8b9ab1;
+	--idle: #a5b5cc;
 	--idle-soft: rgb(139 154 177 / 0.12);
 
 	--series-1: var(--accent-readable); /* primary */
-	--series-2: #8b9cff;
+	--series-2: #b9a7ff;
 	--series-3: #c49bff;
 	--series-4: #a8b5c9;
 	--chart-grid: rgb(148 163 184 / 0.12);
@@ -55,19 +55,19 @@
 [data-color-mode="light"] {
 	color-scheme: light;
 
-	--bg-canvas: #edeef0;
+	--bg-canvas: #f1f4f9;
 	--bg-rail: #f8fafd;
 	--bg-surface: #ffffff;
 	--bg-surface-solid: #ffffff;
 	--bg-elevated: #ffffff;
 	--bg-hover: rgb(15 23 42 / 0.05);
-	--bg-inset: #e6e8eb;
+	--bg-inset: #f5f7fb;
 	--bg-scrim: rgb(15 23 42 / 0.44);
 
 	--line-subtle: rgb(15 23 42 / 0.09);
 	--line-default: rgb(15 23 42 / 0.15);
 	--line-strong: rgb(15 23 42 / 0.28);
-	--line-control: #6b778c;
+	--line-control: #65748b;
 	--specular: rgb(255 255 255 / 0.95);
 
 	--text-1: #0c1322;
@@ -157,14 +157,19 @@
 body {
 	margin: 0;
 	background-color: var(--bg-canvas);
-	background-image: var(--canvas-atmosphere);
-	background-size: 100% 100%, 100% 100%, 24px 24px;
+	background-image: none;
+
 	color: var(--text-1);
 	font: 14px / 1.5 var(--font-sans);
 }
 button,
 input {
 	font: inherit;
+}
+input::placeholder,
+textarea::placeholder {
+	color: var(--text-3);
+	opacity: 1;
 }
 button {
 	display: inline-flex;
@@ -181,18 +186,11 @@ button:hover {
 	background: var(--bg-raised);
 }
 button:disabled {
-	cursor: wait;
+	cursor: not-allowed;
 }
 button svg {
 	width: 18px;
 	height: 18px;
-}
-button:focus-visible,
-a:focus-visible,
-input:focus-visible {
-	outline: 2px solid var(--accent-readable);
-	outline-offset: 2px;
-	box-shadow: var(--shadow-focus);
 }
 .shell {
 	display: grid;
@@ -212,8 +210,7 @@ aside {
 }
 .brand,
 .eyebrow,
-.host,
-.hero output {
+.host {
 	display: flex;
 	align-items: center;
 	gap: var(--s-2);
@@ -293,30 +290,12 @@ h1 {
 	font-weight: 650;
 	margin: 0 0 var(--s-6);
 }
-.hero,
 .card {
 	padding: var(--s-6);
 	border: 1px solid var(--line-subtle);
 	border-radius: var(--r-lg);
 	background: var(--bg-surface);
 	box-shadow: var(--shadow-1);
-}
-.hero {
-	border-radius: var(--r-xl);
-	box-shadow: var(--shadow-2);
-	background:
-		linear-gradient(105deg, var(--accent-soft), transparent 45%),
-		var(--bg-surface);
-}
-.hero h2 {
-	font:
-		600 clamp(24px, 4vw, 42px) / 1.2 "JetBrains Mono",
-		monospace;
-	overflow-wrap: anywhere;
-	margin: var(--s-4) 0;
-}
-.hero output svg {
-	color: var(--ok);
 }
 dl {
 	display: flex;
@@ -336,19 +315,6 @@ dd {
 	font-variant-numeric: tabular-nums lining-nums;
 	min-width: 8ch;
 	white-space: nowrap;
-}
-.telemetry {
-	display: flex;
-	gap: var(--s-4);
-	align-items: flex-start;
-	margin-top: var(--s-4);
-}
-.telemetry h2 {
-	font-weight: 600;
-	font-size: 16px;
-}
-.telemetry p {
-	margin: var(--s-2) 0;
 }
 .login {
 	min-height: 100dvh;
@@ -402,7 +368,7 @@ dialog::backdrop {
 .skip {
 	position: fixed;
 	top: -100%;
-	z-index: 3;
+	z-index: 95;
 	background: var(--bg-raised);
 	padding: var(--s-3);
 }
@@ -453,7 +419,6 @@ kbd {
 	kbd {
 		display: none;
 	}
-	.hero,
 	.card {
 		padding: var(--s-4);
 	}
@@ -473,19 +438,6 @@ kbd {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	min-width: 0;
-}
-
-.hero {
-	--status-soft: var(--idle-soft);
-	background:
-		linear-gradient(105deg, var(--status-soft), transparent 45%),
-		var(--bg-surface);
-}
-.hero[data-health="running"] {
-	--status-soft: var(--ok-soft);
-}
-.hero[data-health="error"] {
-	--status-soft: var(--crit-soft);
 }
 
 .overview {
@@ -615,8 +567,7 @@ body {
 	overflow-y: auto;
 	padding: 12px 8px;
 }
-nav a,
-.fleet .segments a {
+nav a {
 	display: flex;
 	align-items: center;
 	gap: 10px;
@@ -628,8 +579,7 @@ nav a,
 	font-weight: 550;
 }
 nav a:hover,
-nav a[aria-current],
-.fleet .segments a[aria-current] {
+nav a[aria-current] {
 	color: var(--text-1);
 	background: var(--accent-soft);
 }
@@ -672,39 +622,6 @@ header.floating {
 	color: var(--text-1);
 	font-weight: 600;
 }
-.workspace:has(.dk-fleet, .dk-instance) > header.floating .crumb {
-	color: var(--dk-soft);
-}
-.workspace:has(.dk-fleet, .dk-instance) > header.floating :is(.crumb-instance, .crumb-section) {
-	color: var(--dk-ink);
-}
-.workspace:has(.operations) > header.floating .crumb {
-	color: var(--ops-soft);
-}
-.workspace:has(.operations) > header.floating :is(.crumb-instance, .crumb-section) {
-	color: var(--ops-ink);
-}
-.pulse summary {
-	cursor: pointer;
-	color: var(--text-1);
-	padding: 9px;
-	border-radius: 32px;
-	border: 1px solid var(--line-control);
-	list-style: none;
-	white-space: nowrap;
-}
-.pulse > div {
-	position: absolute;
-	right: 12px;
-	top: 56px;
-	padding: 18px;
-	border-radius: 14px;
-	max-width: 92vw;
-	background: var(--bg-surface-solid);
-}
-.pulse .host span {
-	display: block;
-}
 .server {
 	--signal: var(--idle);
 }
@@ -722,24 +639,14 @@ header.floating {
 	) {
 	--signal: var(--warn);
 }
-.device,
 .card,
 .admin,
-.hero,
 .login form,
 .fleet .server,
-.fleet .cards > div,
 .fleet details,
 .fleet .console {
 	border-radius: var(--r-lg);
 	box-shadow: var(--shadow-1);
-}
-.device {
-	padding: 16px;
-	margin-block: 12px;
-}
-.device p {
-	color: var(--text-2);
 }
 .fleet .primary,
 .login button[type="submit"] {
@@ -761,16 +668,6 @@ header.floating {
 	border-radius: 10px;
 	border: 1px solid var(--line-control);
 	background: var(--accent-soft);
-}
-.fleet .cards {
-	grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
-}
-.fleet .cards article > a {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	font-size: 18px;
-	color: var(--text-1);
 }
 .fleet meter {
 	width: 50%;
@@ -804,48 +701,6 @@ header.floating {
 	to {
 		opacity: 0.4;
 	}
-}
-.fleet .identity {
-	grid-template-columns: 1fr auto;
-	align-items: center;
-	gap: 10px;
-}
-.identity > :not(h1, .state) {
-	grid-column: 1 / -1;
-	justify-self: start;
-}
-.identity h2 {
-	font-size: 24px;
-	font-weight: 650;
-}
-.identity > button {
-	font-family: var(--font-mono);
-}
-.power button:first-child {
-	color: var(--ok);
-}
-.power button:nth-child(n + 3) {
-	color: var(--crit);
-}
-.fleet .segments {
-	display: flex;
-	overflow-x: auto;
-	padding: 6px;
-	border-radius: 14px;
-	background: var(--bg-inset);
-}
-.fleet .segments a[aria-current] {
-	box-shadow: inset 0 -2px var(--accent);
-}
-.fleet .kpis {
-	grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.fleet .engine {
-	grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-.fleet :is(.kpis, .engine) strong {
-	font-size: clamp(16px, 1.6vw, 24px);
-	white-space: nowrap;
 }
 .fleet dialog.creation[open] {
 	display: grid;
@@ -945,14 +800,6 @@ header.floating {
 	.overview {
 		grid-template-columns: 1fr;
 	}
-	.fleet .engine {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-}
-@media (max-width: 1023px) {
-	.fleet .kpis {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
 }
 @media (max-width: 639px) {
 	.shell header .menu,
@@ -1007,28 +854,9 @@ header.floating {
 	.creation fieldset {
 		display: grid;
 	}
-	.fleet .engine {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
 	.fleet .console form {
 		bottom: max(var(--keyboard, 0px), calc(60px + env(safe-area-inset-bottom)));
 	}
-	.fleet .segments {
-		position: sticky;
-		top: 56px;
-		z-index: 3;
-	}
-}
-.identity h1 {
-	margin: 0;
-	font-size: 24px;
-}
-.identity > :not(h1, .state) {
-	grid-column: 1 / -1;
-	justify-self: start;
-}
-.fleet .identity h1 {
-	grid-column: 1;
 }
 .fleet .console form {
 	display: flex;
@@ -1041,25 +869,6 @@ header.floating {
 .fleet .console form input {
 	min-width: 0;
 	flex: 1;
-}
-.fleet .kpis > div {
-	min-height: 120px;
-}
-@media (max-width: 639px) {
-	.fleet .identity .power {
-		width: 100%;
-		position: sticky;
-		bottom: calc(60px + env(safe-area-inset-bottom));
-		background: var(--bg-surface-solid);
-		padding: 4px;
-		border-radius: 12px;
-	}
-	.identity .power small {
-		display: none;
-	}
-	.fleet .kpis strong {
-		font-size: 14px;
-	}
 }
 .creation #create fieldset input[type="radio"] {
 	min-height: 0;
@@ -1077,52 +886,12 @@ header.floating {
 .creation #create fieldset {
 	width: 100%;
 }
-.fleet .identity .power .primary {
-	color: var(--on-accent);
-}
-.fleet .identity .power button:not(.primary):nth-child(n + 2) {
-	border-color: var(--crit);
-	color: var(--crit);
-}
-.fleet .identity {
-	background:
-		linear-gradient(
-			105deg,
-			color-mix(in srgb, var(--signal) 12%, transparent),
-			transparent 40%
-		), var(--bg-surface);
-}
-.fleet .identity > small {
-	color: var(--text-2);
-}
 .fleet .console .logs {
 	font-family: var(--font-mono);
 }
 @media (max-width: 639px) {
 	.fleet .changes {
 		bottom: calc(64px + env(safe-area-inset-bottom));
-	}
-	.fleet .segments {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0;
-	}
-	.fleet .segments a {
-		padding: 4px;
-		justify-content: center;
-		font-size: 12px;
-		gap: 4px;
-		white-space: normal;
-		line-height: 14px;
-	}
-	.fleet .segments a:first-child {
-		display: none;
-	}
-	.fleet .segments svg {
-		flex: none;
-	}
-	.fleet .kpis > div {
-		padding: 12px;
 	}
 }
 .pins {
@@ -1192,43 +961,12 @@ aside nav a:focus-visible {
 .fleet {
 	container-type: inline-size;
 }
-.fleet .cards:not(.fleet-rows):has(article) {
-	grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
-}
-.fleet .kpis strong,
-.fleet .engine strong {
-	white-space: normal;
-	overflow-wrap: anywhere;
-}
-.fleet .engine > div {
-	min-height: 88px;
-}
-.engine[data-stale="true"] {
-	color: var(--text-2);
-}
-@container (max-width: 960px) {
-	.fleet .kpis {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-	.fleet .engine {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-}
-@container (max-width: 674px) {
-	.fleet .engine {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-	.engine > div:last-child {
-		grid-column: 1 / -1;
-	}
-}
 .mobilePower,
 .quick {
 	display: none;
 }
 @media (max-width: 1023px) {
-	.fleet .desktopPower,
-	.fleet .segments {
+	.fleet .desktopPower {
 		display: none;
 	}
 	.sheet {
@@ -1287,39 +1025,8 @@ aside nav a:focus-visible {
 	.fleet .console {
 		padding: 8px;
 	}
-	.fleet .identity:has(.mobilePower) {
-		position: sticky;
-		top: var(--header-offset, 56px);
-		background: var(--bg-surface-solid);
-		z-index: 4;
-		grid-template-columns: minmax(0, 1fr) auto;
-		padding: 8px;
-		gap: 4px;
-	}
-	.identity:has(.mobilePower) > :is(small, p:not([role="alert"]), button, .state) {
-		display: none;
-	}
-	.identity:has(.mobilePower) > p[role="alert"] {
-		grid-column: 1 / -1;
-		justify-self: stretch;
-		width: 100%;
-		margin: 0;
-		white-space: normal;
-		overflow-wrap: anywhere;
-	}
-	.fleet .identity > .mobilePower {
-		grid-column: 2;
-		grid-row: 1;
-	}
-	.identity:has(.mobilePower) h1 {
-		font-size: 16px;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		overflow: hidden;
-		max-width: 100%;
-	}
 	.fleet .console .logs {
-		height: max(120px, calc(100dvh - var(--dock, 0px) - 430px));
+		height: max(150px, calc(100dvh - var(--dock, 0px) - 504px));
 	}
 	[data-keyboard] .workspace main {
 		padding-bottom: calc(var(--keyboard, 0px) + 16px);
@@ -1328,14 +1035,9 @@ aside nav a:focus-visible {
 		height: max(120px, calc(100dvh - var(--keyboard, 0px) - 430px));
 	}
 }
-@media (max-height: 520px) and (max-width: 1023px) {
-	.fleet .identity:has(.mobilePower) {
-		position: static;
-	}
-}
 @media (max-width: 639px) {
 	:root {
-		--dock: calc(64px + env(safe-area-inset-bottom));
+		--dock: calc(65px + env(safe-area-inset-bottom));
 	}
 	.bottom.phone {
 		display: grid;
@@ -1343,6 +1045,8 @@ aside nav a:focus-visible {
 		gap: 8px;
 	}
 	.bottom.phone button {
+		justify-content: center;
+		align-items: center;
 		display: flex;
 		flex-direction: column;
 		gap: 1px;
@@ -1354,6 +1058,7 @@ aside nav a:focus-visible {
 		outline-offset: -2px;
 	}
 	.bottom.phone small {
+		line-height: 1.15;
 		max-width: 100%;
 		white-space: nowrap;
 		overflow: hidden;
@@ -1374,47 +1079,13 @@ aside nav a:focus-visible {
 	}
 }
 @media (max-width: 1023px) {
-	.fleet .identity > .quick {
-		justify-self: stretch;
-		width: 100%;
-		max-width: none;
-		flex-wrap: wrap;
-		padding-inline: 8px;
-	}
-	.fleet .identity > .quick :is(a, button) {
-		white-space: nowrap;
-		overflow-wrap: normal;
-		min-width: max-content;
-		max-width: 200px;
-	}
-	.fleet .identity > .quick span {
-		font-size: 12px;
-	}
-	.fleet .identity > .quick {
-		justify-content: space-evenly;
-	}
-	.fleet .quick :is(a, button):focus-visible,
-	.fleet .dk .dk-panel--hero .quick :is(a, button):focus-visible {
+	.fleet .quick :is(a, button):focus-visible {
 		outline-offset: -2px;
 	}
-	.fleet .quick button.primary:focus-visible,
-	.fleet .dk .dk-panel--hero .quick button.primary:focus-visible {
+	.fleet .quick button.primary:focus-visible {
 		outline-color: var(--on-accent);
 		outline-offset: -2px;
 	}
-}
-.fleet .identity > h1 {
-	min-width: 0;
-	overflow-wrap: anywhere;
-}
-.fleet .cards.engine strong {
-	font-size: clamp(14px, 1.5vw, 20px);
-}
-.fleet .cards.kpis strong {
-	font-size: clamp(14px, 1.8vw, 24px);
-}
-.fleet .kpis > div {
-	min-width: 0;
 }
 
 /* Shell and authentication surfaces share the same elevation scale. */
@@ -1426,63 +1097,6 @@ aside nav a:focus-visible {
   background: var(--accent-soft);
   box-shadow: inset 3px 0 var(--accent);
 }
-.workspace > header.floating {
-  position: sticky;
-  top: 0;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--line-default);
-  box-shadow: var(--shadow-1);
-}
-.workspace > header.floating > button {
-  border: 1px solid var(--line-control);
-  background-color: var(--bg-inset);
-  color: var(--text-1);
-}
-.workspace > header.floating > button:hover {
-  background-color: var(--bg-hover);
-}
-.workspace:has(.dk-fleet, .dk-instance) > header.floating > button,
-.workspace:has(.dk-fleet, .dk-instance) > header.floating .pulse summary {
-  border-color: var(--dk-control-edge);
-  background-color: var(--dk-plane-1);
-  color: var(--dk-ink);
-}
-.workspace:has(.dk-fleet, .dk-instance) > header.floating > button:hover,
-.workspace:has(.dk-fleet, .dk-instance) > header.floating .pulse summary:hover {
-  background-color: var(--dk-plane-hover);
-}
-.workspace:has(.dk-fleet, .dk-instance) > header.floating :is(button, summary):focus-visible {
-  outline: 2px solid var(--dk-focus);
-  outline-offset: 2px;
-}
-.workspace:has(.operations) > header.floating > button,
-.workspace:has(.operations) > header.floating .pulse summary {
-  border-color: var(--ops-control-edge);
-  background-color: var(--ops-plane);
-  color: var(--ops-ink);
-}
-.workspace:has(.operations) > header.floating > button:hover,
-.workspace:has(.operations) > header.floating .pulse summary:hover {
-  background-color: var(--ops-hover);
-}
-.workspace:has(.operations) > header.floating :is(button, summary):focus-visible {
-  outline: 2px solid var(--ops-focus);
-  outline-offset: 2px;
-}
-.pulse summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  background: var(--bg-inset);
-}
-.pulse summary::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--idle);
-}
-.pulse summary[data-known="true"]::before { background: var(--ok); }
 .login { margin-inline: auto; width: min(100%, 440px); }
 .login .card { background: var(--bg-surface); border: 1px solid var(--line-default); }
 .login h1 { font-size: 1.5rem; font-weight: 650; margin-bottom: var(--s-5); }
@@ -1499,41 +1113,13 @@ aside nav a:focus-visible {
   .login input, .palette input { font-size: 1rem; }
 }
 
-.host-strip {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-	gap: 1px;
-	background: var(--line-default);
-	border: 1px solid var(--line-default);
-	border-radius: var(--r-md);
-	overflow: hidden;
-}
-.host-strip > div {
-	padding: 8px 12px;
-	background: var(--bg-inset);
-}
-.host-strip dt,
-.fleet-row small {
-	color: var(--text-2);
-	font-size: 0.75rem;
-}
-.host-strip dd {
-	margin: 2px 0;
-	font-size: 1.25rem;
-	font-weight: 600;
-}
-.overview > section:first-child {
-	grid-column: 1 / -1;
-}
 .retained-age {
 	color: var(--warn);
 	margin-inline-end: 8px;
 }
 
-/* Foundation-only semantic bridge: existing views keep their structures. */
 :root {
 	--accent-readable: var(--accent-text);
-	--canvas-atmosphere: radial-gradient(ellipse 68% 48% at 18% -6%, var(--ambient-orb-1), transparent 65%), radial-gradient(ellipse 52% 44% at 88% 8%, var(--ambient-orb-2), transparent 60%), radial-gradient(rgb(148 163 184 / 0.08) 1px, transparent 1px);
 	--hero-a: var(--bg-canvas-deep);
 	--hero-b: color-mix(in srgb, var(--accent-primary) 16%, #0e1428);
 	--hero-c: color-mix(in srgb, var(--accent-primary) 27%, #101c34);
@@ -1542,12 +1128,13 @@ aside nav a:focus-visible {
 }
 [data-color-mode="light"] {
 	--accent-readable: #28579b;
-	--surface-base: linear-gradient(168deg, #ffffff, #f7f9fc);
+	--surface-base:#fff;
+  --border-subtle:rgb(29 50 88 / .12); --border-default:rgb(29 50 88 / .18); --border-strong:rgb(29 50 88 / .27); --shadow-card:0 3px 8px rgb(20 38 66 / .04); --shadow-popover:0 14px 40px rgb(20 38 66 / .13); --shadow-modal:0 20px 60px rgb(20 38 66 / .22); --text-secondary:#475d77;--accent-text:var(--accent-readable); --surface-sidebar:#fbfcff; --specular-top:inset 0 1px #fff;
 	--surface-base-solid: #fff;
-	--surface-elevated: linear-gradient(168deg, #f7f9fc, #f1f5fc);
+	--surface-elevated: #f5f8fc;
 	--surface-elevated-solid: #f1f5fc;
 	--surface-glass-strong: linear-gradient(165deg, #ffffff, #eef3fa);
-	--surface-input: #e6e8eb;
+	--surface-input: #f5f7fb;
 	--text-primary: #0c1322;
 	--shadow-focus: 0 0 0 2px #fff, 0 0 0 4px var(--accent-readable);
 }
@@ -1556,3 +1143,15 @@ aside nav a:focus-visible {
 @media (prefers-reduced-motion: reduce) {
 	:root { --dur-fast: 0ms; --dur-base: 0ms; --dur-drawer: 0ms; --dur-slow: 0ms; }
 }
+
+.network-pause[open] {
+ margin: auto;
+ max-width: min(390px, calc(100% - 24px));
+ padding: 22px;
+ color: var(--text-1);
+ background: var(--bg-elevated);
+ border: 1px solid var(--line-control);
+ border-radius: var(--r-lg);
+}
+.network-pause::backdrop { background: var(--bg-canvas); }
+.network-pause p { margin-top: 10px; font-size: 14px; color: var(--text-2); }

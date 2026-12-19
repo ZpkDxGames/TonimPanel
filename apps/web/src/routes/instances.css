@@ -1,6 +1,5 @@
 .fleet,
 .server,
-.cards,
 .console {
 	display: grid;
 	gap: var(--s-4);
@@ -38,11 +37,7 @@
 	gap: var(--s-2);
 	align-items: end;
 }
-.cards {
-	grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
-}
 .server,
-.cards > div,
 .fleet details,
 .console {
 	padding: var(--s-4);
@@ -84,9 +79,7 @@
 		monospace;
 	overflow-anchor: none;
 }
-.logs [data-level="INFO"] {
-	color: var(--ok);
-}
+
 .logs [data-level="WARN"] {
 	color: var(--warn);
 }
@@ -97,8 +90,7 @@
 	color: var(--crit);
 }
 .console form {
-	position: sticky;
-	bottom: 0;
+	position: static;
 }
 .console form input {
 	width: 100%;
@@ -111,30 +103,9 @@
 	margin: 0;
 	padding: var(--s-2) 0;
 }
-.kpis {
-	grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
-}
-@media (max-width: 480px) {
-	.kpis {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-}
-.fleet button.holding {
-	background:
-		linear-gradient(var(--crit-soft), var(--crit-soft)) left / 100% 100%
-		no-repeat;
-	animation: confirm-hold 1.5s linear;
-}
-@keyframes confirm-hold {
-	from {
-		background-size: 0% 100%;
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	.fleet button.holding {
-		animation: none;
-	}
-}
+.fleet button.holding {position:relative;overflow:hidden}
+.fleet button.holding::after {content:"";position:absolute;inset:0;background:var(--crit-soft);transform-origin:left;animation:confirm-hold 1.5s linear}
+@keyframes confirm-hold {from{transform:scaleX(0)} to{transform:scaleX(1)}}
 .logs {
 	background: var(--bg-inset);
 }
@@ -154,28 +125,6 @@
 .fleet :focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 2px;
-}
-.kpis > div {
-	min-width: 0;
-}
-.trend {
-	min-height: 4rem;
-	font-size: 12px;
-}
-.trend svg {
-	width: 100%;
-	max-height: 42px;
-	color: var(--accent);
-}
-.trend details {
-	padding: 0;
-	border: none;
-	overflow: auto;
-	max-height: 12rem;
-}
-.trend table {
-	width: 100%;
-	font-variant-numeric: tabular-nums;
 }
 .roster,
 .roster thead {
@@ -233,22 +182,6 @@
 .fleet input:user-invalid {
 	border-color: var(--crit);
 }
-
-.fleet-rows {
-	display: grid;
-	gap: 1px;
-}
-.fleet-rows .fleet-row {
-	display: grid;
-	grid-template-columns: minmax(9rem, 2fr) repeat(2, minmax(4rem, auto)) repeat(
-			2,
-			minmax(6rem, 1fr)
-		) auto;
-	align-items: center;
-	gap: 8px 12px;
-	padding: 8px 12px;
-	min-width: 0;
-}
 .fleet-row small {
 	display: block;
 }
@@ -265,11 +198,6 @@
 .fleet-row .tools {
 	gap: 8px;
 }
-@media (max-width: 1150px) {
-	.fleet-rows .fleet-row {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-}
 @media (max-width: 1023px) {
 	.fleet :is(input, select, button),
 	.fleet summary {
@@ -281,18 +209,11 @@
 	}
 }
 @media (max-width: 600px) {
-	.fleet-rows .fleet-row {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
 	.fleet-row > .fleet-name,
 	.fleet-row > .state,
 	.fleet-row .tools {
 		grid-column: 1 / -1;
 	}
-}
-.cards.fleet-rows {
-	grid-template-columns: minmax(0, 1fr);
-	white-space: normal;
 }
 .fleet-row .fleet-name {
 	display: grid;
@@ -317,15 +238,6 @@
 	min-width: 44px;
 }
 
-.fleet .console-tools {
-	position: sticky;
-	top: var(--console-sticky-top, var(--header-offset, 56px));
-	z-index: 2;
-	align-items: center;
-	background: var(--bg-raised);
-	padding-block: var(--s-2);
-	border-bottom: 1px solid var(--line-default);
-}
 .console .level-count, .console .log-source, .console time {
 	color: var(--text-2);
 	font-variant-numeric: tabular-nums;
@@ -337,90 +249,8 @@
 .logs [data-severity="WARN"] { border-inline-start-color: var(--warn); }
 .logs :is([data-severity="ERROR"], [data-severity="FATAL"]) { border-inline-start-color: var(--crit); }
 .logs [data-level] { display: inline-block; min-width: 5ch; }
-.fleet .segments { scrollbar-width: thin; }
 @media (max-width: 639px) {
-	.fleet .console-tools {
-		flex-wrap: nowrap;
-		overflow-x: auto;
-		align-items: center;
-	}
-	.console-tools > * { flex: none; }
 	.fleet .console-tools :is(button,input), .fleet .quick :is(button,a), .fleet .mobilePower button { min-height: 44px; }
 	.fleet .terminal form :is(input,button) { min-height: 44px; }
 	.fleet .console form input { font-size: 16px; }
-}
-@media (max-height: 520px) and (max-width: 1023px) {
-	.fleet .console-tools {
-		position: static;
-	}
-}
-
-.fleet .identity[data-state] {
-	border-inline-start: 3px solid var(--line-control);
-	box-shadow: var(--shadow-1);
-}
-.fleet .identity[data-state="online"] { border-inline-start-color: var(--ok); }
-.fleet .identity[data-state="crashed"] { border-inline-start-color: var(--crit); }
-.fleet .identity:is([data-state="starting"], [data-state="stopping"], [data-state="restarting"], [data-state="degraded"]) {
-	border-inline-start-color: var(--warn);
-}
-.fleet .segments a {
-	flex-shrink: 0;
-	white-space: nowrap;
-}
-.fleet .segments a[aria-current="page"] {
-	box-shadow: inset 0 -2px 0 var(--accent), var(--shadow-1);
-}
-
-/* Desktop icon triggers only; the action dialogs and mobile sheet stay labeled. */
-.power-icon {
-	position: relative;
-	display: inline-flex;
-}
-.power-icon[data-action="kill"] {
-	border-inline-start: 1px solid var(--line-default);
-	padding-inline-start: var(--s-2);
-}
-.dk .power-icon[data-action="kill"] {
-	border-inline-start-color: var(--dk-edge);
-}
-.fleet .desktopPower .power-icon-button,
-.dk .dk-inst-power-slot .desktopPower .power-icon-button {
-	display: grid;
-	place-items: center;
-	inline-size: 44px;
-	min-block-size: 44px;
-	padding: 0;
-}
-.fleet .desktopPower .power-icon:is([data-action="stop"], [data-action="kill"]) .power-icon-button,
-.dk .dk-inst-power-slot .desktopPower .power-icon:is([data-action="stop"], [data-action="kill"]) .power-icon-button {
-	color: var(--crit);
-	border-color: var(--crit);
-}
-.power-icon-tooltip {
-	position: absolute;
-	z-index: 2;
-	inset-block-end: calc(100% + 4px);
-	inset-inline-start: 50%;
-	transform: translateX(-50%);
-	visibility: hidden;
-	pointer-events: none;
-	border: 1px solid var(--line-control);
-	border-radius: var(--r-md);
-	padding: 4px 8px;
-	background-color: var(--bg-raised);
-	color: var(--text-1);
-	font-size: 12px;
-	font-weight: 550;
-	white-space: nowrap;
-}
-.dk .power-icon-tooltip {
-	background-color: var(--dk-plane-2);
-	color: var(--dk-ink);
-	border-color: var(--dk-control-edge);
-}
-.power-icon:hover .power-icon-tooltip,
-.power-icon:focus-within .power-icon-tooltip {
-	visibility: visible;
-	pointer-events: auto;
 }

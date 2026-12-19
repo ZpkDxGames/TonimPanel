@@ -87,6 +87,9 @@ export default function Players({
 						Management protocol disabled or unavailable. Check the server
 						version and running state.
 					</p>
+					<button type="button" onClick={refresh}>
+						Refresh players
+					</button>
 				</ManagementPanel>
 			</ManagementWorkspace>
 		);
@@ -138,7 +141,7 @@ function Connected({
 	}
 	const options = selected ? rowOptions(selected) : [];
 	async function apply(t: Target) {
-		if (busy) return;
+		if (busy || location.pathname !== `${base.slice(4)}/players`) return;
 		lock(true);
 		notify("");
 		try {
@@ -345,7 +348,7 @@ function Connected({
 			{pending && (
 				<ConfirmDialog
 					title={`${labels[pending.action]} ${pending.player.name}?`}
-					description={actionDescriptions[pending.action]}
+					description={`Server · ${base.split("/").at(-1)} · ${actionDescriptions[pending.action]}`}
 					danger={["kick", "ban", "deop", "allowlist_remove"].includes(
 						pending.action,
 					)}
@@ -406,7 +409,8 @@ function GameRules({ base }: { base: string }) {
 					className="tools"
 					onSubmit={async (e) => {
 						e.preventDefault();
-						if (busy) return;
+						if (busy || location.pathname !== `${base.slice(4)}/players`)
+							return;
 						const value = new FormData(e.currentTarget).get("value");
 						lock(true);
 						try {

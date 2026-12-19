@@ -1,5 +1,5 @@
 import { TrendInspector } from "./TrendInspector";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 export type TrendSample = {
 	t: number;
@@ -31,6 +31,7 @@ export function AreaTrend({
 	onRetry?: () => void;
 }) {
 	const gradId = useId();
+	const [expanded, expand] = useState(false);
 	const end = points.at(-1)?.t ?? 0;
 	const start = end - windowMs;
 	const [min, max] = domain;
@@ -94,7 +95,13 @@ export function AreaTrend({
 								: "No samples collected in this window."}
 						</p>
 					)}
-					<TrendInspector points={points} start={start} end={end} unit={unit}>
+					<TrendInspector
+						points={points}
+						start={start}
+						end={end}
+						unit={unit}
+						floatingTooltip
+					>
 						<svg
 							viewBox="0 0 100 100"
 							width="100%"
@@ -105,11 +112,11 @@ export function AreaTrend({
 						>
 							<title>{ariaLabel}</title>
 							<defs>
-								<linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-									<stop stopColor="var(--dk-bright)" stopOpacity="0.32" />
+								<linearGradient id={gradId} x1="0" y1="0" x2="0" y2="100%">
+									<stop stopColor="var(--series-1)" stopOpacity="0.32" />
 									<stop
 										offset="1"
-										stopColor="var(--dk-bright)"
+										stopColor="var(--series-1)"
 										stopOpacity="0.02"
 									/>
 								</linearGradient>
@@ -123,40 +130,51 @@ export function AreaTrend({
 									fill="none"
 									vectorEffect="non-scaling-stroke"
 									strokeWidth="2"
-									stroke="var(--dk-bright)"
+									stroke="var(--series-1)"
 								/>
 							)}
 						</svg>
 					</TrendInspector>
 					<div className="dk-trend-foot">
 						<div className="dk-trend-axis">
-							<span>{windowMs / 60000} min ago</span>
+							<span>
+								{windowMs >= 60000
+									? `${Math.round(windowMs / 60000)} min`
+									: `${Math.round(windowMs / 1000)} s`}{" "}
+								ago
+							</span>
 							<span>·</span>
-							<span>{`${min}–${max}${unit}`}</span>
+							<span>{`${min}–${max}${unit === "%" ? "" : " "}${unit}`}</span>
 							<span>·</span>
 							<span>Latest</span>
 						</div>
-						<details>
+						<details onToggle={(e) => expand(e.currentTarget.open)}>
 							<summary>View as table</summary>
-							<div className="table-wrap">
-								<table>
-									<caption>{basisLabel}</caption>
-									<thead>
-										<tr>
-											<th>UTC</th>
-											<th>{`Value (${unit})`}</th>
-										</tr>
-									</thead>
-									<tbody>
-										{points.slice(-120).map((p) => (
-											<tr key={p.iso ?? p.t}>
-												<td>{p.iso ?? new Date(p.t).toISOString()}</td>
-												<td>{p.v == null ? "—" : p.v.toFixed(1)}</td>
+							{expanded && (
+								<div className="table-wrap">
+									<table>
+										<caption>{basisLabel}</caption>
+										<thead>
+											<tr>
+												<th>UTC</th>
+												<th>{`Value (${unit})`}</th>
 											</tr>
-										))}
-									</tbody>
-								</table>
-							</div>
+										</thead>
+										<tbody>
+											{points.map((p) => (
+												<tr key={p.iso ?? p.t}>
+													<td>{p.iso ?? new Date(p.t).toISOString()}</td>
+													<td>
+														{p.v == null
+															? "—"
+															: p.v.toFixed(unit === "players" ? 0 : 1)}
+													</td>
+												</tr>
+											))}
+										</tbody>
+									</table>
+								</div>
+							)}
 						</details>
 					</div>
 				</>

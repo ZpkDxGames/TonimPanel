@@ -9,16 +9,16 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* --- L0–L3 Elevation Surfaces (Never Pure #000000) --- */
-  --bg-canvas: #060914;
+  --bg-canvas: #080e1c;
   --bg-canvas-deep: #04060e;
-  --surface-sidebar: rgba(8, 12, 26, 0.88);
+  --surface-sidebar: #0b1222;
   --surface-topbar: rgba(9, 14, 30, 0.76);
 
   /* Alpha-gradient surfaces simulate directional top-left light */
-  --surface-base: linear-gradient(168deg, rgba(19, 27, 50, 0.72) 0%, rgba(11, 16, 33, 0.84) 100%);
-  --surface-base-solid: #0e1428;
-  --surface-elevated: linear-gradient(168deg, rgba(27, 38, 69, 0.82) 0%, rgba(15, 22, 43, 0.90) 100%);
-  --surface-elevated-solid: #141d38;
+  --surface-base: var(--surface-base-solid);
+  --surface-base-solid: #101a2e;
+  --surface-elevated: var(--surface-elevated-solid);
+  --surface-elevated-solid: #182641;
   --surface-input: rgba(8, 13, 27, 0.74);
   --surface-input-hover: rgba(13, 20, 40, 0.88);
 
@@ -39,7 +39,7 @@
 
   /* --- Text Hierarchy (Tuned for Low-Luminance Legibility) --- */
   --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
+  --text-secondary: #a5b5cc;
   --text-muted: #64748b;
   --text-faint: #475569;
 
@@ -81,10 +81,10 @@
   --radius-pill: 9999px;
 
   /* --- Elevation Shadows --- */
-  --shadow-card: 0 12px 32px -14px rgba(2, 5, 16, 0.72);
+  --shadow-card:0 4px 12px rgb(2 6 16 / .12);
   --shadow-popover: 0 20px 50px -12px rgba(2, 5, 16, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --shadow-modal: 0 32px 80px -16px rgba(1, 4, 14, 0.92), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --shadow-focus: 0 0 0 2px #060914, 0 0 0 4px var(--accent-primary);
+  --shadow-focus: 0 0 0 1px var(--bg-inset);
 
   /* --- Motion Curves & Durations --- */
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
@@ -131,57 +131,4 @@
   --accent-text: #c7d2fe;
   --ambient-orb-1: rgba(99, 102, 241, 0.15);
   --ambient-orb-2: rgba(139, 92, 246, 0.10);
-}
-
-/* ==========================================================================
-   Base Canvas & Precision Utilities
-   ========================================================================== */
-.tp-canvas {
-  background-color: var(--bg-canvas);
-  background-image:
-    radial-gradient(ellipse 68% 48% at 18% -6%, var(--ambient-orb-1), transparent 65%),
-    radial-gradient(ellipse 52% 44% at 88% 8%, var(--ambient-orb-2), transparent 60%),
-    radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 24px 24px;
-  color: var(--text-primary);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-}
-
-.tp-tabular {
-  font-variant-numeric: tabular-nums;
-}
-
-.tp-mono {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.tp-glass-card {
-  background: var(--surface-base);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--specular-top), var(--shadow-card);
-  /* Directional alpha gradients are sufficient for repeated cards. */
-}
-
-.tp-glass-overlay {
-  background-color: var(--surface-elevated-solid);
-  background-image: var(--surface-glass-strong);
-  border: 1px solid var(--border-default);
-  box-shadow: var(--specular-top-strong), var(--shadow-modal);
-  backdrop-filter: blur(var(--blur-lg)) saturate(140%);
-}
-
-/* Opaque, non-blurred alternative preserves readability and forced-color preference. */
-@media (forced-colors: active) {
-  .tp-glass-overlay {
-    background-image: none;
-    backdrop-filter: none;
-  }
-}
-
-[data-reduced-transparency] .tp-glass-overlay {
-  background-image: none;
-  backdrop-filter: none;
 }

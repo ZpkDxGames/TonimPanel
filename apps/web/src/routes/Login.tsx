@@ -1,14 +1,5 @@
 import { useState } from "react";
-import {
-	Eye,
-	EyeOff,
-	LockKeyhole,
-	ShieldCheck,
-	Server,
-	KeyRound,
-	ArrowRight,
-	Terminal,
-} from "lucide-react";
+import { Eye, EyeOff, Server, KeyRound, ArrowRight } from "lucide-react";
 import "./login.css";
 import { RequestError, request } from "../api/request";
 import { Brand } from "../components/Brand";
@@ -45,42 +36,13 @@ export function Login({ done }: { done: () => void }) {
 	return (
 		<main className="login login-shell">
 			<div className="login-layout">
-				<section className="login-aside" aria-label="TonimPanel introduction">
-					<Brand />
-					<div className="login-art" aria-hidden="true">
-						<span className="login-orbit login-orbit-a" />
-						<span className="login-orbit login-orbit-b" />
-						<span className="login-orbit login-orbit-c" />
-						<span className="login-art-core">
-							<Terminal size={54} strokeWidth={1.3} />
-						</span>
-					</div>
-					<span className="login-eyebrow">PRIVATE INFRASTRUCTURE CONSOLE</span>
-					<h2>
-						Manage your servers.
-						<br />
-						Own your infrastructure.
-					</h2>
-					<p>
-						One control plane for VPS telemetry, Minecraft instances and
-						operational history.
-					</p>
-					<div className="login-aside-footer">
-						<ShieldCheck size={20} aria-hidden="true" />
-						Owner access · Authenticator required
-					</div>
-				</section>
 				<section className="card login-card">
 					<div className="login-mobile-brand">
 						<Brand />
 					</div>
-					<span className="login-lock">
-						<LockKeyhole size={26} aria-hidden="true" />
-					</span>
-					<span className="login-eyebrow">SECURE ACCESS</span>
 					<h1>Owner sign-in</h1>
 					<p className="login-description">
-						Enter your account credentials and current authenticator code.
+						Use the six-digit code from your authenticator.
 					</p>
 					<form onSubmit={submit}>
 						<label>
@@ -138,7 +100,7 @@ export function Login({ done }: { done: () => void }) {
 					</form>
 					<div className="login-note">
 						<Server size={16} aria-hidden="true" />
-						Self-hosted panel · Authorized owner only
+						Private server management
 					</div>
 				</section>
 			</div>

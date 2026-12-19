@@ -1,133 +1,49 @@
-.console-heading {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	flex-wrap: wrap;
-	gap: var(--s-3);
+.fleet .console{background:var(--bg-surface-solid);border:1px solid var(--line-subtle);border-radius:var(--r-lg);gap:10px;box-shadow:none}
+.fleet .console-heading{display:flex;align-items:center;justify-content:space-between;position:static;flex-wrap:wrap;min-height:0;height:auto;padding:0 0 4px;gap:6px 14px;background:none;border:0;box-shadow:none}
+.console-heading-title,.console-heading-icon,.console-status,.console-status output,.console-search-group,.console-filter-group,.console-action-group,.console-options,.console-tools button,.console-search-icon{display:flex;align-items:center;gap:8px;min-width:0}
+.console-heading-title h2{font-size:17px;margin:0}
+.console-status{flex-wrap:wrap;font-size:13px}
+.console-status small,.console-search-icon,.console-heading-icon{color:var(--text-2)}
+.console-signal{flex:none;width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.console-status[data-phase=live] .console-signal{background:var(--ok)}
+.console-status[data-phase=disconnected] .console-signal{background:var(--crit)}
+.fleet .console-tools{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
+.fleet .console-tools button{white-space:nowrap;justify-content:center;gap:5px;background:none;color:var(--text-2);font-size:13px;border-color:transparent}
+.fleet .console-tools button:hover:not(:disabled),.fleet .console-tools button[aria-pressed=true]{background:var(--bg-elevated);color:var(--text-1)}
+.fleet .console-tools button.console-follow{border-color:var(--line-control);color:var(--text-1)}
+.fleet .console-tools .console-search-group input{min-width:0;width:60px;flex:1;background:var(--bg-inset);border-color:var(--line-control)}
+.console-options{grid-column:1/-1;overflow:auto;scrollbar-width:thin;justify-content:space-between;padding-block:3px;gap:12px}
+.fleet .console .console-options fieldset{width:max-content;max-width:none;flex-wrap:nowrap;border:0;flex:none;gap:4px;background:none;padding:0;margin:0}
+.fleet .console .console-options button{flex:none;padding-inline:10px}
+.console-options button:focus-visible{outline-offset:-2px}
+.console-options button[aria-pressed=false]:has(.level-count){text-decoration:line-through}
+.fleet .console .logs{height:clamp(230px,calc(100dvh - 545px),780px);border:1px solid var(--line-subtle);border-radius:10px;background:var(--bg-inset);overscroll-behavior:contain;scrollbar-gutter:stable}
+.fleet .console .logs [data-level]{font-size:11px;font-weight:600}
+.fleet .console .terminal form{position:static;margin-top:8px;padding:5px 6px 5px 12px;gap:8px;border-radius:10px;background:var(--bg-inset);border:1px solid var(--line-control)}
+.fleet .terminal .command-target{display:block;max-width:27%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:var(--text-2)}
+.fleet .console .terminal form input{font:14px var(--font-mono);background:transparent;border:none;padding-inline:4px}
+.fleet .terminal form button{font:600 13px var(--font-sans);padding-inline:16px;border-color:var(--line-control)}
+@media(max-width:1023px){
+ .fleet .console-tools :is(button,input),.fleet .terminal form :is(input,button){min-height:44px;min-width:44px}
+ .fleet .console .logs{height:max(162px,calc(100dvh - var(--dock,0px) - 504px))}
+ [data-keyboard] .fleet .console .terminal form{position:fixed;inset:auto 8px calc(var(--keyboard,0px) + 4px);z-index:var(--z-sticky)}
 }
-.console-heading-title {
-	display: flex;
-	align-items: center;
-	gap: var(--s-3);
+@media(max-width:639px){
+ .fleet .console{gap:6px}
+ .console-heading-title,.console-search-icon,.console-search-group button span{display:none}
+ .console-search-group{gap:0}
+ .fleet .console-tools button.console-follow{max-width:88px;white-space:normal;line-height:1.2;font-size:12px;gap:2px;padding:3px}
+ .fleet .console-follow svg{display:none}
+ .fleet .console-tools{gap:4px}
+ .fleet .console-tools .console-search-group input{font-size:16px}
+ .fleet .console-status{gap:4px 10px;min-height:30px}
+ .fleet .console .terminal form input{font-size:16px}
+ .fleet .terminal form button{padding-inline:10px}
+ .fleet .console .logs{height:max(150px,calc(100dvh - var(--dock,0px) - 466px))}
 }
-.console-heading-icon {
-	display: grid;
-	place-items: center;
-	width: 44px;
-	height: 44px;
-	border-radius: var(--r-md);
-	color: var(--accent);
-	background: var(--accent-soft);
-	border: 1px solid var(--line-control);
+@media(min-height:551px){
+ .fleet .console .console-tools{position:sticky;top:60px;background:var(--bg-surface-solid);z-index:2}
 }
-.console-heading h2 {
-	margin: 0;
-	font-size: 18px;
-	font-weight: 650;
-}
-.console-heading p {
-	margin: 2px 0 0;
-	font-size: 12px;
-	color: var(--text-2);
-}
-.console-status {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px 12px;
-	min-width: 0;
-}
-.console-status output {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	font-size: 13px;
-	color: var(--text-1);
-}
-.console-status small {
-	color: var(--text-2);
-}
-.console-signal {
-	flex: 0 0 9px;
-	width: 9px;
-	height: 9px;
-	border-radius: 50%;
-	background: var(--warn);
-}
-.console-status[data-phase="live"] .console-signal {
-	background: var(--ok);
-}
-.console-status[data-phase="disconnected"] .console-signal {
-	background: var(--crit);
-}
-.console-search-group,
-.console-filter-group,
-.console-action-group {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 6px;
-	min-width: 0;
-}
-.console-search-group {
-	flex: 1 1 100%;
-}
-.console-search-icon {
-	display: inline-flex;
-	color: var(--text-2);
-}
-.console-search-group input {
-	flex: 1 1 12rem;
-	min-width: 0;
-}
-.console-filter-group {
-	padding: 4px;
-	background: var(--bg-inset);
-	border: 1px solid var(--line-default);
-	border-radius: var(--r-md);
-}
-.console-action-group {
-	margin-inline-start: auto;
-}
-.console-tools button {
-	display: inline-flex;
-	gap: 5px;
-	align-items: center;
-	justify-content: center;
-	white-space: nowrap;
-}
-.console .logs {
-	border: 1px solid var(--line-default);
-	border-radius: var(--r-md);
-}
-@media (max-width: 639px) {
-	.console-heading {
-		gap: 8px;
-	}
-	.console-heading-title p {
-		display: none;
-	}
-	.console-heading-icon {
-		width: 30px;
-		height: 30px;
-	}
-	.console-heading h2 {
-		font-size: 16px;
-	}
-	.console-status {
-		flex-basis: 100%;
-	}
-	.fleet .console-status button {
-		min-height: 44px;
-	}
-	.console-tools .console-search-group,
-	.console-tools .console-filter-group,
-	.console-tools .console-action-group {
-		flex: none;
-		flex-wrap: nowrap;
-	}
-	.console-tools .console-search-group input {
-		flex: none;
-		width: min(58vw, 220px);
-	}
-}
+
+.console-gap{display:block;font:500 12px/26px var(--font-mono);color:var(--warn);background:var(--warn-soft);padding-inline:8px}
+.fleet .console .logs{scroll-padding-block:0}

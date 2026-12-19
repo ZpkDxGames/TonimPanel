@@ -9,14 +9,14 @@ export function send(path: string, body: unknown, method = "POST") {
 		headers: { "Content-Type": "application/json" },
 	});
 }
-export function useJob(scope: string) {
+export function useJob(scope: string, locked = false) {
 	const notify = useNotify();
 	const lock = useRef(false);
 	const [busy, set] = useState(false),
 		[status, tell] = useState(""),
 		[tone, setTone] = useState<"working" | "success" | "error">("working");
 	async function run(fn: () => Promise<unknown>, msg = "Saved") {
-		if (lock.current) return false;
+		if (lock.current || locked) return false;
 		lock.current = true;
 		set(true);
 		setTone("working");

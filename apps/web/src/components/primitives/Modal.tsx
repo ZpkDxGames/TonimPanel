@@ -40,7 +40,22 @@ export function Modal({
 				: null;
 		el?.showModal();
 		cancel.current?.focus({ preventScroll: true });
+		// Mobile keyboards shrink the body after focus, leaving the field behind the footer.
+		const body = el?.querySelector<HTMLElement>(".mg-dialog-body");
+		const observer = new ResizeObserver(() => {
+			const field = document.activeElement;
+			if (!body || !(field instanceof HTMLElement) || !body.contains(field))
+				return;
+			const visible = body.getBoundingClientRect(),
+				rect = field.getBoundingClientRect();
+			if (rect.bottom > visible.bottom)
+				body.scrollTop += rect.bottom - visible.bottom + 12;
+			else if (rect.top < visible.top)
+				body.scrollTop -= visible.top - rect.top + 12;
+		});
+		if (body) observer.observe(body);
 		return () => {
+			observer.disconnect();
 			if (el?.open) el.close();
 			if (prior?.isConnected) prior.focus({ preventScroll: true });
 		};

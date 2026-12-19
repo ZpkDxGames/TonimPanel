@@ -1,7 +1,12 @@
 import { useRef, useState } from "react";
 import { Activity, X } from "lucide-react";
 import { useStream } from "../stores/telemetry";
-import { SignalStatus, useClock, useSignalKind } from "./TelemetryFreshness";
+import {
+	ageLabel,
+	SignalStatus,
+	useClock,
+	useSignalKind,
+} from "./TelemetryFreshness";
 import { trapTab } from "./primitives/focus";
 
 export function HostPill({
@@ -21,10 +26,9 @@ export function HostPill({
 		trigger = useRef<HTMLButtonElement>(null),
 		[open, setOpen] = useState(false);
 	const memory = p?.memory;
-	const label = !currentHealth
-		? "Host · Unknown"
-		: kind === "live"
-			? "Host · Running"
+	const label =
+		kind === "live"
+			? "Host · Live"
 			: kind === "polling"
 				? "Host · Polling"
 				: kind === "retained"
@@ -36,7 +40,7 @@ export function HostPill({
 				type="button"
 				ref={trigger}
 				className="tp-host-trigger"
-				data-signal={currentHealth ? kind : "unavailable"}
+				data-signal={kind}
 				aria-label={label}
 				aria-haspopup="dialog"
 				aria-expanded={open}
@@ -76,8 +80,14 @@ export function HostPill({
 				</div>
 				<p>
 					<Activity size={16} aria-hidden="true" /> Daemon{" "}
-					{running ? "running" : "unavailable"}
+					{currentHealth ? "running" : "status unavailable"}
 				</p>
+				{checkedAt > 0 && (
+					<small>
+						Last successful check ·{" "}
+						{Math.max(0, Math.floor((now - checkedAt) / 1000))}s ago
+					</small>
+				)}
 				<SignalStatus />
 				<dl>
 					<div>
@@ -96,7 +106,25 @@ export function HostPill({
 								: "—"}
 						</dd>
 					</div>
+					<div>
+						<dt>Root disk</dt>
+						<dd>
+							{p?.disk.total_bytes && p.disk.used_bytes != null
+								? `${((100 * p.disk.used_bytes) / p.disk.total_bytes).toFixed(0)}%`
+								: "—"}
+						</dd>
+					</div>
+					<div>
+						<dt>Uptime</dt>
+						<dd>
+							{p?.uptime_seconds != null ? ageLabel(p.uptime_seconds) : "—"}
+						</dd>
+					</div>
 				</dl>
+				<small>Load · 1 / 5 / 15 min</small>
+				<code>
+					{p?.cpu.load_avg.map((v) => v?.toFixed(2) ?? "—").join(" / ") || "—"}
+				</code>
 			</dialog>
 		</>
 	);

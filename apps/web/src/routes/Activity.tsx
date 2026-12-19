@@ -32,9 +32,9 @@ export default function Activity() {
 		<section className="admin sapphire-admin">
 			<AdminIntro
 				Icon={ActivityIcon}
-				eyebrow="CONTROL PLANE / AUDIT TRAIL"
+				eyebrow="AUDIT LOG"
 				title="Owner activity"
-				description="Review recorded server actions and their outcomes. All timestamps are UTC."
+				description="Server actions and outcomes · UTC"
 				action={
 					<button
 						type="button"
@@ -74,11 +74,7 @@ export default function Activity() {
 						tone: "requested",
 					},
 				].map(({ label, icon: Icon, count, tone }) => (
-					<div
-						className="admin-panel admin-audit-kpi"
-						key={label}
-						data-tone={tone}
-					>
+					<div className="admin-audit-kpi" key={label} data-tone={tone}>
 						<span className="admin-icon">
 							<Icon size={19} aria-hidden="true" />
 						</span>

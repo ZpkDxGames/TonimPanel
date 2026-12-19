@@ -1,3 +1,4 @@
+import { DraftGuard } from "../components/DraftGuard";
 import { CopyValue } from "../components/CopyValue";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -22,7 +23,13 @@ import {
 } from "../components/ManagementWorkspace";
 import { FileListing, FileMods, FileText } from "../contracts";
 import { Modal, send, size, useJob } from "./FileTools";
-export default function Mods({ base }: { base: string }) {
+export default function Mods({
+	base,
+	locked,
+}: {
+	base: string;
+	locked: boolean;
+}) {
 	const q = useQuery({
 		queryKey: [base, "mods"],
 		queryFn: async () => FileMods.parse(await request(`${base}/mods`)),
@@ -36,6 +43,8 @@ export default function Mods({ base }: { base: string }) {
 		[file, open] = useState(""),
 		[content, edit] = useState(""),
 		[deleting, ask] = useState(false);
+	const [saved, remember] = useState<string>();
+	const dirty = !!file && content !== saved;
 	const entries = useQuery({
 		queryKey: [base, "files", folder],
 		queryFn: async () =>
@@ -46,6 +55,7 @@ export default function Mods({ base }: { base: string }) {
 	});
 	const { busy, status, run } = useJob(
 		`Mods & files · ${base.split("/").at(-1)}`,
+		locked,
 	);
 	const selected = q.data?.items.find((i) => i.name === detail);
 	const path = (name: string) => (folder ? `${folder}/${name}` : name);
@@ -115,7 +125,7 @@ export default function Mods({ base }: { base: string }) {
 							</p>
 							<div className="tp-jar-tools">
 								<FileDropzone
-									busy={busy}
+									busy={busy || locked}
 									uploading={uploading}
 									progress={percent}
 									onUpload={upload}
@@ -165,7 +175,7 @@ export default function Mods({ base }: { base: string }) {
 										selected.name !== "server.jar" && (
 											<button
 												type="button"
-												disabled={busy}
+												disabled={busy || locked}
 												onClick={async () => {
 													if (
 														await run(async () => {
@@ -223,7 +233,9 @@ export default function Mods({ base }: { base: string }) {
 					{folder && (
 						<button
 							type="button"
+							disabled={dirty || busy}
 							onClick={() => {
+								if (dirty || busy) return;
 								cd(folder.split("/").slice(0, -1).join("/"));
 								open("");
 							}}
@@ -242,8 +254,9 @@ export default function Mods({ base }: { base: string }) {
 									{i.directory || i.editable ? (
 										<button
 											type="button"
-											disabled={busy}
+											disabled={busy || dirty}
 											onClick={() => {
+												if (dirty) return;
 												open("");
 												if (i.directory) cd(path(i.name));
 												else
@@ -257,6 +270,7 @@ export default function Mods({ base }: { base: string }) {
 														);
 														open(b.path);
 														edit(b.content);
+														remember(b.content);
 													}, "Opened");
 											}}
 										>
@@ -293,8 +307,10 @@ export default function Mods({ base }: { base: string }) {
 						onSubmit={(e) => {
 							e.preventDefault();
 							const n = String(new FormData(e.currentTarget).get("filename"));
+							if (dirty || busy) return;
 							if (!entries.data?.entries.some((i) => i.name === n)) {
 								open(path(n));
+								remember(undefined);
 								edit("");
 							}
 						}}
@@ -308,16 +324,21 @@ export default function Mods({ base }: { base: string }) {
 								placeholder="notes.txt"
 							/>
 						</label>
-						<button type="submit" disabled={busy}>
+						<button type="submit" disabled={busy || dirty}>
 							<FilePlus2 size={16} aria-hidden="true" /> New file
 						</button>
 					</form>
 				</ManagementPanel>
 			</div>
+			<DraftGuard dirty={dirty} label={file} busy={busy} />
 			{file && (
 				<ManagementPanel
 					title="Text editor"
-					description="Save only after reviewing file changes."
+					description={
+						dirty
+							? "Unsaved changes · Save or discard before switching files."
+							: "Review the file before saving."
+					}
 					Icon={FileCode2}
 				>
 					<label>
@@ -325,27 +346,39 @@ export default function Mods({ base }: { base: string }) {
 						<textarea
 							rows={10}
 							value={content}
+							readOnly={busy}
+							spellCheck={false}
 							onChange={(e) => edit(e.target.value)}
 						/>
 					</label>
 					<div className="tools">
 						<button
 							type="button"
-							disabled={busy}
+							disabled={busy || locked || !dirty}
 							className="manage-primary"
 							onClick={() =>
 								run(async () => {
 									await send(`${base}/text`, { path: file, content }, "PUT");
+									remember(content);
 									await refresh();
 								})
 							}
 						>
 							<Save size={16} aria-hidden="true" /> Save file
 						</button>
+						{dirty && (
+							<button
+								type="button"
+								disabled={busy}
+								onClick={() => (saved === undefined ? open("") : edit(saved))}
+							>
+								Discard edits
+							</button>
+						)}
 						<button
 							className="manage-danger"
 							type="button"
-							disabled={busy}
+							disabled={busy || dirty}
 							onClick={() => ask(true)}
 						>
 							<Trash2 size={16} aria-hidden="true" /> Delete file
@@ -362,7 +395,7 @@ export default function Mods({ base }: { base: string }) {
 					action={
 						<button
 							type="button"
-							disabled={busy}
+							disabled={busy || locked}
 							onClick={() => {
 								ask(false);
 								void run(async () => {

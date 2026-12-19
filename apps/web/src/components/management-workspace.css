@@ -3,11 +3,11 @@
 	--mg-inset: var(--bg-inset);
 	--mg-hover: color-mix(in srgb, var(--accent-primary) 12%, var(--surface-elevated-solid));
 	--mg-edge: var(--border-subtle);
-	--mg-control: #607c9b;
-	--mg-ink: #f3f7ff;
-	--mg-soft: #bac9dc;
+	--mg-control: var(--line-control);
+	--mg-ink: var(--text-1);
+	--mg-soft: var(--text-2);
 	--mg-accent: var(--accent-readable);
-	--mg-focus: #eef7ff;
+	--mg-focus: var(--accent);
 	--mg-spec: #cbddff13;
 	--mg-shadow: #0206119c;
 	display:grid;
@@ -17,19 +17,6 @@
 	box-shadow:none;
 	padding:0;
 	color:var(--mg-ink);
-}
-[data-color-mode="light"] .fleet .server.manage-workspace {
-	--mg-plane: #f8fbff;
-	--mg-inset: #e9f1fc;
-	--mg-hover: #dce8fb;
-	--mg-edge: #a6bbd8;
-	--mg-control: #5879a5;
-	--mg-ink: #14223a;
-	--mg-soft: #3e526e;
-	--mg-accent: var(--accent-readable);
-	--mg-focus: #15366c;
-	--mg-spec: #ffffffa0;
-	--mg-shadow: #6b82b02a;
 }
 .manage-heading, .manage-panel {
 	min-width:0; border:1px solid var(--mg-edge); border-radius:16px;
@@ -115,28 +102,12 @@
 
 /* The global header is sticky; the local workspace title is not. */
 .manage-heading { position:relative; height:auto; z-index:auto; }
-.workspace:has(.manage-workspace) {
-	background-color:var(--bg-canvas);
-	background-image:var(--canvas-atmosphere);
-	background-size:100% 100%,100% 100%,24px 24px;
-}
-[data-color-mode="light"] .workspace:has(.manage-workspace) {
-	background-color:#e8eff8;
-	background-image:radial-gradient(ellipse 75% 48% at 59% 0%, #639bf335, transparent 100%),radial-gradient(#496aa914 1px, transparent 1px);
-	background-size:100% 100%,24px 24px;
-}
-.workspace:has(.manage-workspace) .dk-inst-shell {
-	--dk-hero-a: var(--hero-a); --dk-hero-b: var(--hero-b); --dk-hero-c: var(--hero-c);
-}
 .manage-panel .roster :is(th,td) { padding-inline:10px; }
 .manage-panel .roster thead { background:var(--mg-plane); }
 .manage-panel details { color:var(--mg-ink); background:var(--mg-inset); border-color:var(--mg-edge); }
 .manage-panel .manage-actions :is(button) { gap:8px; }
 @media(min-width:1024px) {
 	.workspace:has(.manage-workspace) main { padding-block:20px; }
-	.workspace:has(.manage-workspace) .dk-inst-top { grid-template-columns:minmax(0,3fr) minmax(0,2fr); }
-	.workspace:has(.manage-workspace) .dk .dk-inst-identity { padding:12px 16px; gap:6px; }
-	.workspace:has(.manage-workspace) .dk-inst-identity h1 { font-size:clamp(20px,2vw,28px); }
 }
 
 .manage-summary .manage-warning {
@@ -169,13 +140,13 @@
 }
 .fleet .manage-workspace button.manage-primary,
 .fleet .manage-workspace .manage-dialog:not([data-danger="true"]) .manage-dialog-content > button {
-	background:linear-gradient(135deg,#2367cf,#184798);
-	color:#fff;
-	border:1px solid #80b7ff;
+	background:var(--accent);
+	color:var(--on-accent);
+ border:1px solid var(--accent);
 	font-weight:650;
-	box-shadow:0 6px 18px -8px #2c82ff;
+	box-shadow:var(--shadow-1);
 }
-.fleet .manage-workspace button.manage-primary:hover:not(:disabled) { background:#285fbb; }
+.fleet .manage-workspace button.manage-primary:hover:not(:disabled) { box-shadow:var(--shadow-2); }
 .fleet .manage-workspace button:disabled { cursor:not-allowed; opacity:.6; }
 .manage-field-title { display:flex; align-items:center; justify-content:space-between; gap:6px; }
 .manage-settings-grid .manage-panel .manage-setting-field[data-changed="true"] { border-left:2px solid var(--mg-accent); padding-left:10px; }
@@ -198,11 +169,6 @@
 .manage-change-copy { flex:1 1 230px; display:grid; gap:5px; min-width:0; }
 .manage-change-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .manage-change-actions button { min-height:44px; padding:8px 15px; }
-.fleet .manage-workspace .manage-diff { background:transparent; border:0; padding:0; font-size:12px; }
-.manage-diff summary { color:var(--mg-accent); }
-.manage-diff ul { margin:8px 0 0; padding:0; display:grid; gap:5px; max-height:18vh; overflow:auto; list-style:none; }
-.manage-diff li { display:grid; gap:2px; color:var(--mg-soft); }
-.manage-diff li span { font-family:var(--font-mono,monospace); }
 .manage-job-status { display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--mg-control,var(--line-default)); border-radius:10px; background:var(--mg-inset,var(--bg-raised)); color:var(--mg-ink,var(--text-1)); font-size:13px; }
 .manage-job-status > svg { flex:none; color:var(--mg-accent,var(--accent)); }
 .manage-job-status[data-tone="success"] { border-color:var(--ok); }
@@ -238,7 +204,7 @@
 @media(max-width:639px) {
 	.manage-change-actions { width:100%; }
 	.manage-change-actions button { flex:1 1 0; }
-	.fleet .manage-workspace .manage-changebar { position:static; }
+
 	.fleet .manage-workspace :is(input,select,textarea) { font-size:16px; }
 	.fleet .manage-workspace .manage-dialog { padding:16px; }
 }
@@ -247,8 +213,6 @@
 }
 
 @media(forced-colors:active) { .manage-workspace .manage-panel .manage-select-wrap select { appearance:auto; } .manage-select-wrap > svg { display:none; } }
-/* Expanded review belongs in document flow; never obscure edited fields. */
-.fleet .manage-workspace .manage-changebar:has(.manage-diff[open]) { position:static; }
 .fleet .manage-workspace .manage-dialog label { gap:8px; }
 .fleet .manage-workspace .manage-dialog label input { padding:10px 12px; }
 
@@ -310,9 +274,9 @@
 .mg-dialog-footer { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; background:var(--mg-inset); border-top:1px solid var(--mg-edge); padding:16px 22px; }
 .mg-dialog-footer > span { color:var(--mg-soft); font-size:12px; flex:1 1 120px; }
 .fleet .manage-workspace .mg-dialog .mg-dialog-footer button {
-	padding:10px 18px; min-height:44px; color:white; border:1px solid #80b7ff;
-	background:linear-gradient(135deg,#2367cf,#184798); font-weight:650; border-radius:10px;
-	box-shadow:0 6px 18px -10px #2169d2;
+	padding:10px 18px; min-height:44px; color:var(--on-accent); border:1px solid var(--accent);
+	background:var(--accent); font-weight:650; border-radius:10px;
+	box-shadow:var(--shadow-1);
 }
 .fleet .manage-workspace .mg-dialog[data-danger="true"] .mg-dialog-footer button { background:linear-gradient(135deg,#ba303f,#9e2334); border:1px solid #fa8193; color:white; box-shadow:0 8px 18px -12px #d84960; }
 .fleet .manage-workspace .mg-dialog .mg-dialog-footer button:disabled { background:var(--mg-plane); color:var(--mg-soft); border-color:var(--mg-edge); box-shadow:none; opacity:1; }
@@ -357,8 +321,8 @@
 .fleet .manage-workspace .mg-dialog-body :is(input,select,textarea):focus-visible { outline-offset:-3px; }
 
 /* Interaction reference: gentle spring-like entry and restrained side-drawer motion. */
-.fleet .manage-workspace .mg-dialog[open] { animation:interaction-enter .28s var(--interaction-ease) both; }
-.fleet .manage-workspace .mg-dialog.fileDrawer[open] { animation:interaction-drawer .32s var(--interaction-ease) both; }
+.fleet .manage-workspace .mg-dialog[open] { animation:tp-modal-in var(--dur-base) var(--interaction-ease) both; }
+.fleet .manage-workspace .mg-dialog.fileDrawer[open] { animation:tp-drawer-right var(--dur-drawer) var(--interaction-ease) both; }
 @media(prefers-reduced-motion:reduce) {
   .fleet .manage-workspace .mg-dialog[open],
   .fleet .manage-workspace .mg-dialog.fileDrawer[open] { animation:none; }

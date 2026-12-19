@@ -39,11 +39,22 @@ export function TrendInspector({
 	const x = (100 * ((reading?.t ?? target) - start)) / duration;
 	const stamp = utc(reading?.t ?? target);
 	const value =
-		reading?.v == null ? "No sample" : `${reading.v.toFixed(1)} ${unit}`;
+		reading?.v == null
+			? "No sample"
+			: `${reading.v.toFixed(unit === "players" ? 0 : 1)} ${unit}`;
 	return (
 		<div className="trend-inspector">
 			<div
 				className="trend-inspector-plot"
+				onPointerDown={(e) => {
+					const r = e.currentTarget.getBoundingClientRect();
+					if (r.width > 0)
+						select(
+							start +
+								Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) *
+									duration,
+						);
+				}}
 				onPointerMove={(e) => {
 					if (e.pointerType !== "mouse") return;
 					const rect = e.currentTarget.getBoundingClientRect();

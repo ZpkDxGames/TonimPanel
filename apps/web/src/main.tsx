@@ -32,5 +32,6 @@ function viewport() {
 		)}px`,
 	);
 }
+viewport();
 window.visualViewport?.addEventListener("resize", viewport);
 window.visualViewport?.addEventListener("scroll", viewport);

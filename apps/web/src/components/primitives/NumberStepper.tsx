@@ -110,7 +110,7 @@ export function NumberStepper({
 				<span aria-hidden="true">{unit}</span>
 			</div>
 			<span className="tp-step-track" aria-hidden="true">
-				<span style={{ width: `${width}%` }} />
+				<span style={{ transform: `scaleX(${width / 100})` }} />
 			</span>
 		</div>
 	);

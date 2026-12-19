@@ -1,3 +1,4 @@
+import { SignalStatus, useClock } from "../components/TelemetryFreshness";
 import {
 	Activity,
 	CheckCircle2,
@@ -13,7 +14,7 @@ import {
 } from "lucide-react";
 import { AdminIntro, AdminPanel, UtcTime } from "../components/AdminSurface";
 import type { ApiShellHealth } from "../contracts";
-import { useStream } from "../stores/telemetry";
+import { useStream, retryNow } from "../stores/telemetry";
 
 export function DaemonHealth({
 	health,
@@ -32,19 +33,21 @@ export function DaemonHealth({
 	owner: string;
 	retry: () => void;
 }) {
-	const status = health
+	const now = useClock();
+	const current = !!health && !failed && now - updatedAt < 45000;
+	const status = current
 		? "Running"
 		: pending
 			? "Checking health…"
 			: "Health unavailable";
-	const HealthIcon = health ? CheckCircle2 : failed ? TriangleAlert : Clock3;
+	const HealthIcon = current ? CheckCircle2 : failed ? TriangleAlert : Clock3;
 	return (
 		<section className="sapphire-admin admin-health">
 			<AdminIntro
 				Icon={Server}
-				eyebrow="CONTROL PLANE / DIAGNOSTICS"
+				eyebrow="SYSTEM"
 				title="Daemon diagnostics"
-				description="Inspect the panel process, authenticated connection and telemetry availability independently."
+				description="Daemon health and host telemetry update independently."
 				action={
 					<button
 						type="button"
@@ -60,22 +63,20 @@ export function DaemonHealth({
 			<div className="admin-health-grid">
 				<section className="admin-panel admin-health-hero">
 					<div className="admin-kicker">PANEL DAEMON</div>
-					<span className="admin-health-art" aria-hidden="true">
-						<Server size={60} strokeWidth={1.3} />
-					</span>
+
 					<h3>{health?.hostname ?? "Host unavailable"}</h3>
 					<div
 						className="admin-health-state"
-						data-tone={health ? "success" : failed ? "failure" : "requested"}
+						data-tone={current ? "success" : failed ? "failure" : "requested"}
 					>
 						<HealthIcon size={20} aria-hidden="true" />
 						<strong>{status}</strong>
 					</div>
 					<p>
-						{health
-							? "The authenticated health endpoint returned a successful response."
-							: failed
-								? "Health request failed. The server process state cannot be determined."
+						{current
+							? "Health check passed."
+							: failed || health
+								? "Current state unknown. Any retained metadata is from the last successful check."
 								: "Waiting for the authenticated health endpoint."}
 					</p>
 					<div className="admin-health-time">
@@ -171,14 +172,12 @@ function StreamHealth() {
 		<AdminPanel
 			Icon={Network}
 			title="Telemetry connection"
-			description="The existing shared telemetry connection, not a second probe."
+			description="Shared host stream"
 		>
 			<div className="admin-health-state" data-tone={tone}>
 				<span className="admin-status-dot" />
 				<strong>{s.status}</strong>
-				<span>
-					· {s.sample ? (s.stale ? "Stale" : "Live") : "No sample yet"}
-				</span>
+				<SignalStatus />
 			</div>
 			<div className="admin-readouts">
 				<div>
@@ -192,6 +191,11 @@ function StreamHealth() {
 					</strong>
 				</div>
 			</div>
+			{(s.stale || s.status === "reconnecting") && (
+				<button type="button" onClick={retryNow}>
+					Reconnect stream
+				</button>
+			)}
 			{s.stale && (
 				<p className="admin-muted">
 					Waiting for a fresh telemetry sample. Availability of the health

@@ -23,7 +23,7 @@ export function AdminIntro({
 			</span>
 			<div className="admin-intro-copy">
 				<span className="admin-kicker">{eyebrow}</span>
-				<h2>{title}</h2>
+				<h1>{title}</h1>
 				<p>{description}</p>
 			</div>
 			{action && <div className="admin-intro-action">{action}</div>}
@@ -50,7 +50,7 @@ export function AdminPanel({
 					<Icon size={19} aria-hidden="true" />
 				</span>
 				<div>
-					<h3>{title}</h3>
+					<h2>{title}</h2>
 					{description && <p>{description}</p>}
 				</div>
 			</div>

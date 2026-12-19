@@ -73,7 +73,18 @@ export default function Worlds({
 	const { run, busy, status } = useJob(
 		`Worlds & backups · ${base.split("/").at(-1)}`,
 	);
+	const ready =
+		!!confirm &&
+		typed === confirm.match &&
+		(confirm.op !== "restore" || (offline && confirm.match === name)) &&
+		!!q.data?.items.some((i) => i.name === confirm.file);
 	function act(operation: string, file: string) {
+		if (busy || location.pathname !== `${base.slice(4)}/worlds`) return;
+		if (
+			["restore", "delete"].includes(operation) &&
+			(!ready || operation !== confirm?.op || file !== confirm.file)
+		)
+			return;
 		set(undefined);
 		void run(async () => {
 			await send(`${base}/backups`, {
@@ -93,7 +104,8 @@ export default function Worlds({
 				<>
 					<span>{offline ? "Offline" : "Server running or transitioning"}</span>
 					<span>
-						<strong>{q.data?.items.length ?? "—"}</strong> snapshots
+						<strong>{q.data?.items.length ?? "—"}</strong>{" "}
+						{q.data?.items.length === 1 ? "snapshot" : "snapshots"}
 					</span>
 				</>
 			}
@@ -221,6 +233,7 @@ export default function Worlds({
 			{confirm && (
 				<ConfirmDialog
 					danger
+					description={`${name} · ${base.split("/").at(-1)} · ${offline ? "Offline" : "Online or transitioning"}`}
 					title={
 						confirm.op === "restore"
 							? "Replace the current world?"
@@ -228,15 +241,10 @@ export default function Worlds({
 					}
 					close={() => set(undefined)}
 					footerHint={
-						<output
-							className="mg-confirm-state"
-							data-match={
-								typed === confirm.match && (confirm.op !== "restore" || offline)
-							}
-						>
+						<output className="mg-confirm-state" data-match={ready}>
 							{confirm.op === "restore" && !offline
 								? "Server must be offline."
-								: typed === confirm.match
+								: ready
 									? "Confirmation matched"
 									: "Enter the exact confirmation text to continue."}
 						</output>
@@ -244,11 +252,7 @@ export default function Worlds({
 					action={
 						<button
 							type="button"
-							disabled={
-								busy ||
-								typed !== confirm.match ||
-								(confirm.op === "restore" && !offline)
-							}
+							disabled={busy || !ready}
 							onClick={() => act(confirm.op, confirm.file)}
 						>
 							{confirm.op === "restore" ? "Restore world" : "Delete backup"}

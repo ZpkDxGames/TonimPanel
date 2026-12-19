@@ -1,7 +1,8 @@
+import { healthThresholds as config } from "../health-thresholds";
 export const limits = {
-	cpu: [75, 90],
-	memory: [80, 92],
-	duration: 30000,
+	cpu: [config.cpu.warnAbovePercent, config.cpu.criticalAbovePercent],
+	memory: [config.memory.warnAbovePercent, config.memory.criticalAbovePercent],
+	duration: config.cpu.sustainedSeconds * 1000,
 } as const;
 export function severity(value: number | null, warn: number, critical: number) {
 	return value === null
@@ -19,8 +20,17 @@ export function tickSeverity(
 ) {
 	if (!rate || value === null) return "";
 	if (label === "TPS")
-		return severity(1 - value / rate, 0.05 + Number.EPSILON, 0.25);
-	if (label.startsWith("MSPT")) return severity(value, 800 / rate, 1000 / rate);
+		return severity(
+			-value,
+			(-config.tps.warnBelow * rate) / config.tps.target,
+			(-config.tps.criticalBelow * rate) / config.tps.target,
+		);
+	if (label.startsWith("MSPT"))
+		return severity(
+			value,
+			(config.mspt.warnAbove * config.tps.target) / rate,
+			(config.mspt.criticalAbove * config.tps.target) / rate,
+		);
 	return "";
 }
 export function sustained(

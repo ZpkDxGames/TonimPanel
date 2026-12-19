@@ -104,26 +104,36 @@ export function connect() {
 		)
 			return;
 		last = Date.now();
+		const time = Date.parse(frame.timestamp);
+		const stale = last - time >= 3000;
+		if (
+			stale ||
+			(state.sample && time - Date.parse(state.sample.timestamp) > 3000)
+		) {
+			cpu(null, time);
+			ram(null, time);
+			disk(null, time);
+		}
 		const m = frame.payload.memory,
 			d = frame.payload.disk;
 		emit({
-			cpu: cpu(frame.payload.cpu.total_percent, last),
+			cpu: cpu(stale ? null : frame.payload.cpu.total_percent, time),
 			ram: ram(
-				m.total_bytes && m.used_bytes != null
+				!stale && m.total_bytes && m.used_bytes != null
 					? (100 * m.used_bytes) / m.total_bytes
 					: null,
-				last,
+				time,
 			),
 			disk: disk(
-				d.total_bytes && d.used_bytes != null
+				!stale && d.total_bytes && d.used_bytes != null
 					? (100 * d.used_bytes) / d.total_bytes
 					: null,
-				last,
+				time,
 			),
 			sample: frame,
 			status: transport === "WebSocket" ? "connected" : "reconnecting",
 			transport,
-			stale: Date.now() - Date.parse(frame.timestamp) >= 3000,
+			stale,
 			attempt,
 		});
 	}
@@ -156,6 +166,13 @@ export function connect() {
 			fetching = false;
 		}
 	}
+	let queued: Frame | undefined;
+	let paint: number | undefined;
+	function clearQueued() {
+		if (paint !== undefined) cancelAnimationFrame(paint);
+		paint = undefined;
+		queued = undefined;
+	}
 	function open() {
 		if (!active) return;
 		emit({ status: attempt ? "reconnecting" : "connecting", attempt });
@@ -177,17 +194,33 @@ export function connect() {
 				}
 				const frame = WsVpsTelemetry.parse(raw);
 				attempt = 0;
-				accept(frame, "WebSocket");
+				if (typeof requestAnimationFrame === "undefined") {
+					accept(frame, "WebSocket");
+					return;
+				}
+				if (
+					!queued ||
+					Date.parse(queued.timestamp) <= Date.parse(frame.timestamp)
+				)
+					queued = frame;
+				if (paint === undefined)
+					paint = requestAnimationFrame(() => {
+						paint = undefined;
+						const latest = queued;
+						queued = undefined;
+						if (latest) accept(latest, "WebSocket");
+					});
 			} catch {
 				socket?.close(1000, "Invalid frame");
 			}
 		};
 		socket.onclose = () => {
+			clearQueued();
 			if (!active) return;
 			attempt++;
 			emit({
 				status: "reconnecting",
-				stale: Date.now() - last >= 3000,
+				stale: state.stale || Date.now() - last >= 3000,
 				attempt,
 			});
 			retry = setTimeout(
@@ -215,6 +248,7 @@ export function connect() {
 	open();
 	stop = () => {
 		active = false;
+		clearQueued();
 		controller.abort();
 		clearInterval(polling);
 		clearInterval(timer);

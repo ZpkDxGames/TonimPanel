@@ -1,3 +1,4 @@
+import { accentPresets, setAccent, useAccent } from "../stores/accent";
 import { useQuery } from "@tanstack/react-query";
 import {
 	Monitor,
@@ -29,14 +30,15 @@ export default function Preferences(p: {
 	owner: string;
 	version: string;
 }) {
+	const accent = useAccent();
 	const [wrap, set] = useState(() => localStorage.getItem("wrap") === "true");
 	return (
 		<section className="admin sapphire-admin">
 			<AdminIntro
 				Icon={Settings}
-				eyebrow="CONTROL PLANE / PERSONALIZATION"
+				eyebrow="THIS BROWSER"
 				title="Panel preferences"
-				description="Customize this browser and review the owner sessions. These display settings do not modify the daemon."
+				description="Choose display defaults and review signed-in devices."
 			/>
 			<div className="admin-preferences-grid">
 				<AdminPanel
@@ -83,6 +85,21 @@ export default function Preferences(p: {
 						>
 							<option>Dark</option>
 							<option>Light</option>
+						</ManageSelect>
+					</label>
+					<label className="admin-theme-label" htmlFor="preference-accent">
+						Accent
+						<ManageSelect
+							id="preference-accent"
+							value={accent}
+							onValue={(value) => {
+								const item = accentPresets.find((a) => a === value);
+								if (item) setAccent(item);
+							}}
+						>
+							<option value="sapphire">Sapphire</option>
+							<option value="cyber-mint">Cyber mint</option>
+							<option value="indigo">Indigo</option>
 						</ManageSelect>
 					</label>
 					<label className="admin-toggle-row">

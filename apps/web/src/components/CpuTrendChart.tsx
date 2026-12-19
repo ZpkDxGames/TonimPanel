@@ -20,8 +20,7 @@ export function CpuTrendChart() {
 		firstX = "",
 		lastX = "";
 	function closeArea() {
-		if (segment)
-			areas.push(`${segment} L${lastX} 100 L${firstX} 100 Z`);
+		if (segment) areas.push(`${segment} L${lastX} 100 L${firstX} 100 Z`);
 		segment = "";
 	}
 	let last = 0,
@@ -46,26 +45,29 @@ export function CpuTrendChart() {
 	return (
 		<div className="cpu-trend">
 			<h4>
-				CPU trend · last 15 min{" "}
+				15 min window{" "}
 				{points.length > 0 && Number.isFinite(end) && (
 					<time dateTime={points.at(-1)?.timestamp}>
 						· ending {new Date(end).toISOString().slice(11, 19)} UTC
 					</time>
 				)}
 			</h4>
-			{q.isError ? (
+			{q.isError && (
 				<button type="button" onClick={() => q.refetch()}>
-					Trend unavailable · Retry
+					{path
+						? "Refresh failed · Retained samples · Retry"
+						: "Trend unavailable · Retry"}
 				</button>
-			) : (
+			)}
+			{!path && !q.isError && (
+				<p>
+					{q.isPending
+						? "Loading CPU samples."
+						: "No CPU samples in this window."}
+				</p>
+			)}
+			{path && (
 				<>
-					{!path && (
-						<p>
-							{q.isPending
-								? "Loading CPU samples."
-								: "No CPU samples in this window."}
-						</p>
-					)}
 					<TrendInspector
 						points={points.map((p) => ({
 							t: Date.parse(p.timestamp),
@@ -87,7 +89,7 @@ export function CpuTrendChart() {
 							<title>CPU utilization over time (%)</title>
 							<defs>
 								<linearGradient id={fillId} x1="0" y1="0" x2="0%" y2="100%">
-									<stop stopColor="var(--series-1)" stopOpacity=".64" />
+									<stop stopColor="var(--series-1)" stopOpacity=".36" />
 									<stop
 										offset="1"
 										stopColor="var(--series-1)"

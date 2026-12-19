@@ -77,10 +77,7 @@ export function formatStateLegend(counts: StateCounts, total: number): string {
 	return parts.join(" · ");
 }
 
-export function formatCrashDetail(
-	server: FleetServer,
-	nowMs: number,
-): string {
+export function formatCrashDetail(server: FleetServer, nowMs: number): string {
 	const parts: string[] = [];
 	const crash = server.last_crash;
 	if (crash) {
@@ -333,4 +330,41 @@ export function summarizeFleetPlayers(
 		value: null,
 		caption: `${reporting.length} of ${active.length} reporting`,
 	};
+}
+
+export function orderFleet(
+	list: readonly FleetServer[],
+	pins: readonly string[],
+	sort: "name" | "status" = "status",
+) {
+	const pinned = new Set(pins);
+	return [...list].sort((a, b) => {
+		if (sort === "status") {
+			const priority =
+				STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status);
+			if (priority) return priority;
+			const pin = Number(pinned.has(b.id)) - Number(pinned.has(a.id));
+			if (pin) return pin;
+		}
+		return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+	});
+}
+// Freeze identity and order only. Status, measurements and guards always use the latest response.
+export function keepOrder(
+	rows: readonly FleetServer[],
+	held: readonly string[] | null,
+) {
+	if (!held) return rows;
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	return held
+		.flatMap((id) => {
+			const row = byId.get(id);
+			if (!row) return [];
+			byId.delete(id);
+			return [row];
+		})
+		.concat([...byId.values()]);
+}
+export function gib(n: number | null | undefined) {
+	return n == null ? "—" : `${(n / 2 ** 30).toFixed(1)} GiB`;
 }
