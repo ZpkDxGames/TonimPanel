@@ -200,8 +200,10 @@ export function InstanceDeck({
 						{engine.tiles.map((t) => (
 							<div key={t.key}>
 								<dt>{t.key}</dt>
-								<dd>{t.displayValue}</dd>
-								<small data-level={t.severity}>{t.caption}</small>
+								<dd>
+									{t.displayValue}
+									<small data-level={t.severity}>{t.caption}</small>
+								</dd>
 							</div>
 						))}
 					</dl>

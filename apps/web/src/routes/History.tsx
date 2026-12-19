@@ -1,28 +1,35 @@
-import { Select } from "../components/primitives/Select";
 import { useQuery } from "@tanstack/react-query";
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
+	Area,
+	ComposedChart,
+	Brush,
 	CartesianGrid,
-	Line,
-	LineChart,
 	ReferenceLine,
 	ResponsiveContainer,
 	Tooltip,
 	XAxis,
 	YAxis,
 } from "recharts";
-import { request } from "../api/request";
-import { ApiTelemetryHistory } from "../contracts";
 import {
-	chartHistory,
-	historyAxisTicks,
-	historyTick,
-	latestHistoryMeasurement,
-} from "./historyModel";
-
+	Card,
+	SegmentedControl,
+	Skeleton,
+	Banner,
+	DataTable,
+	EmptyState,
+} from "../ui";
+import { healthThresholds } from "../health-thresholds";
+import { useStream, retryNow } from "../stores/telemetry";
+import { request } from "../api/request";
+import {
+	ApiTelemetryHistory,
+	type ApiTelemetryHistoryPointsItem,
+} from "../contracts";
+import { chartHistory, historyTick } from "./historyModel";
+type Point = ReturnType<typeof ApiTelemetryHistoryPointsItem.parse>;
 const metrics = {
 	CPU: {
-		question: "How has host CPU utilization changed?",
 		unit: "%",
 		divisor: 1,
 		series: [
@@ -32,7 +39,6 @@ const metrics = {
 		],
 	},
 	RAM: {
-		question: "How much host OS RAM was in use?",
 		unit: "GiB",
 		divisor: 2 ** 30,
 		series: [
@@ -41,7 +47,6 @@ const metrics = {
 		],
 	},
 	Network: {
-		question: "How much traffic crossed the interface?",
 		unit: "KiB/s",
 		divisor: 1024,
 		series: [
@@ -52,10 +57,29 @@ const metrics = {
 } as const;
 function History() {
 	const [range, setRange] = useState("15m"),
+		[mode, setMode] = useState("Live"),
 		[table, setTable] = useState(false);
-	const [metric, setMetric] = useState<keyof typeof metrics>("CPU");
-	const config = metrics[metric];
-	const [hidden, setHidden] = useState<string[]>([]);
+	const [samples, append] = useState<Point[]>([]);
+	const [hidden, hide] = useState<string[]>([]);
+	const live = mode === "Live";
+	const sample = useStream((s) => (s.stale ? null : s.sample));
+	useEffect(() => {
+		if (!sample || document.hidden) return;
+		const p = sample.payload;
+		append((prev) => [
+			...prev.slice(-299),
+			{
+				timestamp: sample.timestamp,
+				cpu_avg_percent: p.cpu.total_percent,
+				cpu_min_percent: null,
+				cpu_max_percent: null,
+				ram_used_avg_bytes: p.memory.used_bytes,
+				ram_used_max_bytes: null,
+				net_rx_avg_bps: p.network.rx_bps,
+				net_tx_avg_bps: p.network.tx_bps,
+			},
+		]);
+	}, [sample]);
 	const q = useQuery({
 		queryKey: ["history", range],
 		queryFn: async () =>
@@ -64,223 +88,255 @@ function History() {
 			),
 		refetchInterval: 60000,
 	});
-	const history = useMemo(
-		() => chartHistory(q.data?.points ?? [], q.data?.bucket_seconds ?? 0),
-		[q.data],
+	const { points } = useMemo(
+		() =>
+			chartHistory(
+				live ? samples : (q.data?.points ?? []),
+				live ? 2 : (q.data?.bucket_seconds ?? 0),
+			),
+		[live, q.data, samples],
 	);
-	const { points, domain } = history;
-	const latest = latestHistoryMeasurement(
-		points,
-		config.series.map(([key]) => key),
-	);
-	const marks = q.data?.markers ?? [];
-	const wideRange = range === "24h" || range === "7d";
+	const wide = mode === "24h" || mode === "7d";
+	const memory = sample?.payload.memory.total_bytes;
 	return (
-		<section className="tp-panel ops-history">
-			<h2>{config.question}</h2>
-			<label htmlFor="history-metric">
-				Historical metric
-				<Select
-					id="history-metric"
-					label="Historical metric"
-					value={metric}
-					onValue={(value) => {
-						if (Object.hasOwn(metrics, value)) {
-							setMetric(value as keyof typeof metrics);
-							setHidden([]);
-						}
+		<div className="metrics-view">
+			<div className="metrics-head">
+				<h1>VPS metrics</h1>
+				<SegmentedControl
+					label="Time range"
+					options={["Live", "15m", "1h", "6h", "24h", "7d"]}
+					value={mode}
+					change={(v) => {
+						setMode(v);
+						setRange(v === "Live" ? "15m" : v);
+						hide([]);
 					}}
-					options={Object.keys(metrics).map((value) => ({
-						value,
-						label: value,
-					}))}
 				/>
-			</label>
-			<p>
-				{config.series.map((x) => x[1]).join(" / ")} in {config.unit} per{" "}
-				{q.data?.bucket_seconds ?? "—"}-second bucket. Times are UTC.
-			</p>
-			<label htmlFor="history-range">
-				History range
-				<Select
-					id="history-range"
-					label="History range"
-					value={range}
-					onValue={setRange}
-					options={["15m", "1h", "6h", "24h", "7d"].map((value) => ({
-						value,
-						label: value,
-					}))}
-				/>
-			</label>
-			{q.isError ? (
-				<button type="button" onClick={() => q.refetch()}>
-					History unavailable · Retry
-				</button>
-			) : q.isPending ? (
-				<p>Loading history…</p>
+			</div>
+			<small>
+				{live
+					? "Live samples since opening this view · Last 5 minutes"
+					: `${q.data?.bucket_seconds ?? "—"} s buckets`}{" "}
+				· UTC · Missing readings leave gaps
+			</small>
+			{live && !sample ? (
+				<Banner detail="Waiting for fresh telemetry." retry={retryNow}>
+					Stream unavailable
+				</Banner>
+			) : !live && q.isError ? (
+				<Banner retry={() => q.refetch()} detail="History request failed.">
+					History unavailable
+				</Banner>
+			) : !live && q.isPending ? (
+				<Skeleton />
+			) : !points.length ? (
+				<EmptyState>No samples in this range.</EmptyState>
 			) : (
 				<>
-					{latest ? (
-						<p>
-							Latest {metric} recorded bucket:{" "}
-							<time dateTime={latest.timestamp}>
-								{historyTick(latest.timeMs, true)} UTC
-							</time>
-							.
-							{latest.timeMs !== points.at(-1)?.timeMs &&
-								" More recent data is missing."}
-							{" Gaps mean no measurement."}
-						</p>
-					) : (
-						<p>No completed {metric} measurements for this range.</p>
-					)}
-					<fieldset>
-						<legend>Visible series</legend>
-						{config.series.map(([key, name]) => (
-							<button
-								type="button"
-								key={key}
-								aria-pressed={!hidden.includes(key)}
-								onClick={() =>
-									setHidden((v) =>
-										v.includes(key) ? v.filter((x) => x !== key) : [...v, key],
-									)
-								}
-							>
-								{name}
-							</button>
-						))}
-					</fieldset>
-					{domain && (
-						<ResponsiveContainer width="100%" height={250}>
-							<LineChart data={points}>
-								<CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-								<XAxis
-									dataKey="timeMs"
-									type="number"
-									scale="linear"
-									domain={[...domain]}
-									ticks={historyAxisTicks(
-										domain,
-										q.data.bucket_seconds,
-										wideRange ? 4 : 6,
-									)}
-									minTickGap={20}
-									tickFormatter={(value) =>
-										historyTick(Number(value), wideRange)
-									}
-									stroke="var(--text-2)"
-								/>
-								<YAxis
-									domain={[0, metric === "CPU" ? 100 : "auto"]}
-									unit={config.unit}
-									stroke="var(--text-2)"
-								/>
-								<Tooltip
-									isAnimationActive={false}
-									labelFormatter={(value) =>
-										`${historyTick(Number(value), true)} UTC`
-									}
-									contentStyle={{
-										background: "var(--bg-raised)",
-										borderColor: "var(--line-default)",
-										color: "var(--text-1)",
-									}}
-								/>
-								{config.series.map(([k, name], i) => (
-									<Line
-										key={k}
-										hide={hidden.includes(k)}
-										dataKey={(p: (typeof points)[number]) =>
-											p[k] == null ? null : p[k] / config.divisor
-										}
-										name={`${name} (${config.unit})`}
-										stroke={`var(--series-${i + 1})`}
-										strokeWidth={i === 0 ? 2 : 1.5}
-										strokeDasharray={
-											i === 2 ? "2 3" : i === 1 ? "6 3" : undefined
-										}
-										dot={({ index, cx, cy }) =>
-											cx !== undefined &&
-											cy !== undefined &&
-											points[index]?.[k] != null &&
-											points[index - 1]?.[k] == null &&
-											points[index + 1]?.[k] == null ? (
-												<circle
-													cx={cx}
-													cy={cy}
-													r={3}
-													fill={`var(--series-${i + 1})`}
-													data-history-isolated=""
+					{(Object.keys(metrics) as (keyof typeof metrics)[]).map(
+						(name, index) => {
+							const config = metrics[name],
+								series = config.series.filter(
+									([key]) =>
+										!live || (!key.includes("_max_") && !key.includes("_min_")),
+								);
+							const limit =
+								name === "CPU"
+									? healthThresholds.cpu.warnAbovePercent
+									: name === "RAM" && memory
+										? (memory * healthThresholds.memory.warnAbovePercent) /
+											100 /
+											config.divisor
+										: null;
+							return (
+								<Card className="metric-plot" key={name + mode}>
+									<div className="metrics-head">
+										<h2>
+											{name} · {config.unit}
+										</h2>
+										<div>
+											{series.map(([key, title], i) => (
+												<button
+													type="button"
+													aria-pressed={!hidden.includes(key)}
+													key={key}
+													onClick={() =>
+														hide((old) =>
+															old.includes(key)
+																? old.filter((k) => k !== key)
+																: [...old, key],
+														)
+													}
+												>
+													<i
+														style={{
+															background: `var(--viz-${index + i + 1})`,
+														}}
+													/>
+													{live && name !== "Network" ? "Current" : title}
+												</button>
+											))}
+										</div>
+									</div>
+									{points.some((p) => series.some(([k]) => p[k] != null)) ? (
+										<ResponsiveContainer width="100%" height={215}>
+											<ComposedChart syncId="host-time" data={points}>
+												<CartesianGrid
+													vertical={false}
+													stroke="var(--border-default)"
 												/>
-											) : null
-										}
-										connectNulls={false}
-										isAnimationActive={false}
-									/>
-								))}
-								{marks.map((m) => {
-									const at = Date.parse(m.timestamp);
-									if (!(at >= domain[0] && at <= domain[1])) return null;
-									return (
-										<ReferenceLine
-											key={m.timestamp + m.kind + m.instance_id + m.label}
-											x={at}
-											stroke="var(--warn)"
-											label={m.kind}
-										/>
-									);
-								})}
-							</LineChart>
-						</ResponsiveContainer>
+												<XAxis
+													dataKey="timeMs"
+													type="number"
+													domain={["dataMin", "dataMax"]}
+													tickFormatter={(v) => historyTick(Number(v), wide)}
+													minTickGap={34}
+													stroke="var(--text-secondary)"
+												/>
+												<YAxis
+													width={54}
+													domain={[0, name === "CPU" ? 100 : "auto"]}
+													stroke="var(--text-secondary)"
+													tickFormatter={(v) =>
+														Number(Number(v).toFixed(1)).toString()
+													}
+												/>
+												<Tooltip
+													isAnimationActive={false}
+													labelFormatter={(v) =>
+														`${historyTick(Number(v), true)} UTC`
+													}
+													formatter={(v) =>
+														`${Number(v).toFixed(2)} ${config.unit}`
+													}
+													cursor={{ stroke: "var(--text-secondary)" }}
+													contentStyle={{
+														background: "var(--surface-3)",
+														border: "1px solid var(--border-strong)",
+														borderRadius: "var(--radius-md)",
+														backdropFilter: "blur(12px)",
+													}}
+												/>
+												{limit != null && (
+													<ReferenceLine
+														y={limit}
+														stroke="var(--warn)"
+														strokeDasharray="4 4"
+														ifOverflow="extendDomain"
+														label={{
+															value: "Warning",
+															fill: "var(--text-secondary)",
+															position: "insideTopRight",
+														}}
+													/>
+												)}
+												{!live &&
+													q.data?.markers.map((m) => (
+														<ReferenceLine
+															key={m.timestamp + m.instance_id + m.kind}
+															x={Date.parse(m.timestamp)}
+															stroke="var(--crit)"
+															label={m.kind}
+														/>
+													))}
+												{series.map(([key], i) => (
+													<defs key={key}>
+														<linearGradient
+															id={key}
+															x1="0"
+															y1="0"
+															x2="0"
+															y2="1"
+														>
+															<stop
+																offset="0%"
+																stopColor={`var(--viz-${index + i + 1})`}
+																stopOpacity={0.28}
+															/>
+															<stop
+																offset="100%"
+																stopColor={`var(--viz-${index + i + 1})`}
+																stopOpacity={0}
+															/>
+														</linearGradient>
+													</defs>
+												))}
+												{series.map(([key, title], i) => (
+													<Area
+														key={key}
+														name={
+															live && name !== "Network" ? "Current" : title
+														}
+														dataKey={(p: Point) =>
+															p[key] == null ? null : p[key] / config.divisor
+														}
+														stroke={`var(--viz-${index + i + 1})`}
+														strokeWidth={2}
+														strokeDasharray={i ? "5 3" : undefined}
+														fill={`url(#${key})`}
+														hide={hidden.includes(key)}
+														connectNulls={false}
+														isAnimationActive={false}
+														dot={points.length === 1}
+													/>
+												))}
+												{!live && index === 0 && points.length > 2 && (
+													<Brush
+														dataKey="timeMs"
+														height={24}
+														travellerWidth={10}
+														stroke="var(--accent)"
+														fill="var(--surface-2)"
+														tickFormatter={(v) => historyTick(Number(v), wide)}
+													/>
+												)}
+											</ComposedChart>
+										</ResponsiveContainer>
+									) : (
+										<EmptyState>No {name} measurements.</EmptyState>
+									)}
+								</Card>
+							);
+						},
 					)}
-					{marks.map((m) => (
-						<p key={m.timestamp + m.kind + m.instance_id + m.label}>
-							{m.timestamp} · {m.label}
-						</p>
-					))}
+					{!live &&
+						q.data?.markers.map((m) => (
+							<p key={m.timestamp + m.label}>
+								{m.timestamp} · {m.label}
+							</p>
+						))}
 					<button
 						type="button"
 						aria-expanded={table}
 						onClick={() => setTable(!table)}
 					>
-						{table ? "Hide table" : "View as table"}
+						{table ? "Hide" : "Show"} data table
 					</button>
 					{table && (
-						<div className="table-wrap">
-							<table>
-								<caption>
-									Host {metric === "RAM" ? "OS RAM" : metric} ({config.unit})
-								</caption>
-								<thead>
-									<tr>
-										{["UTC", ...config.series.map((x) => x[1])].map((k) => (
-											<th key={k}>{k}</th>
-										))}
+						<DataTable>
+							<thead>
+								<tr>
+									<th>UTC</th>
+									{Object.values(metrics).flatMap((c) =>
+										c.series.map(([key]) => <th key={key}>{key}</th>),
+									)}
+								</tr>
+							</thead>
+							<tbody>
+								{points.map((p) => (
+									<tr key={p.timestamp}>
+										<td>{p.timestamp}</td>
+										{Object.values(metrics).flatMap((c) =>
+											c.series.map(([k]) => <td key={k}>{p[k] ?? "—"}</td>),
+										)}
 									</tr>
-								</thead>
-								<tbody>
-									{points.map((p) => (
-										<tr key={p.timestamp}>
-											<td>{p.timestamp}</td>
-											{config.series.map(([key]) => (
-												<td key={key}>
-													{p[key] == null
-														? "—"
-														: (p[key] / config.divisor).toFixed(1)}
-												</td>
-											))}
-										</tr>
-									))}
-								</tbody>
-							</table>
-						</div>
+								))}
+							</tbody>
+						</DataTable>
 					)}
 				</>
 			)}
-		</section>
+		</div>
 	);
 }
-
 export default memo(History);

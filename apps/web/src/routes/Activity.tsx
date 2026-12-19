@@ -1,3 +1,4 @@
+import { VirtualList, Badge } from "../ui";
 import { useQuery } from "@tanstack/react-query";
 import {
 	Activity as ActivityIcon,
@@ -165,47 +166,47 @@ export default function Activity() {
 						No matching activity. Reset filters to see all records.
 					</p>
 				) : (
-					<table className="admin-events">
-						<thead>
-							<tr>
-								{["Time (UTC)", "Instance", "Action", "Summary", "Outcome"].map(
-									(k) => (
-										<th scope="col" key={k}>
-											{k}
-										</th>
-									),
-								)}
-							</tr>
-						</thead>
-						<tbody>
-							{items.map((i) => {
-								const Icon =
-									i.outcome === "success"
-										? CheckCircle2
-										: i.outcome === "failure"
-											? AlertTriangle
-											: Clock3;
-								return (
-									<tr key={i.id}>
-										<td data-label="Time">
+					<VirtualList
+						key={params.toString()}
+						items={items}
+						label="Audit records"
+						identify={(i) => i.id}
+						render={(i) => {
+							const elapsed = Math.floor(
+								(Date.now() - Date.parse(i.timestamp)) / 1000,
+							);
+							const relative =
+								elapsed < 0
+									? "Clock skew"
+									: elapsed < 60
+										? `${elapsed}s ago`
+										: elapsed < 3600
+											? `${Math.floor(elapsed / 60)}m ago`
+											: elapsed < 86400
+												? `${Math.floor(elapsed / 3600)}h ago`
+												: `${Math.floor(elapsed / 86400)}d ago`;
+							return (
+								<details className="audit-event">
+									<summary>
+										<span>
 											<UtcTime value={i.timestamp} />
-										</td>
-										<td data-label="Instance">{i.instance_id || "Panel"}</td>
-										<td data-label="Action">
-											<code>{i.action}</code>
-										</td>
-										<td data-label="Summary">{i.summary}</td>
-										<td data-label="Outcome">
-											<span className="admin-outcome" data-outcome={i.outcome}>
-												<Icon size={15} aria-hidden="true" />
-												{i.outcome}
-											</span>
-										</td>
-									</tr>
-								);
-							})}
-						</tbody>
-					</table>
+											<small>{relative}</small>
+										</span>
+										<span>
+											{i.instance_id || "Panel"}
+											<small>Actor unavailable</small>
+										</span>
+										<Badge>{i.action}</Badge>
+										<span>{i.summary}</span>
+										<span className="admin-outcome" data-outcome={i.outcome}>
+											{i.outcome}
+										</span>
+									</summary>
+									<pre>{JSON.stringify(i, null, 2)}</pre>
+								</details>
+							);
+						}}
+					/>
 				)}
 				<div className="admin-pagination">
 					<button

@@ -10,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { RequestError, request } from "../api/request";
 import { ApiInstanceList, ApiInstanceSummary, Roster } from "../contracts";
-import Console from "./Console";
+const Console = lazy(() => import("./Console"));
 import { FleetDeck } from "../fleet/FleetDeck";
 import { InstanceDeck } from "../instance/InstanceDeck";
 import { InstanceHeader } from "../instance/InstanceHeader";
@@ -19,6 +19,9 @@ import "./instances.css";
 const Worlds = lazy(() => import("./Worlds"));
 const Mods = lazy(() => import("./Mods"));
 const Settings = lazy(() => import("./Settings"));
+const RulesView = lazy(() =>
+	import("./Players").then((m) => ({ default: m.GameRules })),
+);
 const Players = lazy(() => import("./Players"));
 type Server = ReturnType<typeof ApiInstanceSummary.parse>;
 export async function submit(path: string, body: unknown) {
@@ -624,13 +627,20 @@ function Workspace({
 		</details>
 	) : null;
 	const proxy = s.software === "velocity";
+	const [stopReview, reviewStop] = useState<PowerIntent>();
 	return (
 		<>
 			<InstanceHeader
 				checking={checking}
 				server={s}
 				retained={retained}
-				{...{ section, sampledAt, powerIntent, consumePowerIntent }}
+				section={section}
+				sampledAt={sampledAt}
+				powerIntent={stopReview ?? powerIntent}
+				consumePowerIntent={() => {
+					reviewStop(undefined);
+					consumePowerIntent();
+				}}
 			/>
 			{retained && (
 				<div role="alert" className="tp-recovery">
@@ -641,7 +651,7 @@ function Workspace({
 				</div>
 			)}
 			{crashDetails}
-			{(!section || section === "dashboard") && (
+			{(!section || section === "dashboard" || section === "metrics") && (
 				<InstanceDeck
 					server={s}
 					sampledAt={sampledAt}
@@ -651,6 +661,15 @@ function Workspace({
 				/>
 			)}
 			<Suspense fallback={<p>Loading workspace…</p>}>
+				{section === "gamerules" &&
+					(s.pid !== null && s.capabilities.management_protocol && !proxy ? (
+						<RulesView base={`/api${base}`} />
+					) : (
+						<p>
+							Gamerules require a running backend with the native management
+							protocol.
+						</p>
+					))}
 				{proxy && (playersOpen || section === "worlds") && (
 					<section className="tp-panel">
 						<h2>Velocity proxy</h2>
@@ -666,6 +685,17 @@ function Workspace({
 						base={`/api${base}`}
 						name={s.name}
 						offline={s.status === "offline" && s.pid === null}
+						sampledAt={sampledAt}
+						stop={
+							s.pid !== null && !["stopping", "restarting"].includes(s.status)
+								? () =>
+										reviewStop({
+											id: s.id,
+											action: "stop",
+											issuedAt: Date.now(),
+										})
+								: undefined
+						}
 					/>
 				)}
 				{section === "mods" && <Mods locked={retained} base={`/api${base}`} />}
@@ -690,25 +720,31 @@ function Workspace({
 			</Suspense>
 			{!proxy && playersOpen && (
 				<Suspense fallback={<p>Loading players…</p>}>
-					<Players
-						base={`/api${base}`}
-						data={live}
-						refresh={() => void roster.refetch()}
-					/>
+					{roster.isPending && s.capabilities.management_protocol ? (
+						<p aria-busy="true">Loading players…</p>
+					) : (
+						<Players
+							base={`/api${base}`}
+							data={live}
+							refresh={() => void roster.refetch()}
+						/>
+					)}
 				</Suspense>
 			)}
 			{consoleOpen && (
-				<Console
-					key={`${s.id}:${s.pid}`}
-					id={s.id}
-					name={s.name}
-					sampledAt={sampledAt}
-					enabled={
-						!retained &&
-						s.pid !== null &&
-						["online", "degraded"].includes(s.status)
-					}
-				/>
+				<Suspense fallback={<p>Loading console…</p>}>
+					<Console
+						key={`${s.id}:${s.pid}`}
+						id={s.id}
+						name={s.name}
+						sampledAt={sampledAt}
+						enabled={
+							!retained &&
+							s.pid !== null &&
+							["online", "degraded"].includes(s.status)
+						}
+					/>
+				</Suspense>
 			)}
 		</>
 	);

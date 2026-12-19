@@ -1,215 +1,294 @@
-import "./operations.css";
+import { useState, useEffect, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
 	ArrowRight,
-	ArrowDownLeft,
-	ArrowUpRight,
-	Layers3,
 	Network,
+	Server,
+	SquareTerminal,
+	Cpu,
+	MemoryStick,
+	HardDrive,
+	ArrowDownUp,
+	Clock3,
+	Users,
+	Activity,
+	CheckCircle2,
+	AlertCircle,
 } from "lucide-react";
-import { lazy, Suspense, type ReactNode, useState } from "react";
 import { Link } from "../components/Link";
-import { HostCapacity } from "../components/HostCapacity";
-import { CpuTrendChart } from "../components/CpuTrendChart";
-import { InventoryAge, Roster } from "../fleet/Roster";
-import { ReadingAge, useSignalKind } from "../components/TelemetryFreshness";
+import { request } from "../api/request";
+import { AuditPage } from "../contracts";
+import { type FleetServer, gib } from "../fleet/fleetModel";
+import { useStream, retryNow } from "../stores/telemetry";
 import {
-	countByStatus,
-	formatStateLegend,
-	type FleetServer,
-	gib,
-	orderFleet,
-} from "../fleet/fleetModel";
-import { usePins } from "../stores/pins";
-import { useStream } from "../stores/telemetry";
-const History = lazy(() => import("./History"));
-const rate = (v: number | null | undefined) =>
+	Card,
+	StatTile,
+	StatusPill,
+	Skeleton,
+	Banner,
+	EmptyState,
+} from "../ui";
+import "./home.css";
+const rate = (v?: number | null) =>
 	v == null
 		? "—"
-		: v >= 1048576
-			? `${(v / 1048576).toFixed(1)} MiB/s`
-			: v >= 1024
-				? `${(v / 1024).toFixed(1)} KiB/s`
-				: `${v} B/s`;
-function Traffic() {
-	const s = useStream((s) => s.sample),
-		p = s?.payload,
-		kind = useSignalKind();
+		: v >= 1073741824
+			? `${(v / 1073741824).toFixed(1)} GiB/s`
+			: v >= 1048576
+				? `${(v / 1048576).toFixed(1)} MiB/s`
+				: `${(v / 1024).toFixed(1)} KiB/s`;
+const pct = (v?: number | null) => (v == null ? "—" : `${v.toFixed(1)}%`);
+function Vitals() {
+	const stream = useStream((s) => s),
+		sample = stream.stale ? null : stream.sample,
+		p = sample?.payload;
+	const [recent, save] = useState<Array<typeof p>>([]);
+	useEffect(() => {
+		save((prev) => [...prev.slice(-59), sample?.payload]);
+	}, [sample]);
+	if (!p)
+		return stream.status === "connecting" ? (
+			<Skeleton />
+		) : (
+			<Banner
+				detail="No current telemetry sample was received."
+				retry={retryNow}
+			>
+				Live VPS readings unavailable
+			</Banner>
+		);
 	return (
-		<section className="tp-panel ops-traffic">
-			<div className="tp-head">
-				<h2>
-					<Network size={19} />
-					Network & disk
-				</h2>
-				<small>{p?.network.interface}</small>
-			</div>
-			{kind === "retained" && s && <ReadingAge timestamp={s.timestamp} />}
-			{!p ? (
-				<p>Waiting for host data.</p>
-			) : (
-				<>
-					<div className="io-pair">
-						<div>
-							<small>
-								<ArrowDownLeft size={16} />
-								Inbound
-							</small>
-							<strong>{rate(p.network.rx_bps)}</strong>
-						</div>
-						<div>
-							<small>
-								<ArrowUpRight size={16} />
-								Outbound
-							</small>
-							<strong>{rate(p.network.tx_bps)}</strong>
-						</div>
-					</div>
-					<dl>
-						<div>
-							<dt>Disk read</dt>
-							<dd>{rate(p.disk.read_bps)}</dd>
-						</div>
-						<div>
-							<dt>Disk write</dt>
-							<dd>{rate(p.disk.write_bps)}</dd>
-						</div>
-						<div>
-							<dt>Load · 1 / 5 / 15 min</dt>
-							<dd>
-								{p.cpu.load_avg.map((v) => v?.toFixed(2) ?? "—").join(" / ")}
-							</dd>
-						</div>
-						<div>
-							<dt>Swap used</dt>
-							<dd>
-								{gib(p.memory.swap_used_bytes)} /{" "}
-								{gib(p.memory.swap_total_bytes)}
-							</dd>
-						</div>
-						<div>
-							<dt>Swap in / out</dt>
-							<dd>
-								{rate(p.memory.swap_in_bps)} / {rate(p.memory.swap_out_bps)}
-							</dd>
-						</div>
-					</dl>
-				</>
-			)}
-		</section>
-	);
-}
-function CoreList() {
-	const s = useStream((s) => s.sample),
-		kind = useSignalKind();
-	return (
-		<div className="core-list">
-			{s && kind === "retained" && <ReadingAge timestamp={s.timestamp} />}
-			{s?.payload.cpu.cores_percent.length
-				? Object.entries(s.payload.cpu.cores_percent).map(([id, v]) => (
-						<div key={id}>
-							Core {id}
-							<div className="capacity-track">
-								{v != null && <i style={{ transform: `scaleX(${v / 100})` }} />}
-							</div>
-							<strong>{v == null ? "—" : `${v.toFixed(0)}%`}</strong>
-						</div>
-					))
-				: "No per-core readings."}
+		<div className="vitals">
+			<StatTile
+				label={
+					<>
+						<Cpu size={16} /> CPU load
+					</>
+				}
+				value={pct(p.cpu.total_percent)}
+				points={recent.map((x) => x?.cpu.total_percent ?? null)}
+				detail={
+					<span className="core-grid">
+						{p.cpu.cores_percent.map((c, i) => (
+							<span title={`Core ${i + 1} · ${pct(c)}`} key={`core-${i + 1}`}>
+								C{i + 1}
+								{c === null ? (
+									" —"
+								) : (
+									<meter
+										aria-label={`Core ${i + 1}`}
+										min={0}
+										max={100}
+										value={c}
+									/>
+								)}
+							</span>
+						))}
+					</span>
+				}
+			/>
+			<StatTile
+				label={
+					<>
+						<MemoryStick size={16} /> Memory
+					</>
+				}
+				series={2}
+				value={gib(p.memory.used_bytes)}
+				points={recent.map((x) => x?.memory.used_bytes ?? null)}
+				detail={`${gib(p.memory.total_bytes)} total`}
+			/>
+			<StatTile
+				label={
+					<>
+						<HardDrive size={16} /> Disk usage
+					</>
+				}
+				series={3}
+				value={gib(p.disk.used_bytes)}
+				points={recent.map((x) => x?.disk.used_bytes ?? null)}
+				detail={`${gib(p.disk.total_bytes)} total · ${p.disk.mount}`}
+			/>
+			<StatTile
+				label={
+					<>
+						<ArrowDownUp size={16} /> Network in
+					</>
+				}
+				series={5}
+				value={rate(p.network.rx_bps)}
+				points={recent.map((x) => x?.network.rx_bps ?? null)}
+				detail={`Out · ${rate(p.network.tx_bps)}`}
+			/>
 		</div>
 	);
 }
-function Processor() {
-	const [cores, set] = useState(false);
+function NodeCard({ s }: { s: FleetServer }) {
+	const url = `/instances/${s.id}`,
+		proxy = s.software === "velocity",
+		Icon = proxy ? Network : Server,
+		m = s.game_metrics;
 	return (
-		<section className="tp-panel processor">
-			<div className="tp-head">
-				<h2>Host CPU</h2>
-				<div className="tp-segment">
-					<button
-						type="button"
-						aria-pressed={!cores}
-						onClick={() => set(false)}
-					>
-						Trend
-					</button>
-					<button type="button" aria-pressed={cores} onClick={() => set(true)}>
-						Per core
-					</button>
-				</div>
+		<article className="node-card" data-proxy={proxy}>
+			<div>
+				<Icon size={19} />
+				<Link href={url}>{s.name}</Link>
+				<StatusPill state={s.status} />
 			</div>
-			{cores ? <CoreList /> : <CpuTrendChart />}
-		</section>
+			<small>
+				{s.software} · {s.version}
+			</small>
+			<div className="node-facts">
+				<span>
+					<Clock3 size={14} />
+					{s.pid
+						? `${Math.floor(s.uptime_seconds / 3600)}h ${Math.floor((s.uptime_seconds % 3600) / 60)}m`
+						: "—"}
+				</span>
+				<span>
+					<Users size={14} />
+					{s.players.online ?? "—"} / {s.players.max ?? "—"}
+				</span>
+				<span>
+					<MemoryStick size={14} />
+					{gib(s.resources.ram_used_bytes)}
+				</span>
+			</div>
+			<div className="node-actions">
+				<small>
+					{proxy
+						? "Proxy"
+						: s.capabilities.deep_metrics_adapter
+							? `${m.tps?.toFixed(1) ?? "—"} TPS · ${m.mspt_avg?.toFixed(1) ?? "—"} MSPT`
+							: "Adapter unavailable"}
+				</small>
+				<Link aria-label={`Open ${s.name} console`} href={`${url}/console`}>
+					<SquareTerminal size={15} />
+					Console
+				</Link>
+			</div>
+		</article>
+	);
+}
+function Recent() {
+	const audit = useQuery({
+		queryKey: ["recent-activity"],
+		queryFn: async () => AuditPage.parse(await request("/api/audit")),
+		refetchOnWindowFocus: false,
+		retry: false,
+		refetchInterval: 15000,
+	});
+	return (
+		<Card className="recent">
+			<div className="home-head">
+				<h2>Recent activity</h2>
+				<Link href="/activity">
+					Audit log <ArrowRight size={15} />
+				</Link>
+			</div>
+			{audit.isError ? (
+				<Banner retry={() => audit.refetch()} detail="Audit request failed.">
+					Activity unavailable
+				</Banner>
+			) : !audit.data ? (
+				<Skeleton />
+			) : !audit.data.items.length ? (
+				<EmptyState>No actions recorded.</EmptyState>
+			) : (
+				audit.data.items.slice(0, 7).map((e) => {
+					const Icon =
+						e.outcome === "success"
+							? CheckCircle2
+							: e.outcome === "failure"
+								? AlertCircle
+								: Activity;
+					return (
+						<div key={e.id} className="event" data-outcome={e.outcome}>
+							<Icon size={16} aria-label={e.outcome} />
+							<div>
+								<strong>{e.action}</strong>
+								<small>
+									{e.instance_id || "Panel"} · {e.outcome}
+								</small>
+							</div>
+							<time title={e.timestamp}>{e.timestamp.slice(11, 19)}</time>
+						</div>
+					);
+				})
+			)}
+		</Card>
 	);
 }
 export default function Overview({
-	ribbon,
 	fleet,
 	failed,
-	sampledAt,
 	retry,
+	ribbon,
+	sampledAt,
 }: {
-	ribbon: ReactNode;
-	fleet: readonly FleetServer[] | undefined;
+	fleet?: FleetServer[];
 	failed: boolean;
-	sampledAt: number;
 	retry: () => void;
+	ribbon: ReactNode;
+	sampledAt: number;
 }) {
-	const pins = usePins();
+	const proxy = fleet?.filter((i) => i.software === "velocity") ?? [],
+		back = fleet?.filter((i) => i.software !== "velocity") ?? [];
 	return (
-		<div className="operations">
-			<div className="tp-head">
-				<h1>Overview</h1>
-				{ribbon}
+		<div className="studio-home">
+			<div className="home-head">
+				<h1>Fleet overview</h1>
+				<Link href="/metrics">
+					VPS metrics <ArrowRight size={15} />
+				</Link>
 			</div>
-			<div className="host-grid">
-				<section className="tp-panel roster-panel">
-					<div className="tp-head">
-						<div>
-							<h2>
-								<Layers3 size={20} />
-								Server fleet
-							</h2>
-							<small>
-								{fleet && formatStateLegend(countByStatus(fleet), fleet.length)}
-							</small>
-						</div>
-						<Link className="tp-text" href="/instances">
-							Open fleet
-							<ArrowRight size={16} />
+			<Vitals />
+			<div className="home-body">
+				<Card className="map-card">
+					<div className="home-head">
+						<h2>Server topology</h2>
+						<Link href="/instances">
+							Manage fleet <ArrowRight size={15} />
 						</Link>
 					</div>
-					{failed && (
-						<p className="tp-recovery" role="alert">
-							{fleet
-								? "Inventory stale · last known states"
-								: "Inventory unavailable"}
-							<button type="button" onClick={retry}>
-								Retry
-							</button>
-						</p>
+					{failed ? (
+						<Banner detail="Cannot read the instance inventory." retry={retry}>
+							Fleet unavailable
+						</Banner>
+					) : !fleet ? (
+						<Skeleton />
+					) : !fleet.length ? (
+						<EmptyState>
+							No servers yet. <Link href="/instances">Create an instance</Link>
+						</EmptyState>
+					) : (
+						<>
+							<small>
+								{fleet.filter((i) => i.status === "online").length} of{" "}
+								{fleet.length} running · Checked{" "}
+								{new Date(sampledAt).toISOString().slice(11, 19)} UTC
+							</small>
+							<div
+								className="topology"
+								data-split={!!proxy.length && !!back.length}
+							>
+								{[proxy, back].map(
+									(group, i) =>
+										group.length > 0 && (
+											<div key={i ? "backend" : "proxy"}>
+												{group.map((s) => (
+													<NodeCard key={s.id} s={s} />
+												))}
+											</div>
+										),
+								)}
+							</div>
+						</>
 					)}
-					{!fleet && !failed && (
-						<div aria-busy="true">
-							Reading servers…
-							<div className="tp-skeleton" />
-							<div className="tp-skeleton" />
-						</div>
-					)}
-					{fleet?.length === 0 && (
-						<p>Open Fleet to create your first server.</p>
-					)}
-					{fleet && fleet.length > 0 && (
-						<Roster rows={orderFleet(fleet, pins)} pins={pins} />
-					)}
-					<InventoryAge at={sampledAt} failed={failed} />
-				</section>
-				<HostCapacity />
-				<Processor />
-				<Traffic />
+				</Card>
+				<Recent />
 			</div>
-			<Suspense fallback={<p>Loading history…</p>}>
-				<History />
-			</Suspense>
+			{ribbon}
 		</div>
 	);
 }

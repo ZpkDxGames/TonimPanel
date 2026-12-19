@@ -1,8 +1,8 @@
+import { VirtualList } from "../ui";
 import { DraftGuard } from "../components/DraftGuard";
 import { CopyValue } from "../components/CopyValue";
 import { useQuery } from "@tanstack/react-query";
 import {
-	ArrowUp,
 	FileText as Document,
 	FileCode2,
 	FilePlus2,
@@ -12,7 +12,7 @@ import {
 	Search,
 	Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { request } from "../api/request";
 import { Drawer } from "../components/primitives/Modal";
 import { FileDropzone } from "../components/primitives/FileDropzone";
@@ -35,6 +35,8 @@ export default function Mods({
 		queryFn: async () => FileMods.parse(await request(`${base}/mods`)),
 		retry: false,
 	});
+	const transfer = useRef<XMLHttpRequest | null>(null);
+	const [cancel, askCancel] = useState(false);
 	const [filter, find] = useState(""),
 		[detail, select] = useState(""),
 		[percent, progress] = useState<number | null>(null),
@@ -68,6 +70,7 @@ export default function Mods({
 				if (f.size > 256 * 1024 * 1024) throw Error();
 				await new Promise<void>((ok, fail) => {
 					const xhr = new XMLHttpRequest();
+					transfer.current = xhr;
 					xhr.open("POST", `${base}/upload?path=${encodeURIComponent(f.name)}`);
 					xhr.upload.onprogress = (e) =>
 						progress(
@@ -83,6 +86,8 @@ export default function Mods({
 				await refresh();
 			}, "JAR uploaded");
 		} finally {
+			transfer.current = null;
+			askCancel(false);
 			setUploading(false);
 		}
 	}
@@ -130,6 +135,16 @@ export default function Mods({
 									progress={percent}
 									onUpload={upload}
 								/>
+								{uploading && (
+									<button
+										type="button"
+										onClick={() =>
+											cancel ? transfer.current?.abort() : askCancel(true)
+										}
+									>
+										{cancel ? "Confirm cancellation" : "Cancel upload"}
+									</button>
+								)}
 								<div className="manage-search-label">
 									<span>
 										<Search size={14} aria-hidden="true" /> Search JARs
@@ -159,7 +174,8 @@ export default function Mods({
 													className="manage-file-meta tp-jar-state"
 													data-enabled={i.enabled}
 												>
-													{i.enabled ? "Enabled" : "Disabled"}
+													{i.enabled ? "Active" : "Disabled"} ·{" "}
+													{i.version || "Version unknown"}
 												</small>
 											</button>
 										</li>
@@ -230,75 +246,106 @@ export default function Mods({
 					description="Browse editable files inside the instance directory."
 					Icon={FolderOpen}
 				>
-					{folder && (
-						<button
-							type="button"
-							disabled={dirty || busy}
-							onClick={() => {
-								if (dirty || busy) return;
-								cd(folder.split("/").slice(0, -1).join("/"));
-								open("");
-							}}
-						>
-							<ArrowUp size={16} aria-hidden="true" /> Parent directory
-						</button>
-					)}
+					<nav className="file-crumb" aria-label="File path">
+						{["Root", ...folder.split("/").filter(Boolean)].map((part, i) => (
+							<button
+								type="button"
+								key={folder.split("/").slice(0, i).join("/")}
+								disabled={busy || dirty}
+								onClick={() => {
+									open("");
+									cd(folder.split("/").slice(0, i).join("/"));
+								}}
+							>
+								{part} /
+							</button>
+						))}
+					</nav>
 					{entries.isError ? (
 						<button type="button" onClick={() => entries.refetch()}>
 							Retry reading directory
 						</button>
 					) : entries.data ? (
-						<ul className="manage-file-list">
-							{entries.data.entries.map((i) => (
-								<li key={i.name}>
-									{i.directory || i.editable ? (
+						<div className="file-browser">
+							<nav aria-label="Folders">
+								{entries.data.entries
+									.filter((i) => i.directory)
+									.map((i) => (
 										<button
 											type="button"
-											disabled={busy || dirty}
+											key={i.name}
+											disabled={dirty || busy}
 											onClick={() => {
-												if (dirty) return;
 												open("");
-												if (i.directory) cd(path(i.name));
-												else
-													void run(async () => {
-														const b = FileText.parse(
-															await request(
-																base +
-																	"/text?path=" +
-																	encodeURIComponent(path(i.name)),
-															),
-														);
-														open(b.path);
-														edit(b.content);
-														remember(b.content);
-													}, "Opened");
+												cd(path(i.name));
 											}}
 										>
-											<span className="manage-file-name">
-												{i.directory ? (
-													<FolderOpen size={16} aria-hidden="true" />
-												) : (
-													<Document size={16} aria-hidden="true" />
-												)}
-												{i.name}
-												{i.directory ? "/" : ""}
-											</span>{" "}
-											<small className="manage-file-meta">
-												{i.directory ? "Folder" : size(i.size)}
-											</small>
+											<FolderOpen size={15} />
+											{i.name}
 										</button>
-									) : (
-										<span>
-											<span className="manage-file-name">
-												<Document size={16} aria-hidden="true" />
-												{i.name}
-											</span>{" "}
-											<small className="manage-file-meta">{size(i.size)}</small>
-										</span>
+									))}
+							</nav>
+							<div className="manage-file-list">
+								{!entries.data.entries.length && <p>Empty directory</p>}
+								<VirtualList
+									key={folder}
+									label="Files"
+									items={entries.data.entries}
+									identify={(i) => i.name}
+									render={(i) => (
+										<div className="file-entry">
+											{i.directory || i.editable ? (
+												<button
+													type="button"
+													disabled={busy || dirty}
+													onClick={() => {
+														if (dirty) return;
+														open("");
+														if (i.directory) cd(path(i.name));
+														else
+															void run(async () => {
+																const b = FileText.parse(
+																	await request(
+																		base +
+																			"/text?path=" +
+																			encodeURIComponent(path(i.name)),
+																	),
+																);
+																open(b.path);
+																edit(b.content);
+																remember(b.content);
+															}, "Opened");
+													}}
+												>
+													<span className="manage-file-name">
+														{i.directory ? (
+															<FolderOpen size={16} aria-hidden="true" />
+														) : (
+															<Document size={16} aria-hidden="true" />
+														)}
+														{i.name}
+														{i.directory ? "/" : ""}
+													</span>{" "}
+													<small className="manage-file-meta">
+														{i.directory ? "Folder" : size(i.size)}
+													</small>
+												</button>
+											) : (
+												<span>
+													<span className="manage-file-name">
+														<Document size={16} aria-hidden="true" />
+														{i.name}
+													</span>{" "}
+													<small className="manage-file-meta">
+														{size(i.size)}
+													</small>
+												</span>
+											)}
+										</div>
 									)}
-								</li>
-							))}
-						</ul>
+								/>
+							</div>
+						</div>
 					) : (
 						<p>Reading files…</p>
 					)}

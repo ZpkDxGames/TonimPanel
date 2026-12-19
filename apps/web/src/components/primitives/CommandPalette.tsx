@@ -104,7 +104,7 @@ export function CommandPalette({
 					aria-label="Find a page"
 					ref={input}
 					value={filter}
-					placeholder="Find views, instances, actions or accents"
+					placeholder="Find views, instances, actions or display preferences"
 					onChange={(e) => setFilter(e.target.value)}
 				/>
 			</label>

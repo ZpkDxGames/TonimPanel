@@ -1,3 +1,4 @@
+import { Stepper, Card, Progress, Button } from "../ui";
 import { CopyValue } from "../components/CopyValue";
 import { PopupMenu } from "../components/primitives/PopupMenu";
 import { useQuery } from "@tanstack/react-query";
@@ -7,7 +8,6 @@ import {
 	Download,
 	Globe2,
 	HardDrive,
-	RotateCcw,
 	ShieldCheck,
 	Trash2,
 } from "lucide-react";
@@ -53,16 +53,21 @@ export default function Worlds({
 	base,
 	name,
 	offline,
+	stop,
+	sampledAt,
 }: {
 	base: string;
 	name: string;
 	offline: boolean;
+	stop?: () => void;
+	sampledAt: number;
 }) {
 	const q = useQuery({
 		queryKey: [base, "backups"],
 		queryFn: async () => FileBackups.parse(await request(`${base}/backups`)),
 		retry: false,
 	});
+	const [result, outcome] = useState<"pending" | "done" | "failed">();
 	const [copied, setCopied] = useState(false);
 	const [confirm, set] = useState<{
 			op: string;
@@ -76,7 +81,11 @@ export default function Worlds({
 	const ready =
 		!!confirm &&
 		typed === confirm.match &&
-		(confirm.op !== "restore" || (offline && confirm.match === name)) &&
+		(confirm.op !== "restore" ||
+			(offline &&
+				!q.isError &&
+				confirm.match === name &&
+				Date.now() - sampledAt <= 3500)) &&
 		!!q.data?.items.some((i) => i.name === confirm.file);
 	function act(operation: string, file: string) {
 		if (busy || location.pathname !== `${base.slice(4)}/worlds`) return;
@@ -85,7 +94,10 @@ export default function Worlds({
 			(!ready || operation !== confirm?.op || file !== confirm.file)
 		)
 			return;
+		if (operation === "restore" && (!offline || Date.now() - sampledAt > 3500))
+			return;
 		set(undefined);
+		if (operation === "restore") outcome("pending");
 		void run(async () => {
 			await send(`${base}/backups`, {
 				operation,
@@ -93,7 +105,9 @@ export default function Worlds({
 				confirm_name: typed,
 			});
 			await q.refetch();
-		}, "Backup operation complete");
+		}, "Backup operation complete").then((ok) => {
+			if (operation === "restore") outcome(ok ? "done" : "failed");
+		});
 	}
 	return (
 		<ManagementWorkspace
@@ -110,6 +124,46 @@ export default function Worlds({
 				</>
 			}
 		>
+			<Card className="restore">
+				<h3>Offline world restore</h3>
+				<Stepper
+					steps={["Pre-flight", "Snapshot", "Confirm", "Restore", "Outcome"]}
+					current={
+						result === "pending"
+							? 3
+							: result
+								? 4
+								: !offline
+									? 0
+									: confirm?.op === "restore"
+										? 2
+										: 1
+					}
+				/>
+				{result === "pending" ? (
+					<output>
+						Restore requested. Waiting for the daemon.
+						<Progress label="Restoring world" />
+					</output>
+				) : result ? (
+					<output>
+						{result === "done"
+							? "Restore completed. Review the world, then start the server when ready."
+							: "Restore could not be confirmed. Check server state and verify the archive before trying again."}
+						<Button onClick={() => outcome(undefined)}>Dismiss</Button>
+					</output>
+				) : !offline ? (
+					<div>
+						<strong>Restore locked</strong> · {name} must be stopped.{" "}
+						{stop && <Button onClick={stop}>Stop server first</Button>}
+					</div>
+				) : (
+					<p>
+						{name} is stopped · {q.data?.items.length ?? "—"} archives. Choose a
+						snapshot below. Confirm the exact server name before replacement.
+					</p>
+				)}
+			</Card>
 			<div className="manage-grid tp-world-layout">
 				<ManagementPanel
 					title="World directories"
@@ -179,6 +233,19 @@ export default function Worlds({
 												? "Restore available while stopped"
 												: "Restore locked · stop the server first"}
 										</small>
+										{offline && (
+											<Button
+												disabled={busy || q.isError}
+												onClick={() => {
+													type("");
+													setCopied(false);
+													outcome(undefined);
+													set({ op: "restore", file: b.name, match: name });
+												}}
+											>
+												Restore world
+											</Button>
+										)}
 										<PopupMenu
 											accessibleLabel={`Actions for snapshot ${b.name}`}
 											disabled={busy}
@@ -196,17 +263,6 @@ export default function Worlds({
 															() => download(base, b.name, b.size),
 															"Download prepared",
 														);
-													},
-												},
-												{
-													label: "Restore",
-													icon: <RotateCcw size={15} />,
-													disabled: !offline,
-													danger: true,
-													action: () => {
-														type("");
-														setCopied(false);
-														set({ op: "restore", file: b.name, match: name });
 													},
 												},
 												{
@@ -259,6 +315,18 @@ export default function Worlds({
 						</button>
 					}
 				>
+					{confirm.op === "restore" && (
+						<Stepper
+							steps={[
+								"Pre-flight",
+								"Snapshot",
+								"Confirm",
+								"Restore",
+								"Outcome",
+							]}
+							current={2}
+						/>
+					)}
 					<div className="manage-risk">
 						<AlertTriangle size={20} aria-hidden="true" />
 						<p>
@@ -272,6 +340,13 @@ export default function Worlds({
 						<div>
 							<small>Selected snapshot</small>
 							<code>{confirm.file}</code>
+							{q.data?.items
+								.filter((b) => b.name === confirm.file)
+								.map((b) => (
+									<small key={b.name}>
+										{b.world} · {size(b.size)} · {b.timestamp}
+									</small>
+								))}
 							<button
 								type="button"
 								onClick={async () => {

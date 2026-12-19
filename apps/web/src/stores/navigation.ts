@@ -1,5 +1,6 @@
 export const pages = [
 	"Overview",
+	"VPS Metrics",
 	"Daemon health",
 	"Instances",
 	"Activity",
@@ -8,6 +9,7 @@ export const pages = [
 export type Page = (typeof pages)[number];
 export const routes: Record<Page, string> = {
 	Overview: "/overview",
+	"VPS Metrics": "/metrics",
 	"Daemon health": "/health",
 	Instances: "/instances",
 	Activity: "/activity",

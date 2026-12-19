@@ -13,3 +13,8 @@
 .login.login-shell button[type=submit]{margin-top:6px;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--bg-inset);background:var(--text-1);min-height:46px;width:100%}
 .login-note{display:flex;gap:8px;align-items:center;margin:20px 0 0;font-size:12px}
 .login-error{font-size:14px;color:var(--crit)}
+.login.login-shell .login-card{background:var(--panel);border-radius:var(--radius-lg);box-shadow:var(--lift)}
+.login .auth-step:not([hidden]){display:grid;gap:var(--s16)}
+.login .auth-step[hidden]{display:none}
+.login.login-shell .login-card button[type=submit]{color:var(--accent-fg);background:var(--accent)}
+.login .brand svg{color:var(--accent)}

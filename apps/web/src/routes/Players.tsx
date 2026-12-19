@@ -1,3 +1,13 @@
+import { useNotify } from "../components/Notifications";
+import {
+	Card,
+	Switch,
+	NumberStepper,
+	Banner,
+	Button,
+	Skeleton,
+	EmptyState,
+} from "../ui";
 import { CopyValue } from "../components/CopyValue";
 import { ConfirmDialog } from "../components/primitives/Modal";
 import { PopupMenu } from "../components/primitives/PopupMenu";
@@ -17,7 +27,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { request } from "../api/request";
-import { ManageSearch, ManageSelect } from "../components/ManagementControls";
+import { ManageSearch } from "../components/ManagementControls";
 import {
 	ManagementPanel,
 	ManagementWorkspace,
@@ -112,6 +122,13 @@ function Connected({
 		[message, notify] = useState(""),
 		[busy, lock] = useState(false);
 	const actions = useRef<HTMLDivElement>(null);
+	const inline = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (pending && inline.current) {
+			inline.current.scrollIntoView({ block: "nearest" });
+			inline.current.querySelector("button")?.focus();
+		}
+	}, [pending]);
 	useEffect(() => {
 		if (selected) actions.current?.querySelector("button")?.focus();
 	}, [selected]);
@@ -258,6 +275,7 @@ function Connected({
 														</span>
 													</span>
 													<span className="tp-player-tags">
+														<small>{base.split("/").at(-1)}</small>
 														{data.online.some((i) => i.id === p.id) && (
 															<small data-tone="ok">Online</small>
 														)}
@@ -342,134 +360,217 @@ function Connected({
 							})}
 						</div>
 					)}
-					<GameRules base={base} />
 				</ManagementPanel>
 			</div>
-			{pending && (
-				<ConfirmDialog
-					title={`${labels[pending.action]} ${pending.player.name}?`}
-					description={`Server · ${base.split("/").at(-1)} · ${actionDescriptions[pending.action]}`}
-					danger={["kick", "ban", "deop", "allowlist_remove"].includes(
-						pending.action,
-					)}
-					busy={busy}
-					close={() => confirm(undefined)}
-					action={
-						<button
-							type="button"
-							disabled={busy}
-							onClick={() => apply(pending)}
-						>
-							{busy ? "Applying…" : labels[pending.action]}
-						</button>
-					}
-				>
-					{["kick", "ban", "deop", "allowlist_remove"].includes(
-						pending.action,
-					) && (
-						<div className="manage-risk">
-							<ShieldAlert size={18} />
-							<p>
-								{actionDescriptions[pending.action]} Review the player identity
-								before confirming.
-							</p>
+			{pending && (pending.action === "kick" || pending.action === "ban") ? (
+				<div ref={inline} className="player-confirm" role="alert">
+					<strong>
+						{labels[pending.action]} {pending.player.name} on{" "}
+						{base.split("/").at(-1)}?
+					</strong>
+					<Button disabled={busy} onClick={() => confirm(undefined)}>
+						Cancel
+					</Button>
+					<Button
+						variant="danger"
+						loading={busy}
+						onClick={() => apply(pending)}
+					>
+						Confirm {labels[pending.action].toLowerCase()}
+					</Button>
+				</div>
+			) : (
+				pending && (
+					<ConfirmDialog
+						title={`${labels[pending.action]} ${pending.player.name}?`}
+						description={`Server · ${base.split("/").at(-1)} · ${actionDescriptions[pending.action]}`}
+						danger={["kick", "ban", "deop", "allowlist_remove"].includes(
+							pending.action,
+						)}
+						busy={busy}
+						close={() => confirm(undefined)}
+						action={
+							<button
+								type="button"
+								disabled={busy}
+								onClick={() => apply(pending)}
+							>
+								{busy ? "Applying…" : labels[pending.action]}
+							</button>
+						}
+					>
+						{["kick", "ban", "deop", "allowlist_remove"].includes(
+							pending.action,
+						) && (
+							<div className="manage-risk">
+								<ShieldAlert size={18} />
+								<p>
+									{actionDescriptions[pending.action]} Review the player
+									identity before confirming.
+								</p>
+							</div>
+						)}
+						<div className="mg-target-card">
+							<UserRound size={24} aria-hidden="true" />
+							<div>
+								<small>Selected player</small>
+								<strong>{pending.player.name}</strong>
+								<CopyValue label="player UUID" value={pending.player.id} />
+							</div>
 						</div>
-					)}
-					<div className="mg-target-card">
-						<UserRound size={24} aria-hidden="true" />
-						<div>
-							<small>Selected player</small>
-							<strong>{pending.player.name}</strong>
-							<CopyValue label="player UUID" value={pending.player.id} />
-						</div>
-					</div>
-				</ConfirmDialog>
+					</ConfirmDialog>
+				)
 			)}
 		</ManagementWorkspace>
 	);
 }
-function GameRules({ base }: { base: string }) {
+export function GameRules({ base }: { base: string }) {
 	const rules = useQuery({
 		queryKey: [base, "rules"],
 		queryFn: async () => Rules.parse(await request(`${base}/gamerules`)),
 		refetchInterval: 3000,
 	});
-	const [key, choose] = useState(""),
-		[busy, lock] = useState(false),
-		[message, report] = useState("");
-	const current =
-		rules.data?.rules.find((r) => r.key === key) ?? rules.data?.rules[0];
+
+	const notify = useNotify();
+	const [draft, edit] = useState<Record<string, string>>({});
+	const [saving, lock] = useState("");
+	const [category, choose] = useState("All");
+	const [term, search] = useState("");
+	const list = rules.data?.rules ?? [];
+	function group(key: string) {
+		return /mob|spawn|entity|creeper/i.test(key)
+			? "Entities"
+			: /player|inventory|damage|death|sleep/i.test(key)
+				? "Players"
+				: /time|tick|weather|fire|daylight/i.test(key)
+					? "World"
+					: "Other";
+	}
+	function change(key: string, value?: string) {
+		edit((old) => {
+			const next = { ...old };
+			if (value === undefined) delete next[key];
+			else next[key] = value;
+			return next;
+		});
+	}
+	async function apply(key: string, value: string) {
+		if (
+			saving ||
+			!rules.data?.connected ||
+			location.pathname !== `${base.slice(4)}/gamerules`
+		)
+			return;
+		lock(key);
+		change(key, value);
+		try {
+			await request(`${base}/gamerules`, {
+				method: "PATCH",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ key, value }),
+			});
+			notify({ title: key, detail: "Rule update accepted", tone: "success" });
+			await rules.refetch();
+		} catch {
+			notify({
+				title: key,
+				detail:
+					"Update failed. Previous value restored. Check the server and retry.",
+				tone: "error",
+			});
+		} finally {
+			change(key);
+			lock("");
+		}
+	}
+	const filtered = list.filter(
+		(r) =>
+			(category === "All" || category === group(r.key)) &&
+			r.key.toLowerCase().includes(term.toLowerCase()),
+	);
+	if (rules.isPending) return <Skeleton />;
+	if (rules.isError || !rules.data?.connected)
+		return (
+			<Banner
+				detail="Requires a running backend and a connected management protocol."
+				retry={() => rules.refetch()}
+			>
+				Rules unavailable
+			</Banner>
+		);
 	return (
-		<details>
-			<summary>Gamerules</summary>
-			{!current || rules.isError ? (
-				<p>Rules unavailable</p>
-			) : (
-				<form
-					className="tools"
-					onSubmit={async (e) => {
-						e.preventDefault();
-						if (busy || location.pathname !== `${base.slice(4)}/players`)
-							return;
-						const value = new FormData(e.currentTarget).get("value");
-						lock(true);
-						try {
-							await request(`${base}/gamerules`, {
-								method: "PATCH",
-								headers: { "Content-Type": "application/json" },
-								body: JSON.stringify({ key: current.key, value }),
-							});
-							report("Rule update accepted");
-							await rules.refetch();
-						} catch {
-							report("Update failed. Check the value and connection.");
-						} finally {
-							lock(false);
-						}
-					}}
+		<Card>
+			<div className="rule-head">
+				<h2>Gamerules</h2>
+				<select
+					className="ui-field"
+					aria-label="Rule category"
+					value={category}
+					onChange={(e) => choose(e.target.value)}
 				>
-					<label htmlFor="rule-key">
-						Rule
-						<ManageSelect
-							id="rule-key"
-							value={current.key}
-							onValue={(value) => {
-								choose(value);
-								report("");
-							}}
-						>
-							{rules.data?.rules.map((r) => (
-								<option key={r.key}>{r.key}</option>
-							))}
-						</ManageSelect>
-					</label>
-					<label htmlFor="rule-value" key={current.key + current.value}>
-						Value
-						{current.type === "boolean" ? (
-							<ManageSelect
-								id="rule-value"
-								name="value"
-								defaultValue={current.value}
-							>
-								<option>true</option>
-								<option>false</option>
-							</ManageSelect>
+					{["All", "World", "Entities", "Players", "Other"].map((c) => (
+						<option key={c}>{c}</option>
+					))}
+				</select>
+				<input
+					className="ui-field"
+					aria-label="Search gamerules"
+					placeholder="Find a rule"
+					value={term}
+					onChange={(e) => search(e.target.value)}
+				/>
+			</div>
+			{!filtered.length && <EmptyState>No matching gamerules.</EmptyState>}
+			{filtered.map(({ key, value, type }) => {
+				const current = draft[key] ?? value;
+				return (
+					<div className="rule-row" key={key}>
+						<div>
+							<strong>{key}</strong>
+							<small>
+								{group(key)}{" "}
+								{saving === key
+									? "· Saving…"
+									: current !== value
+										? "· Modified"
+										: ""}
+							</small>
+						</div>
+						{type === "boolean" ? (
+							<label htmlFor={key}>
+								<Switch
+									id={key}
+									aria-label={key}
+									disabled={!!saving}
+									checked={current === "true"}
+									onChange={(e) => apply(key, String(e.target.checked))}
+								/>
+								{current === "true" ? "On" : "Off"}
+							</label>
 						) : (
-							<input
-								id="rule-value"
-								name="value"
-								required
-								type="number"
-								defaultValue={current.value}
-							/>
+							<form
+								onSubmit={(e) => {
+									e.preventDefault();
+									void apply(key, current);
+								}}
+							>
+								<NumberStepper
+									disabled={!!saving}
+									label={key}
+									min={-2147483648}
+									max={2147483647}
+									unit=""
+									value={current}
+									onValue={(v) => change(key, v)}
+								/>
+								<Button type="submit" disabled={!!saving || current === value}>
+									Apply
+								</Button>
+							</form>
 						)}
-					</label>
-					<button type="submit" className="manage-primary" disabled={busy}>
-						Update rule
-					</button>
-					<output>{message}</output>
-				</form>
-			)}
-		</details>
+					</div>
+				);
+			})}
+		</Card>
 	);
 }

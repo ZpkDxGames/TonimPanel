@@ -1,4 +1,4 @@
-import { accentPresets, setAccent, useAccent } from "../stores/accent";
+import { useDisplay } from "../styles/Display";
 import { useQuery } from "@tanstack/react-query";
 import {
 	Monitor,
@@ -30,14 +30,14 @@ export default function Preferences(p: {
 	owner: string;
 	version: string;
 }) {
-	const accent = useAccent();
+	const { mode, setMode, compact, setCompact } = useDisplay();
 	const [wrap, set] = useState(() => localStorage.getItem("wrap") === "true");
 	return (
 		<section className="admin sapphire-admin">
 			<AdminIntro
 				Icon={Settings}
 				eyebrow="THIS BROWSER"
-				title="Panel preferences"
+				title="Settings & security"
 				description="Choose display defaults and review signed-in devices."
 			/>
 			<div className="admin-preferences-grid">
@@ -80,27 +80,28 @@ export default function Preferences(p: {
 						Theme
 						<ManageSelect
 							id="preference-theme"
-							value={p.light ? "Light" : "Dark"}
-							onValue={(value) => p.theme(value === "Light")}
-						>
-							<option>Dark</option>
-							<option>Light</option>
-						</ManageSelect>
-					</label>
-					<label className="admin-theme-label" htmlFor="preference-accent">
-						Accent
-						<ManageSelect
-							id="preference-accent"
-							value={accent}
-							onValue={(value) => {
-								const item = accentPresets.find((a) => a === value);
-								if (item) setAccent(item);
+							value={mode}
+							onValue={(v) => {
+								if (v === "system" || v === "light" || v === "dark") setMode(v);
 							}}
 						>
-							<option value="sapphire">Sapphire</option>
-							<option value="cyber-mint">Cyber mint</option>
-							<option value="indigo">Indigo</option>
+							<option value="system">System</option>
+							<option value="light">Light</option>
+							<option value="dark">Dark</option>
 						</ManageSelect>
+					</label>
+					<label className="admin-toggle-row">
+						<Monitor size={21} />
+						<span>
+							<strong>Compact density</strong>
+							<small>Reduce spacing between controls and rows.</small>
+						</span>
+						<input
+							type="checkbox"
+							className="admin-toggle"
+							checked={compact}
+							onChange={(e) => setCompact(e.target.checked)}
+						/>
 					</label>
 					<label className="admin-toggle-row">
 						<PanelLeft size={21} aria-hidden="true" />
@@ -251,7 +252,7 @@ function Devices() {
 			{(list.isError || error) && (
 				<p role="alert" className="admin-error">
 					<AlertTriangle size={18} aria-hidden="true" />
-					Could not update sessions.
+					Could not update sessions. Use Refresh sessions to retry.
 				</p>
 			)}
 			{!list.isError && list.data?.sessions.length === 0 && (

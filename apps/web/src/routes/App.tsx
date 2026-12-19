@@ -1,3 +1,5 @@
+import { useStudioMotion } from "../motion/useMotion";
+import { useDisplay } from "../styles/Display";
 import {
 	navigateSafely,
 	handleTraversal,
@@ -31,16 +33,21 @@ import {
 	type PowerIntent,
 	type CommandChoice,
 } from "../components/primitives/CommandPalette";
-import { accentPresets, setAccent } from "../stores/accent";
 import { Brand } from "../components/Brand";
 import {
-	SidebarHostStatus,
-	SidebarServerSwitcher,
-} from "../components/DesktopSidebar";
-import { AccentSwitcher } from "../components/AccentSwitcher";
+	Server,
+	Network,
+	ChartSpline,
+	Sun,
+	Moon,
+	Rows3,
+	ChevronDown,
+} from "lucide-react";
+import { Strip } from "../ui/Strip";
+import { ErrorBoundaryView, Skeleton } from "../ui";
+const HistoryPage = lazy(() => import("./History"));
 import { DaemonRibbon } from "../components/DaemonRibbon";
 import { trapTab } from "../components/primitives/focus";
-import { HostPill } from "../components/HostPill";
 import {
 	NotificationCenter,
 	NotificationProvider,
@@ -55,7 +62,7 @@ import { Login } from "./Login";
 const Audit = lazy(() => import("./Activity"));
 const Preferences = lazy(() => import("./Preferences"));
 const Instances = lazy(() => import("./Instances"));
-import Overview from "./Overview";
+const Overview = lazy(() => import("./Overview"));
 const DaemonHealth = lazy(() =>
 	import("./DaemonHealth").then((m) => ({ default: m.DaemonHealth })),
 );
@@ -139,19 +146,17 @@ export function App() {
 		return () => document.removeEventListener("visibilitychange", refresh);
 	}, [client]);
 	const [page, setPage] = useState<Page>(selected),
-		[light, applyLight] = useState(
-			() => document.documentElement.dataset.colorMode === "light",
-		),
 		[collapsed, setCollapsed] = useState(
-			() => localStorage.getItem("sidebar") === "compact",
+			() =>
+				localStorage.getItem("sidebar") === "compact" ||
+				(!localStorage.getItem("sidebar") && innerWidth < 1150),
 		),
 		[drawer, setDrawer] = useState(false),
 		[error, setError] = useState(""),
 		[busy, setBusy] = useState(false);
-	function setLight(value: boolean) {
-		localStorage.setItem("theme", value ? "light" : "dark");
-		applyLight(value);
-	}
+	useStudioMotion(path, collapsed);
+	const { light, setMode, compact, setCompact } = useDisplay();
+	const setLight = (v: boolean) => setMode(v ? "light" : "dark");
 	const [offline, network] = useState(!navigator.onLine);
 	useEffect(() => {
 		const sync = () => network(!navigator.onLine);
@@ -207,7 +212,7 @@ export function App() {
 				!(
 					e.target instanceof HTMLElement &&
 					(e.target.isContentEditable ||
-						["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName))
+						["TEXTAREA", "SELECT"].includes(e.target.tagName))
 				) &&
 				!document.querySelector("dialog[open]")
 			) {
@@ -269,22 +274,42 @@ export function App() {
 	const choices: CommandChoice[] = [
 		...pages.map((p) => ({
 			id: routes[p],
-			title: p === "Instances" ? "Fleet · Instances" : String(p),
+			title:
+				p === "Instances"
+					? "Fleet · Instances"
+					: p === "Activity"
+						? "Audit log · Activity"
+						: p === "Preferences"
+							? "Settings & security · Preferences"
+							: String(p),
 			group: "Views",
 			run: () => navigate(p),
 		})),
 		...fleet.flatMap((i) =>
-			["Dashboard", "Console", "Players", "Worlds", "Mods", "Settings"].map(
-				(t) => {
+			[
+				"Dashboard",
+				"Console",
+				"Players",
+				"Worlds",
+				"Mods",
+				"Settings",
+				"Gamerules",
+				"Metrics",
+			]
+				.filter(
+					(t) =>
+						i.software !== "velocity" ||
+						!["Players", "Gamerules", "Worlds"].includes(t),
+				)
+				.map((t) => {
 					const url = `/instances/${i.id}${t === "Dashboard" ? "" : `/${t.toLowerCase()}`}`;
 					return {
 						id: url,
-						title: `${i.name} · ${t} (${i.id})`,
+						title: `${i.name} · ${t === "Mods" ? "Files & JARs" : t} (${i.id})`,
 						group: "Instances",
 						run: () => navigate("Instances", url),
 					};
-				},
-			),
+				}),
 		),
 		...(!servers.isError
 			? fleet.flatMap((i) =>
@@ -304,38 +329,83 @@ export function App() {
 						})),
 				)
 			: []),
-		...accentPresets.map((accent, i) => ({
-			id: accent,
-			title: ["Sapphire Core", "Cyber Mint", "Deep Indigo"][i] ?? accent,
-			group: "Accent theme",
-			run: () => setAccent(accent),
-		})),
+		{
+			id: "mode",
+			title: "Toggle light / dark theme",
+			group: "Display",
+			run: () => setLight(!light),
+		},
+		{
+			id: "density",
+			title: "Toggle compact density",
+			group: "Display",
+			run: () => setCompact(!compact),
+		},
 	];
+	const links = [
+		["Overview", "Overview", LayoutDashboard],
+		["Instances", "Fleet", Server],
+		["VPS Metrics", "VPS metrics", ChartSpline],
+		["Activity", "Audit log", History],
+		["Daemon health", "Daemon health", Activity],
+		["Preferences", "Settings & security", Settings],
+	] as const;
 	const navigation = (
-		<nav aria-label="Infrastructure">
-			{pages.map((p, i) => {
-				const Icon =
-					[LayoutDashboard, Activity, Terminal, History, Settings][i] ??
-					Terminal;
-				return (
-					<a
-						href={routes[p]}
-						key={p}
-						aria-label={p === "Instances" ? "Fleet" : p}
-						title={p === "Instances" ? "Fleet" : p}
-						aria-current={p === page ? "page" : undefined}
-						onClick={(e) => {
-							if (!e.metaKey && !e.ctrlKey) {
-								e.preventDefault();
-								navigate(p);
-							}
-						}}
-					>
-						<Icon size={18} />
-						<span>{p === "Instances" ? "Fleet" : p}</span>
-					</a>
-				);
-			})}
+		<nav aria-label="Workspace">
+			{links.map(([p, label, Icon]) => (
+				<a
+					key={p}
+					title={label}
+					aria-label={label}
+					href={routes[p]}
+					aria-current={page === p && !current ? "page" : undefined}
+					onClick={(e) => {
+						if (!e.ctrlKey && !e.metaKey) {
+							e.preventDefault();
+							navigate(p);
+						}
+					}}
+				>
+					<Icon size={17} />
+					<span>{label}</span>
+				</a>
+			))}
+		</nav>
+	);
+	const instances = (
+		<nav aria-label="Servers">
+			{[...fleet]
+				.sort(
+					(a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id)),
+				)
+				.map((i) => {
+					const Icon = i.software === "velocity" ? Network : Server;
+					const url = `/instances/${i.id}`;
+					return (
+						<a
+							key={i.id}
+							href={url}
+							title={`${i.name} · ${servers.isError ? "Unknown" : i.status}`}
+							aria-label={`${i.name} · ${servers.isError ? "Unknown" : i.status}`}
+							aria-current={current === i.id ? "page" : undefined}
+							onClick={(e) => {
+								if (!e.ctrlKey && !e.metaKey) {
+									e.preventDefault();
+									navigate("Instances", url);
+								}
+							}}
+						>
+							<Icon size={16} />
+							<span>{i.name}</span>
+							<i data-status={servers.isError ? "unknown" : i.status} />
+						</a>
+					);
+				})}
+			{servers.isError && (
+				<button type="button" onClick={() => servers.refetch()}>
+					Retry
+				</button>
+			)}
 		</nav>
 	);
 	async function logout() {
@@ -362,66 +432,43 @@ export function App() {
 		<NotificationProvider>
 			<Hint />
 			{offline && <NetworkPause />}
-			<div className={`shell ${collapsed ? "compact" : ""}`}>
+			<div className="studio" data-rail={collapsed}>
 				<a href="#content" className="skip">
 					Skip to content
 				</a>
-				<aside className="desktop-rail">
-					<div className="tp-rail-brand">
-						<Brand />
-					</div>
-					<p className="tp-rail-heading">Workspace</p>
+				<aside className="studio-side">
+					<Brand />
+					<small>Workspace</small>
 					{navigation}
-					<p className="tp-rail-heading">Servers</p>
-					<SidebarServerSwitcher
-						servers={fleet}
-						current={current ?? active?.id}
-						sampledAt={servers.dataUpdatedAt}
-						listState={
-							servers.isPending
-								? "loading"
-								: servers.isError
-									? "error"
-									: "ready"
-						}
-						onNavigate={(url) => navigate("Instances", url)}
-					/>
-					{pins.length > 0 && (
-						<nav className="pins" aria-label="Pinned instances">
-							{fleet
-								.filter((i) => pins.includes(i.id))
-								.map((i) => (
-									<a
-										key={i.id}
-										href={`/instances/${i.id}`}
-										title={`${i.name} · ${i.status}`}
-										aria-label={`${i.name} · ${i.status}`}
-										data-state={i.status}
-										onClick={(e) => {
-											if (!e.metaKey && !e.ctrlKey) {
-												e.preventDefault();
-												navigate("Instances", e.currentTarget.pathname);
-											}
-										}}
-									>
-										<b>{i.name.slice(0, 1)}</b>
-										<span>
-											{i.name}
-											<small>{i.status}</small>
-										</span>
-									</a>
-								))}
-						</nav>
-					)}
-					{page !== "Overview" && <SidebarHostStatus hostname={h?.hostname} />}
+					<small>Instances</small>
+					{instances}
+					<div className="side-foot">
+						<Server size={17} />
+						<span>
+							{h?.hostname ?? "Host"}
+							<small>{h ? `Daemon ${h.version}` : "Unavailable"}</small>
+						</span>
+					</div>
 				</aside>
-				<nav className="bottom phone" aria-label="Remote operations">
+				<nav className="studio-bottom" aria-label="Remote operations">
 					<button
 						type="button"
-						aria-current={page === "Instances" && !current ? "page" : undefined}
-						onClick={() => navigate("Instances")}
+						aria-current={page === "Overview" ? "page" : undefined}
+						onClick={() => navigate("Overview")}
 					>
 						<LayoutDashboard />
+						Overview
+					</button>
+					<button
+						type="button"
+						aria-current={
+							page === "Instances" && currentSection !== "Console"
+								? "page"
+								: undefined
+						}
+						onClick={() => navigate("Instances")}
+					>
+						<Server />
 						Fleet
 					</button>
 					<button
@@ -430,37 +477,28 @@ export function App() {
 						onClick={() => shortcut("console")}
 					>
 						<Terminal />
-						Console<small>{active?.name ?? "Choose"}</small>
+						Console
 					</button>
 					<button
 						type="button"
-						aria-current={path.endsWith("/worlds") ? "page" : undefined}
-						onClick={() => shortcut("worlds")}
+						aria-current={page === "VPS Metrics" ? "page" : undefined}
+						onClick={() => navigate("VPS Metrics")}
 					>
-						<History />
-						Backups<small>{active?.name ?? "Choose"}</small>
+						<ChartSpline />
+						Metrics
 					</button>
 					<button type="button" onClick={() => setDrawer(true)}>
 						<Menu />
 						More
 					</button>
 				</nav>
-				<div className="workspace" data-page={page}>
-					<header className="floating">
+				<div className="studio-work" data-page={page}>
+					<header className="studio-strip">
 						<button
 							type="button"
-							className="menu"
-							title="Open navigation"
-							aria-label="Open navigation"
-							onClick={() => setDrawer(true)}
-						>
-							<Menu />
-						</button>
-						<button
-							type="button"
-							className="sidebar-toggle"
-							title="Toggle sidebar"
+							className="rail-toggle"
 							aria-label="Toggle sidebar"
+							aria-expanded={!collapsed}
 							onClick={() => {
 								setCollapsed(!collapsed);
 								localStorage.setItem("sidebar", collapsed ? "full" : "compact");
@@ -468,39 +506,8 @@ export function App() {
 						>
 							<PanelLeftClose />
 						</button>
-						<nav className="crumb tp-shell-crumbs" aria-label="Breadcrumb">
-							{current && currentSection ? (
-								<>
-									<span className="crumb-root">
-										{h?.hostname ?? "Host"} / {page}
-									</span>
-									<span className="crumb-sep" aria-hidden="true">
-										/
-									</span>
-									<span className="crumb-instance">
-										{currentInstance?.name ?? current}
-									</span>
-									<span className="crumb-sep" aria-hidden="true">
-										/
-									</span>
-									<strong className="crumb-section">{currentSection}</strong>
-								</>
-							) : (
-								<>
-									<span className="crumb-root">{h?.hostname ?? "Host"}</span>
-									<span className="crumb-sep" aria-hidden="true">
-										/
-									</span>
-									<strong className="crumb-section">
-										{page === "Instances" ? "Fleet" : page}
-									</strong>
-								</>
-							)}
-						</nav>
-						<HostPill
-							hostname={h?.hostname ?? "Host"}
-							running={Boolean(h)}
-							checkedAt={health.dataUpdatedAt}
+						<Strip
+							servers={servers.isError ? undefined : servers.data?.instances}
 						/>
 						<button
 							type="button"
@@ -517,7 +524,23 @@ export function App() {
 							<kbd>{navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}</kbd>
 						</button>
 						<NotificationCenter openActivity={() => navigate("Activity")} />
-						<AccentSwitcher light={light} setLight={setLight} />
+						<button
+							type="button"
+							title="Compact density"
+							aria-label="Compact density"
+							aria-pressed={compact}
+							onClick={() => setCompact(!compact)}
+						>
+							<Rows3 />
+						</button>
+						<button
+							type="button"
+							aria-label="Toggle theme"
+							title="Toggle theme"
+							onClick={() => setLight(!light)}
+						>
+							{light ? <Moon /> : <Sun />}
+						</button>
 						<button
 							type="button"
 							title="Sign out"
@@ -531,69 +554,96 @@ export function App() {
 						</button>
 					</header>
 					<main id="content" tabIndex={-1}>
-						{error && <p role="alert">{error}</p>}
-						{page === "Activity" || page === "Preferences" ? (
-							<Suspense fallback={<p>Loading…</p>}>
-								{page === "Activity" ? (
-									<Audit />
-								) : (
-									<Preferences
-										light={light}
-										theme={setLight}
-										compact={collapsed}
-										sidebar={(b) => {
-											setCollapsed(b);
-											localStorage.setItem("sidebar", b ? "compact" : "full");
-										}}
-										owner={me.data.username}
-										version={h?.version ?? "—"}
+						{current && (
+							<div className="studio-crumb">
+								<button type="button" onClick={() => navigate("Instances")}>
+									Fleet
+								</button>{" "}
+								/{" "}
+								<button
+									type="button"
+									onClick={() => {
+										picker(pathParts[3] || "dashboard");
+										setDrawer(true);
+									}}
+								>
+									{currentInstance?.name ?? current}
+									<ChevronDown />
+								</button>{" "}
+								/ {currentSection}
+							</div>
+						)}
+						<ErrorBoundaryView key={current || page}>
+							<Suspense fallback={<Skeleton />}>
+								{page === "VPS Metrics" && <HistoryPage />}
+								{error && <p role="alert">{error}</p>}
+								{page === "Activity" || page === "Preferences" ? (
+									<Suspense fallback={<Skeleton />}>
+										{page === "Activity" ? (
+											<Audit />
+										) : (
+											<Preferences
+												light={light}
+												theme={setLight}
+												compact={collapsed}
+												sidebar={(b) => {
+													setCollapsed(b);
+													localStorage.setItem(
+														"sidebar",
+														b ? "compact" : "full",
+													);
+												}}
+												owner={me.data.username}
+												version={h?.version ?? "—"}
+											/>
+										)}
+									</Suspense>
+								) : page === "Daemon health" ? (
+									<Suspense fallback={<Skeleton />}>
+										<DaemonHealth
+											health={h}
+											pending={health.isPending}
+											fetching={health.isFetching}
+											failed={health.isError}
+											updatedAt={health.dataUpdatedAt}
+											owner={me.data.username}
+											retry={() => void health.refetch()}
+										/>
+									</Suspense>
+								) : page === "Instances" ? (
+									<Suspense fallback={<Skeleton />}>
+										<Instances
+											inventoryServer={
+												servers.isError ? undefined : currentInstance
+											}
+											inventoryAt={servers.dataUpdatedAt}
+											path={path}
+											powerIntent={powerIntent}
+											consumePowerIntent={() => setPowerIntent(undefined)}
+										/>
+									</Suspense>
+								) : null}
+
+								{page === "Overview" && (
+									<Overview
+										ribbon={
+											<DaemonRibbon
+												health={h}
+												failed={health.isError}
+												pending={health.isPending}
+												sampledAt={health.dataUpdatedAt}
+												retry={() => void health.refetch()}
+												openHost={() => navigate("Daemon health")}
+											/>
+										}
+										fleet={servers.data?.instances}
+										failed={servers.isError}
+										sampledAt={servers.dataUpdatedAt}
+										retry={() => void servers.refetch()}
 									/>
 								)}
 							</Suspense>
-						) : page === "Daemon health" ? (
-							<Suspense fallback={<p>Loading diagnostics…</p>}>
-								<DaemonHealth
-									health={h}
-									pending={health.isPending}
-									fetching={health.isFetching}
-									failed={health.isError}
-									updatedAt={health.dataUpdatedAt}
-									owner={me.data.username}
-									retry={() => void health.refetch()}
-								/>
-							</Suspense>
-						) : page === "Instances" ? (
-							<Suspense fallback={<p>Loading instances…</p>}>
-								<Instances
-									inventoryServer={
-										servers.isError ? undefined : currentInstance
-									}
-									inventoryAt={servers.dataUpdatedAt}
-									path={path}
-									powerIntent={powerIntent}
-									consumePowerIntent={() => setPowerIntent(undefined)}
-								/>
-							</Suspense>
-						) : null}
-
-						{page === "Overview" && (
-							<Overview
-								ribbon={
-									<DaemonRibbon
-										health={h}
-										failed={health.isError}
-										pending={health.isPending}
-										sampledAt={health.dataUpdatedAt}
-										retry={() => void health.refetch()}
-										openHost={() => navigate("Daemon health")}
-									/>
-								}
-								fleet={servers.data?.instances}
-								failed={servers.isError}
-								sampledAt={servers.dataUpdatedAt}
-								retry={() => void servers.refetch()}
-							/>
-						)}
+						</ErrorBoundaryView>
 					</main>
 				</div>
 				<CommandPalette
@@ -606,7 +656,7 @@ export function App() {
 					}}
 				/>
 				<dialog
-					className="sheet"
+					className="sheet studio-sheet"
 					aria-modal="true"
 					onKeyDown={trapTab}
 					aria-label="Navigation"
@@ -646,6 +696,7 @@ export function App() {
 					) : (
 						<>
 							{navigation}
+							{instances}
 							{active && (
 								<>
 									<h2>{active.name}</h2>

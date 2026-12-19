@@ -13,16 +13,19 @@ import {
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "../components/Link";
-import { StateChip } from "../deck/StateChip";
+import { StatusPill } from "../ui";
+import { ChartSpline, SlidersHorizontal } from "lucide-react";
 import { describeInstanceSection } from "./instanceModel";
 import { PowerControls, type PowerProps } from "./PowerControls";
 const tabs = [
 	["", LayoutDashboard],
 	["console", SquareTerminal],
 	["players", Users],
+	["gamerules", SlidersHorizontal],
 	["worlds", Archive],
 	["mods", Folder],
 	["settings", Settings2],
+	["metrics", ChartSpline],
 ] as const;
 export function InstanceHeader(
 	props: PowerProps & { retained: boolean; checking: boolean },
@@ -63,11 +66,7 @@ export function InstanceHeader(
 						{props.retained ? (
 							<output>Last known · {s.status}</output>
 						) : (
-							<StateChip
-								key={s.status}
-								status={s.status}
-								reason={s.status_reason}
-							/>
+							<StatusPill state={s.status} />
 						)}
 					</div>
 					<div className="instance-meta">
@@ -75,6 +74,13 @@ export function InstanceHeader(
 							{s.software} {s.version}
 						</span>
 						<span>{s.exposure}</span>
+						{s.software !== "velocity" && (
+							<span>
+								{s.capabilities.deep_metrics_adapter
+									? "Adapter connected"
+									: "Adapter unavailable"}
+							</span>
+						)}
 						<button
 							type="button"
 							aria-label={`Copy ${s.address}`}
@@ -126,12 +132,22 @@ export function InstanceHeader(
 					<Layers3 size={16} />
 					Fleet
 				</Link>
-				{tabs.map(([id, Icon]) => (
-					<Link key={id} href={id ? `${base}/${id}` : base}>
-						<Icon size={16} />
-						{describeInstanceSection(id)}
-					</Link>
-				))}
+				{tabs
+					.filter(
+						([id]) =>
+							s.software !== "velocity" ||
+							!["players", "gamerules", "worlds"].includes(id),
+					)
+					.map(([id, Icon]) => (
+						<Link key={id} href={id ? `${base}/${id}` : base}>
+							<Icon size={16} />
+							{id === "mods"
+								? "Files & JARs"
+								: id === "worlds"
+									? "Worlds"
+									: describeInstanceSection(id)}
+						</Link>
+					))}
 			</nav>
 		</div>
 	);

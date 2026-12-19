@@ -1,0 +1,153 @@
+@keyframes arrive {
+	from {
+		opacity: 0.15;
+		transform: translateY(var(--s6));
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+@keyframes pass {
+	from {
+		opacity: 0;
+		transform: translateX(var(--s16));
+	}
+	to {
+		opacity: 1;
+		transform: translateX(0);
+	}
+}
+@keyframes reveal {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@keyframes roll {
+	from {
+		opacity: 0.3;
+		transform: translateY(30%);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+@keyframes pulse-dot {
+	0% {
+		opacity: 0.45;
+		transform: scale(1);
+	}
+	85%,
+	100% {
+		opacity: 0;
+		transform: scale(2.4);
+	}
+}
+@keyframes feedback {
+	25% {
+		transform: translateX(-4px);
+	}
+	75% {
+		transform: translateX(4px);
+	}
+}
+@keyframes turn {
+	to {
+		transform: rotate(1turn);
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	.studio [data-status="online"] i:before,
+	.studio .studio-side i[data-status="online"]:before,
+	.studio .ui-badge[data-status="online"] span:before {
+		content: "";
+		position: absolute;
+		inset: 0;
+		border-radius: 50%;
+		background: var(--ok);
+		animation: pulse-dot 2.4s ease-out infinite;
+	}
+	.studio .ui-badge.state span {
+		position: relative;
+		animation: arrive var(--standard) var(--out);
+	}
+	.studio .ui-badge[data-status="online"] span:before {
+		width: var(--s8);
+		height: var(--s8);
+		top: var(--s4);
+		left: var(--s2);
+	}
+	.auth-step,
+	.studio dialog.sheet[open] {
+		animation: pass var(--emphasis) var(--out);
+	}
+	.login-error {
+		animation: feedback var(--standard) var(--both);
+	}
+	.studio dialog[open]:not(.sheet),
+	.studio .node-card,
+	.studio .event:nth-child(-n + 8),
+	.studio .segments button[aria-pressed="true"] {
+		animation: arrive var(--emphasis) var(--out) backwards;
+	}
+	.studio dialog::backdrop {
+		animation: reveal var(--standard) var(--out);
+	}
+	.studio :is(.node-card, .event):nth-child(2) {
+		animation-delay: 30ms;
+	}
+	.studio :is(.node-card, .event):nth-child(3) {
+		animation-delay: 60ms;
+	}
+	.studio .event:nth-child(4) {
+		animation-delay: 90ms;
+	}
+	.studio .event:nth-child(5) {
+		animation-delay: 120ms;
+	}
+	.studio .event:nth-child(6) {
+		animation-delay: 150ms;
+	}
+	.studio .event:nth-child(7) {
+		animation-delay: 180ms;
+	}
+	.stat-tile strong {
+		animation: roll var(--emphasis) var(--out);
+	}
+	.stat-tile svg[viewBox="0 0 100 36"] {
+		transform-origin: left;
+		animation: trace var(--page) var(--out);
+	}
+	.ui-action[aria-busy="true"] > svg {
+		animation: turn 1s linear infinite;
+	}
+}
+@keyframes trace {
+	from {
+		opacity: 0.3;
+		transform: scaleX(0);
+	}
+	to {
+		opacity: 1;
+		transform: scaleX(1);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#root[data-theme] *,
+	#root[data-theme] *::before,
+	#root[data-theme] *::after,
+	#root[data-theme] *::backdrop {
+		animation: none;
+		transition: none;
+		scroll-behavior: auto;
+	}
+	#root[data-theme] dialog[open],
+	#root[data-theme] .auth-step,
+	#root[data-theme] .notice-card {
+		animation: reveal var(--duration-micro) linear;
+	}
+}

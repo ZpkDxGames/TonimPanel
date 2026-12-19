@@ -1,0 +1,181 @@
+:root,
+:root[data-color-mode="dark"] {
+	--surface-0: oklch(0.13 0.008 255);
+	--surface-1: oklch(0.165 0.009 255);
+	--surface-2: oklch(0.205 0.01 255);
+	--surface-3: oklch(0.245 0.011 255);
+	--surface-console: oklch(0.105 0.007 255);
+	--border-subtle: oklch(1 0 0 / 0.07);
+	--border-default: oklch(1 0 0 / 0.12);
+	--border-strong: oklch(1 0 0 / 0.22);
+	--highlight-top: oklch(1 0 0 / 0.06);
+	--text-primary: oklch(0.95 0.005 255);
+	--text-secondary: oklch(0.74 0.01 255);
+	--text-muted: oklch(0.58 0.012 255);
+	--text-disabled: oklch(0.42 0.008 255);
+	--accent: oklch(0.68 0.155 238);
+	--accent-hover: oklch(0.74 0.155 238);
+	--accent-fg: oklch(0.13 0.01 255);
+	--accent-subtle: oklch(0.68 0.155 238 / 0.14);
+	--accent-glow: oklch(0.68 0.155 238 / 0.28);
+	--status-running: oklch(0.73 0.165 152);
+	--status-starting: oklch(0.73 0.13 215);
+	--status-stopping: oklch(0.77 0.155 78);
+	--status-warning: oklch(0.79 0.16 82);
+	--status-crashed: oklch(0.65 0.2 25);
+	--status-offline: oklch(0.58 0.012 255);
+	--viz-1: oklch(0.68 0.155 238);
+	--viz-2: oklch(0.73 0.16 155);
+	--viz-3: oklch(0.78 0.155 78);
+	--viz-4: oklch(0.69 0.175 30);
+	--viz-5: oklch(0.74 0.125 190);
+	--viz-6: oklch(0.7 0.145 335);
+}
+:root[data-color-mode="light"],
+[data-theme="light"] {
+	--surface-0: oklch(0.972 0.003 255);
+	--surface-1: oklch(0.998 0.001 255);
+	--surface-2: oklch(0.942 0.005 255);
+	--surface-3: oklch(1 0 0);
+	--surface-console: oklch(0.14 0.008 255);
+	--border-subtle: oklch(0.18 0.01 255 / 0.08);
+	--border-default: oklch(0.18 0.01 255 / 0.14);
+	--border-strong: oklch(0.18 0.01 255 / 0.26);
+	--highlight-top: oklch(1 0 0 / 0.8);
+	--text-primary: oklch(0.17 0.01 255);
+	--text-secondary: oklch(0.38 0.012 255);
+	--text-muted: oklch(0.5 0.012 255);
+	--text-disabled: oklch(0.68 0.008 255);
+	--accent: oklch(0.49 0.165 242);
+	--accent-hover: oklch(0.43 0.165 242);
+	--accent-fg: oklch(0.99 0 0);
+	--accent-subtle: oklch(0.49 0.165 242 / 0.1);
+	--accent-glow: oklch(0.49 0.165 242 / 0.22);
+	--status-running: oklch(0.48 0.155 152);
+	--status-starting: oklch(0.48 0.135 220);
+	--status-stopping: oklch(0.55 0.155 72);
+	--status-warning: oklch(0.56 0.16 74);
+	--status-crashed: oklch(0.51 0.195 25);
+	--status-offline: oklch(0.48 0.012 255);
+	--viz-1: oklch(0.5 0.16 240);
+	--viz-2: oklch(0.5 0.15 155);
+	--viz-3: oklch(0.58 0.155 72);
+	--viz-4: oklch(0.54 0.175 28);
+	--viz-5: oklch(0.5 0.125 192);
+	--viz-6: oklch(0.52 0.145 335);
+}
+:root {
+	--s2: 2px;
+	--s4: 4px;
+	--s6: 6px;
+	--s8: 8px;
+	--s12: 12px;
+	--s16: 16px;
+	--s20: 20px;
+	--s24: 24px;
+	--s32: 32px;
+	--s40: 40px;
+	--s48: 48px;
+	--radius-xs: 4px;
+	--radius-sm: 6px;
+	--radius-md: 8px;
+	--radius-lg: 12px;
+	--radius-pill: 9999px;
+	--z-base: 0;
+	--z-sticky: 20;
+	--z-header: 30;
+	--z-drawer: 40;
+	--z-modal: 50;
+	--z-palette: 60;
+	--z-toast: 70;
+	--focus-ring: 0 0 0 2px var(--surface-0), 0 0 0 4px var(--accent);
+}
+:root[data-color-mode] {
+	--font-sans: Inter, system-ui, sans-serif;
+	--font-mono: "JetBrains Mono", monospace;
+	--micro: 11px / 16px var(--font-sans);
+	--meta: 12px / 18px var(--font-sans);
+	--body: 14px / 20px var(--font-sans);
+	--title: 600 16px / 24px var(--font-sans);
+	--page-title: 650 20px / 28px var(--font-sans);
+	--figure: 600 28px / 34px var(--font-sans);
+	--load-1: oklch(0.55 0.11 238);
+	--load-2: oklch(0.73 0.15 155);
+	--load-3: oklch(0.78 0.16 78);
+	--load-4: oklch(0.65 0.2 25);
+	--control: var(--s40);
+	--pad: var(--s20);
+	--row: var(--s48);
+	--bg-canvas: var(--surface-0);
+	--bg-rail: var(--surface-1);
+	--bg-surface: var(--surface-1);
+	--bg-surface-solid: var(--surface-1);
+	--bg-elevated: var(--surface-3);
+	--bg-hover: var(--surface-2);
+	--bg-inset: var(--surface-0);
+	--surface-base: var(--surface-1);
+	--surface-base-solid: var(--surface-1);
+	--surface-elevated-solid: var(--surface-3);
+	--surface-sidebar: var(--surface-1);
+	--text-1: var(--text-primary);
+	--text-2: var(--text-secondary);
+	--text-3: var(--text-secondary);
+	--accent-readable: var(--accent);
+	--on-accent: var(--accent-fg);
+	--ok: var(--status-running);
+	--warn: var(--status-warning);
+	--crit: var(--status-crashed);
+	--idle: var(--text-secondary);
+	--panel:
+		linear-gradient(to bottom, var(--highlight-top), transparent 60%),
+		var(--surface-1);
+	--lift: inset 0 1px var(--highlight-top), 0 4px 12px oklch(0 0 0 / 0.05);
+	--texture: oklch(0.6 0 0 / 0.03);
+	--overlay: oklch(0 0 0 / 0.58);
+	--duration-micro: 120ms;
+	--standard: 200ms;
+	--emphasis: 320ms;
+	--page: 500ms;
+	--out: cubic-bezier(0.16, 1, 0.3, 1);
+	--in: cubic-bezier(0.7, 0, 0.84, 0);
+	--both: cubic-bezier(0.65, 0, 0.35, 1);
+}
+:root[data-density="compact"] {
+	--control: var(--s32);
+	--pad: var(--s12);
+	--row: var(--s40);
+	--body: 13px / 20px var(--font-sans);
+}
+body {
+	font: var(--body);
+	font-variant-numeric: tabular-nums;
+	background:
+		radial-gradient(var(--texture) 1px, transparent 1px) 0 0 / var(--s16)
+		var(--s16) var(--surface-0);
+}
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--border-strong) transparent;
+}
+::selection {
+	background: var(--accent-glow);
+	color: inherit;
+}
+:root body :focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+:where(time, table, code, kbd, .numeric) {
+	font-variant-numeric: tabular-nums;
+}
+:root {
+	--terminal-fg: oklch(0.92 0.01 255);
+	--terminal-meta: oklch(0.75 0.02 255);
+	--terminal-yellow: oklch(0.83 0.15 80);
+	--terminal-red: oklch(0.76 0.16 25);
+	--terminal-blue: oklch(0.75 0.13 238);
+	--terminal-green: oklch(0.78 0.16 152);
+}
+:root[data-color-mode="light"] {
+	--warn: oklch(0.48 0.13 70);
+}

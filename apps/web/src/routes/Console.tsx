@@ -27,7 +27,34 @@ import { consoleConnection } from "./consoleConnection";
 import { looksLikeChat, nextHiddenSeverities } from "./consoleFilters";
 import { submit } from "./Instances";
 
-type Line = ReturnType<typeof WsConsoleBatchPayloadLinesItem.parse>;
+type Line = ReturnType<typeof WsConsoleBatchPayloadLinesItem.parse> & {
+	boundary?: boolean;
+};
+function highlight(text: string, term: string) {
+	if (!term) return text;
+	const result = [];
+	const haystack = text.toLowerCase(),
+		needle = term.toLowerCase();
+	let offset = 0;
+	for (
+		let at = haystack.indexOf(needle);
+		at >= 0;
+		at = haystack.indexOf(needle, offset)
+	) {
+		result.push(
+			text.slice(offset, at),
+			<mark key={at}>{text.slice(at, at + term.length)}</mark>,
+		);
+		offset = at + term.length;
+	}
+	return (
+		<>
+			{result}
+			{text.slice(offset)}
+		</>
+	);
+}
+
 // Chat is a format-based filter; the daemon contract exposes severity, not chat category.
 
 const formatCode = new RegExp(
@@ -47,9 +74,15 @@ const colors: Record<string, string> = {
 	b: "series-2",
 	"9": "series-1",
 };
-const LogText = memo(function LogText({ text }: { text: string }) {
+const LogText = memo(function LogText({
+	text,
+	term,
+}: {
+	text: string;
+	term: string;
+}) {
 	if (!text.includes("§") && !text.includes(String.fromCharCode(27)))
-		return text;
+		return highlight(text, term);
 	let tone = "",
 		offset = 0;
 	return text.split(formatCode).map((part) => {
@@ -63,7 +96,7 @@ const LogText = memo(function LogText({ text }: { text: string }) {
 		}
 		return (
 			<span key={offset} style={{ color: tone ? `var(--${tone})` : undefined }}>
-				{part}
+				{highlight(part, term)}
 			</span>
 		);
 	});
@@ -79,13 +112,26 @@ export default function Console({
 	sampledAt: number;
 	enabled: boolean;
 }) {
+	const demo =
+		import.meta.env.DEV &&
+		new URLSearchParams(location.search).get("studioStream") === "1";
+	const [dense, setDense] = useState(false);
+	const gapPending = useRef(false);
 	const status = useStream((s) => s.status);
 	const transport = useStream((s) => s.transport);
 	const stale = useStream((s) => s.stale);
 	const { writable, canRetry, message, commandHint, phase } = consoleConnection(
 		{ status, transport, stale },
-		enabled,
+		enabled && !demo,
 	);
+	useEffect(() => {
+		if (
+			phase === "reconnecting" ||
+			phase === "disconnected" ||
+			phase === "stale"
+		)
+			gapPending.current = true;
+	}, [phase]);
 	const statusId = useId();
 	const sending = useRef(false);
 	const streamOutput = useRef<HTMLOutputElement>(null);
@@ -111,7 +157,7 @@ export default function Console({
 			dropped = 0,
 			unread = 0,
 			last = 0;
-		const detach = listen(id, ({ payload }) => {
+		const receive = (payload: { lines: Line[] }) => {
 			const fresh = payload.lines.filter((l) => {
 				if (l.seq <= last) return false;
 				dropped += l.seq - last - 1;
@@ -119,6 +165,10 @@ export default function Console({
 				return true;
 			});
 			if (!fresh.length) return;
+			if (gapPending.current && fresh[0]) {
+				fresh[0] = { ...fresh[0], boundary: true };
+				gapPending.current = false;
+			}
 			buffer.current.push(...fresh);
 			if (buffer.current.length > 10000) {
 				const overflow = buffer.current.length - 10000;
@@ -141,12 +191,20 @@ export default function Console({
 					unread = 0;
 					setLines([...buffer.current]);
 				});
-		});
-		return () => {
-			cancelAnimationFrame(scheduled);
-			detach();
 		};
-	}, [id]);
+		let disposed = false;
+		let detach: () => void;
+		if (import.meta.env.DEV && demo) {
+			void import("../dev/mock/stream").then(({ simulate }) => {
+				if (!disposed) detach = simulate((lines) => receive({ lines }));
+			});
+		} else detach = listen(id, ({ payload }) => receive(payload));
+		return () => {
+			disposed = true;
+			cancelAnimationFrame(scheduled);
+			detach?.();
+		};
+	}, [id, demo]);
 	function pause(value: boolean) {
 		frozen.current = value;
 		setPaused(value);
@@ -161,7 +219,17 @@ export default function Console({
 			totals.set(line.level, (totals.get(line.level) ?? 0) + 1);
 		return totals;
 	}, [lines]);
-	const rows = useMemo(() => {
+	// Common streams contain independent, equally sized messages. Reuse their
+	// row objects across batches instead of allocating 10,000 objects per flush.
+	const [rowCache] = useState(
+		() =>
+			new WeakMap<
+				Line,
+				{ line: Line; count: number; gap: number; stack: string[] }
+			>(),
+	);
+	const { rows, variable } = useMemo(() => {
+		let variable = false;
 		const result: {
 			line: Line;
 			count: number;
@@ -169,45 +237,79 @@ export default function Console({
 			stack: string[];
 		}[] = [];
 		let previous: number | undefined;
-		let gap = 0;
+		let gap = 0,
+			boundary = false;
 		for (const line of lines) {
 			if (previous !== undefined) gap += line.seq - previous - 1;
 			previous = line.seq;
+			boundary ||= !!line.boundary;
 			if (
 				hidden.includes(line.level) ||
 				(chatOnly && !looksLikeChat(line.message))
 			)
 				continue;
-			const prev = gap ? undefined : result[result.length - 1];
-			if (prev && /^\s*(at |Caused by:|\.\.\. \d+ more)/.test(line.message))
-				prev.stack.push(line.message);
-			else if (
+			if (gap || boundary) variable = true;
+			const prev = gap || boundary ? undefined : result[result.length - 1];
+			if (prev && /^\s*(at |Caused by:|\.\.\. \d+ more)/.test(line.message)) {
+				variable = true;
+				if (prev.stack.length === 0)
+					result[result.length - 1] = { ...prev, stack: [line.message] };
+				else prev.stack.push(line.message);
+			} else if (
 				prev &&
 				prev.line.message === line.message &&
 				prev.line.level === line.level
 			)
-				prev.count++;
-			else result.push({ line, count: 1, gap, stack: [] });
+				result[result.length - 1] = { ...prev, count: prev.count + 1 };
+			else if (!gap && !boundary) {
+				let row = rowCache.get(line);
+				if (!row) {
+					row = { line, count: 1, gap: 0, stack: [] };
+					rowCache.set(line, row);
+				}
+				result.push(row);
+			} else
+				result.push({
+					line: boundary ? { ...line, boundary } : line,
+					count: 1,
+					gap,
+					stack: [],
+				});
+			boundary = false;
 			gap = 0;
 		}
-		return result;
-	}, [lines, hidden, chatOnly]);
+		return { rows: result, variable };
+	}, [lines, hidden, chatOnly, rowCache]);
 	// TanStack keys invalidate the size cache when their function changes.
 	const rowKey = useCallback(
 		(index: number) => rows[index]?.line.seq ?? index,
 		[rows],
 	);
+	const dynamic = wrap || variable;
 	const virtual = useVirtualizer({
 		count: rows.length,
 		getScrollElement: () => viewport.current,
-		estimateSize: () => 26,
+		estimateSize: () => (dense ? 20 : 26),
 		overscan: 10,
-		getItemKey: rowKey,
+		...(dynamic ? { getItemKey: rowKey } : {}),
 	});
 	useEffect(() => {
 		if (!paused && rows.length)
 			virtual.scrollToIndex(rows.length - 1, { align: "end" });
 	}, [paused, rows, virtual]);
+	// Keyboard users can pause and page the scrolling viewport, then press End to follow.
+	useEffect(() => {
+		const el = viewport.current;
+		if (el) el.tabIndex = 0;
+	}, []);
+	const displayKey = `${dense}-${dynamic}`;
+	const previousLayout = useRef(displayKey);
+	useEffect(() => {
+		if (previousLayout.current !== displayKey) {
+			previousLayout.current = displayKey;
+			virtual.measure();
+		}
+	}, [displayKey, virtual]);
 	const scrollState = useRef({ top: 0, height: 0 });
 	useEffect(() => {
 		const element = viewport.current;
@@ -227,19 +329,19 @@ export default function Console({
 		if (element.firstElementChild) follow.observe(element.firstElementChild);
 		return () => follow.disconnect();
 	}, [paused]);
-	const matches = useMemo(
-		() =>
-			term
-				? rows.flatMap(({ line, stack }, i) =>
-						[line.message, ...stack].some((t) =>
-							t.toLowerCase().includes(term.toLowerCase()),
-						)
-							? [i]
-							: [],
-					)
-				: [],
-		[term, rows],
-	);
+	const matches = useMemo(() => {
+		const indices: number[] = [];
+		if (!term) return indices;
+		const needle = term.toLowerCase();
+		rows.forEach(({ line, stack }, i) => {
+			if (
+				line.message.toLowerCase().includes(needle) ||
+				stack.some((t) => t.toLowerCase().includes(needle))
+			)
+				indices.push(i);
+		});
+		return indices;
+	}, [term, rows]);
 	function jump(delta: number) {
 		const n =
 			((cursor < 0 && delta < 0 ? 0 : cursor) + delta + matches.length) %
@@ -257,14 +359,14 @@ export default function Console({
 			.map((l) => [l.timestamp, l.level, l.message].join(" "))
 			.join("\n");
 	return (
-		<section className="console" aria-label="Server console">
+		<section className="console" data-dense={dense} aria-label="Server console">
 			<header className="console-heading">
 				<div className="console-heading-title">
 					<span className="console-heading-icon">
 						<SquareTerminal size={20} aria-hidden="true" />
 					</span>
 					<div>
-						<h2>Console</h2>
+						<h2>Console {demo && "· Simulation"}</h2>
 					</div>
 				</div>
 				<div className="console-status" data-phase={phase}>
@@ -273,7 +375,7 @@ export default function Console({
 						{phase === "live" && !enabled ? "Read-only console" : message}
 					</output>
 					<small>
-						{lines.length} lines · {lost} dropped
+						{lines.length} lines · {lost} outside buffer
 						{term && ` · ${matches.length} matches`}
 					</small>
 					{canRetry && (
@@ -335,6 +437,13 @@ export default function Console({
 					</button>
 				</div>
 				<div className="console-options">
+					<button
+						type="button"
+						aria-pressed={dense}
+						onClick={() => setDense(!dense)}
+					>
+						Compact
+					</button>
 					<fieldset className="console-filter-group" aria-label="Log severity">
 						<button
 							type="button"
@@ -433,8 +542,35 @@ export default function Console({
 				</div>
 			</div>
 			<div className="terminal">
+				{paused && (
+					<button
+						type="button"
+						className="jump-live"
+						onClick={() => pause(false)}
+					>
+						Jump to live {waiting > 0 && ` · ${waiting}`}
+					</button>
+				)}
 				<section
 					className="logs"
+					data-fixed={!dynamic}
+					onKeyDown={(e) => {
+						if (e.target !== e.currentTarget) return;
+						const area = e.currentTarget;
+						if (e.key === "End") {
+							e.preventDefault();
+							area.scrollTop = area.scrollHeight;
+							pause(false);
+						} else if (["PageUp", "Home", "ArrowUp"].includes(e.key)) {
+							e.preventDefault();
+							pause(true);
+							area.scrollTop =
+								e.key === "Home"
+									? 0
+									: area.scrollTop -
+										(e.key === "PageUp" ? area.clientHeight : 26);
+						}
+					}}
 					aria-label="Console output"
 					ref={viewport}
 					onWheel={(e) => {
@@ -455,7 +591,10 @@ export default function Console({
 							pause(true);
 					}}
 				>
-					{!lines.length && "Waiting for console output…"}
+					{!lines.length &&
+						(enabled || demo
+							? "Waiting for console output…"
+							: "No console output. Start the server to receive logs.")}
 					<div style={{ height: virtual.getTotalSize(), position: "relative" }}>
 						{virtual.getVirtualItems().map((item) => {
 							const row = rows[item.index];
@@ -463,11 +602,11 @@ export default function Console({
 							const { line, count, stack } = row;
 							return (
 								<div
-									key={line.seq}
+									key={dynamic ? line.seq : item.index}
 									data-index={item.index}
 									data-seq={line.seq}
 									data-severity={line.level}
-									ref={virtual.measureElement}
+									ref={dynamic ? virtual.measureElement : undefined}
 									style={{
 										position: "absolute",
 										top: 0,
@@ -480,6 +619,11 @@ export default function Console({
 												: undefined,
 									}}
 								>
+									{line.boundary && (
+										<span className="console-gap">
+											Connection restored · Output may be incomplete
+										</span>
+									)}
 									{row.gap > 0 && (
 										<span className="console-gap">
 											Gap · {row.gap} {row.gap === 1 ? "line" : "lines"}{" "}
@@ -489,11 +633,12 @@ export default function Console({
 									<time>{line.timestamp.slice(11, 19)}</time>{" "}
 									<strong data-level={line.level}>{line.level}</strong>{" "}
 									<span className="log-source">{line.source}</span>{" "}
-									<LogText text={line.message} /> {count > 1 && `×${count}`}
+									<LogText term={term} text={line.message} />{" "}
+									{count > 1 && `×${count}`}
 									{stack.length > 0 && (
 										<details>
 											<summary>{stack.length} stack lines</summary>
-											<LogText text={stack.join("\n")} />
+											<LogText term={term} text={stack.join("\n")} />
 										</details>
 									)}
 								</div>
@@ -546,6 +691,8 @@ export default function Console({
 					</label>
 					<input
 						id="console-command"
+						autoComplete="off"
+						list="server-commands"
 						aria-label="Command"
 						enterKeyHint="send"
 						autoCorrect="off"
@@ -570,6 +717,11 @@ export default function Console({
 							e.currentTarget.value = history.current[index.current] ?? "";
 						}}
 					/>
+					<datalist id="server-commands">
+						{[...new Set(["help", "list", ...history.current])].map((cmd) => (
+							<option key={cmd} value={cmd} />
+						))}
+					</datalist>
 					<button type="submit" disabled={!writable || pending}>
 						{pending ? "Sending…" : "Send"}
 					</button>

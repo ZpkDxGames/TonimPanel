@@ -140,9 +140,9 @@
 	backdrop-filter: none;
 }
 @font-face {
-	font-family: "Plus Jakarta Sans";
-	src: url("./fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2");
-	font-weight: 200 800;
+	font-family: "Inter";
+	src: url("./fonts/inter.woff2") format("woff2");
+	font-weight: 100 900;
 	font-display: swap;
 }
 @font-face {
@@ -537,7 +537,7 @@ kbd {
 	--color-ok: var(--ok);
 	--color-danger: var(--crit);
 	--color-warning: var(--warn);
-	--font-sans: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+	--font-sans: "Inter", "Inter", system-ui, -apple-system, sans-serif;
 	--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 :root,

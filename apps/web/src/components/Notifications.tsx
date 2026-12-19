@@ -1,3 +1,4 @@
+import { useToastMotion } from "../motion/useMotion";
 import { trapTab } from "./primitives/focus";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -56,8 +57,10 @@ export function ToastStack({
 	entries: Entry[];
 	dismiss: (id: number) => void;
 }) {
+	const stack = useToastMotion();
 	return (
 		<section
+			ref={stack}
 			className="notice-stack"
 			aria-label="Operation messages"
 			aria-live="polite"
@@ -75,6 +78,7 @@ function NoticeCard({
 	entry: Entry;
 	dismiss: (id: number) => void;
 }) {
+	const startX = useRef(0);
 	const [hovered, hover] = useState(false);
 	const [focused, focus] = useState(false);
 	const [hidden, hide] = useState(document.hidden);
@@ -102,6 +106,17 @@ function NoticeCard({
 	return (
 		<article
 			className="notice-card"
+			onTouchStart={(e) => {
+				startX.current = e.touches[0]?.clientX ?? 0;
+			}}
+			onTouchEnd={(e) => {
+				if (
+					Math.abs(
+						(e.changedTouches[0]?.clientX ?? startX.current) - startX.current,
+					) > 80
+				)
+					dismiss(entry.id);
+			}}
 			data-tone={entry.tone}
 			onMouseEnter={() => hover(true)}
 			onMouseLeave={() => hover(false)}
