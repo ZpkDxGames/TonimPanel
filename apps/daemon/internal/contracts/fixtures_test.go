@@ -11,6 +11,7 @@ import (
 
 func TestFixtures(t *testing.T) {
 	for name, target := range map[string]interface{}{
+		"api_bedrock_pilot":              &PilotStatus{},
 		"api_instance_bedrock":           &ApiInstanceCreate{},
 		"api_instance_bedrock_summary":   &ApiInstanceSummary{},
 		"api_instance_profiles_rejected": &InstanceProfiles{},

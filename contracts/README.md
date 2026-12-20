@@ -100,3 +100,7 @@ The runtime companion includes nullable bedrock_status, sampled on IPv4 loopback
 ### Staging revision 2
 
 The profile now always includes `bedrock_rejected`. True means the daemon rejected a configured runtime and returns an empty version and ports. False with an empty version means no profile. Nonempty versions use a non-rejected profile with ascending, distinct, non-overlapping port pairs. No paths or installer details are disclosed. Deploy the UI and daemon in the same build.
+
+### Optional single Bedrock pilot
+
+The protected GET /api/bedrock/status uses api_bedrock_pilot.json. It returns 204 when disabled, 503 when a configured source cannot produce a valid current report, or 200 for the fixed read-only worker. Player counts and RTT are nullable together. Only a current online reading can contain these values. Stopped instances have no process samples. The observer does not add a local instance, expose commands, or include the pilot in local totals. See [the pilot guide](../docs/v6/BEDROCK_PILOT.md).

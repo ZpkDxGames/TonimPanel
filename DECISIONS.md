@@ -153,3 +153,7 @@ Each Bedrock instance owns its UDP pair, directory, console, restart history and
 Require root-controlled parent paths, interpreter and distribution contents in addition to executable pins. Recheck the tree at creation and launch. An invalid runtime leaves Java operational. The frontend shows a generic failure reason and the operator investigates locally. The operator must still verify provenance and maintain an immutable installation. File metadata is not a publisher signature.
 
 Filesystem publication and the SQLite commit cannot form one atomic operation. Keep no-replace publication, report suspected leftovers offline and never silently adopt, move or delete them. Reconcile against a consistent backup of the matching database before considering recovery.
+
+## Optional Bedrock pilot observation
+
+The experimental private worker owns one Bedrock world and exports a small, read-only snapshot through a fixed Unix socket with peer UID checks. The existing Fleet presents it separately from locally managed actions and totals. The pilot has no update scheduler. Its offline policy tests require continuous exclusion, a verified checkpoint and an approved forward transition before reopening. See [the pilot guide](docs/v6/BEDROCK_PILOT.md).

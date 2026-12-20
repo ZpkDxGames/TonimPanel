@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { request, RequestError } from '../api/request';
 import {
-  Action, ApiAuthLoginRequest, ApiAuthMe, ApiInstanceActionRequest, ApiInstanceCommand,
+  BedrockPilot, Action, ApiAuthLoginRequest, ApiAuthMe, ApiInstanceActionRequest, ApiInstanceCommand,
   ApiInstanceDelete, ApiInstanceList, ApiTelemetryHistory, InstanceRuntimeList, InstanceStorageList, InstanceWorldRuntime, AuditPage, Roster, V6BackupAction, V6Backups,
 } from '../contracts';
 import { connect, disconnect, getStream, listen, retryNow, subscribeSelection, useStream } from '../stores/telemetry';
@@ -409,5 +409,44 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
     deleteInstance(id: string, confirmName: string) {
       return mutate('power:' + id, instancePath(id), 'DELETE', ApiInstanceDelete.parse({ confirm_name: confirmName }));
     },
+  };
+}
+
+// Fetch only while the live Fleet is mounted. A disabled or older daemon
+// needs no periodic requests. Session invalidation clears this query too.
+export function usePilotFeed(enabled: boolean, paused: boolean) {
+  const query = useQuery<z.infer<typeof BedrockPilot> | null>({
+    queryKey: [...scope, 'bedrock-pilot'],
+    enabled, gcTime: 0, staleTime: 0,
+    refetchInterval: q => paused || q.state.data === null ? false : 5000,
+    queryFn: async ({signal}) => {
+      try {
+        return await api(BedrockPilot.nullable(), '/api/bedrock/status', {signal});
+      } catch (error) {
+        if (error instanceof RequestError && error.status === 404) return null;
+        if (sessionError(error)) clearSession();
+        throw error;
+      }
+    },
+  }, liveClient);
+  const sample = query.data;
+  const expires = sample ? Date.parse(sample.observed_at) + 15_000 : 0;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!expires) return;
+    const remaining = expires - Date.now();
+    if (remaining <= 0 || remaining > 18_000) return;
+    const timer = window.setTimeout(() => tick(x => x + 1), remaining + 1);
+    return () => window.clearTimeout(timer);
+  }, [expires]);
+  if (!enabled || query.isPending || sample === null || sessionError(query.error)) return null;
+  // A general network failure alone does not mean this server has a pilot.
+  if (!sample && !(query.error instanceof RequestError && query.error.status === 503)) return null;
+  const remaining = expires - Date.now();
+  return {
+    sample: !query.isError && remaining > 0 && remaining <= 18_000 ? sample ?? null : null,
+    stale: !!sample && !query.isError,
+    refresh: () => void query.refetch(),
+    busy: query.isFetching,
   };
 }

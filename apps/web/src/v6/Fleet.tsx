@@ -1,3 +1,5 @@
+import { usePilotFeed } from './live';
+import { matchesPilot, PilotCard, PilotInspector } from './Pilot';
 import {useVirtualizer} from '@tanstack/react-virtual';
 import { usageBand } from './telemetry';
 import { ServerIcon } from './InstanceOptions';
@@ -156,6 +158,9 @@ export function Fleet({ all, data }: Workspace) {
       observer.disconnect();
     };
   }, []);
+  const pilot = usePilotFeed(!!data.authoritative, prefs.cadence === 'paused');
+  const conflict = !!pilot && all.some(s => s.id === 'tonimbedrock');
+  const visiblePilot = !conflict && matchesPilot(pilot, filter) ? pilot : null;
   const summary = totals(all);
   const game = all.filter((server)=>!server.proxy);
   const active = all.filter(running);
@@ -167,9 +172,20 @@ export function Fleet({ all, data }: Workspace) {
   const list = all.filter((server) => filter === 'all' ||
     (filter === 'online' && healthyInstance(server)) ||
     (filter === 'attention' && (server.state === 'degraded' || server.state === 'crashed' || resourceWarnings(server).length > 0)));
-  const selected = list.find((s) => s.id === chosen) ?? list[0];
+  const pilotChosen = chosen === '@pilot' || (!list.length && !!visiblePilot);
+  const selected = pilotChosen ? undefined : list.find(s => s.id === chosen) ?? list[0];
+  function selectInstance(id: string) {
+    choose(id);
+    clearTimeout(openTimer.current);
+    if ((layout.current?.clientWidth ?? Infinity) <= 940) {
+      if (matchMedia('(pointer:fine)').matches)
+        openTimer.current = window.setTimeout(() => show(true), 380);
+      else show(true);
+    }
+  }
   const href = '#server/' + selected?.id;
-  const inspector = selected && (
+  const inspector = pilotChosen && visiblePilot ? <PilotInspector feed={visiblePilot}/> :
+    pilotChosen && pilot && !conflict ? <p>The pilot no longer matches this filter.</p> : selected && (
     <section className="inspector" style={tone(instanceRole(selected))}>
       <Identity s={selected} />
       <Health s={selected} />
@@ -211,6 +227,8 @@ export function Fleet({ all, data }: Workspace) {
         </a>
         {data.authoritative && <a className="button" href="#create">Create instance <Icon name="arrow" size={15}/></a>}
       </PageHeader>
+      {conflict && <p className="warning">The pilot ID is already managed locally. The external reading is hidden.</p>}
+      {pilot && !conflict && <p className="pilot-summary">Managed instances · Private pilot excluded from totals</p>}
       <div className="panel strip">
         <Readout label="Players online">
           {metric(players)} / {metric(slots)}
@@ -230,7 +248,10 @@ export function Fleet({ all, data }: Workspace) {
             <SegmentedControl
               label="Filter fleet"
               value={filter}
-              change={setFilter}
+              change={next => {
+                setFilter(next);
+                if (chosen === '@pilot') choose(undefined);
+              }}
               options={[
                 ['all', 'All'],
                 ['online', 'Healthy'],
@@ -244,19 +265,12 @@ export function Fleet({ all, data }: Workspace) {
                 key={s.id}
                 s={s}
                 selected={s.id === selected?.id}
-                select={() => {
-                  choose(s.id);
-                  clearTimeout(openTimer.current);
-                  if ((layout.current?.clientWidth??Infinity) <= 940) {
-                    if (matchMedia('(pointer:fine)').matches)
-                      openTimer.current = window.setTimeout(() => show(true), 380);
-                    else show(true);
-                  }
-                }}
+                select={() => selectInstance(s.id)}
               />
             ))}
+            {visiblePilot && <PilotCard feed={visiblePilot} selected={pilotChosen} select={() => selectInstance('@pilot')}/>}
           </div>
-          {!list.length && <p>No matching instances.</p>}
+          {!list.length && !visiblePilot && <p>No matching instances.</p>}
         </section>
         <aside className="panel desktop-inspector">
           <h2>Instance inspector</h2>

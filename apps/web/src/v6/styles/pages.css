@@ -1085,3 +1085,32 @@ td .player-name + small {
   .edition-choice .segments button { white-space: normal; }
   .edition-choice ~ form .worlds { grid-template-columns: minmax(0,1fr); }
 }
+
+.pilot-summary {
+  font: var(--label);
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+.pilot-card .bottom {
+  justify-content: space-between;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.pilot-card .cover { z-index: 1; }
+.pilot-card .identity, .pilot-inspector .identity { flex-wrap: wrap; }
+.pilot-card .stats { gap: 4px; grid-template-columns: 1fr 1.35fr 0.8fr; }
+.pilot-card .readout b, .pilot-inspector .health b { white-space: normal; overflow-wrap: anywhere; }
+.pilot-inspector .row { flex-wrap: wrap; gap: 8px; }
+.pilot-policy {
+  padding: var(--md);
+  border: var(--line);
+  border-radius: var(--well);
+  background: var(--bg-recessed);
+}
+.pilot-policy p, .pilot-inspector small, .pilot-inspector > p {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.pilot-policy p { margin-top: 8px; }
+.pilot-note p { font: var(--sub); margin-bottom: 4px; }

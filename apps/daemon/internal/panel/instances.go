@@ -43,6 +43,10 @@ func (p *Panel) instances(w http.ResponseWriter, r *http.Request) {
 		if !body(&v) {
 			return
 		}
+		if (p.Pilot != nil && v.Id == c.PilotID) || (p.PilotPublisher && (v.Id != c.PilotID || v.Edition != "bedrock")) {
+			reject(w, 409)
+			return
+		}
 		java := p.JavaPath
 		if v.Edition == "bedrock" {
 			java = ""

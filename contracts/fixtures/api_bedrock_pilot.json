@@ -1,0 +1,11 @@
+{
+  "id": "tonimbedrock",
+  "version": "1.26.60.1",
+  "status": "online",
+  "observed_at": "2026-12-20T14:00:00Z",
+  "players": {"online": 2, "max": 10},
+  "rtt_ms": 2.4,
+  "cpu_percent": 4.6,
+  "rss_bytes": 734003200,
+  "auto_updates": "disabled"
+}

@@ -317,6 +317,25 @@ export const ApiInstanceCreate = z
  .strict().refine(v => v.edition === "java" ? v.software !== "bds" :
    v.software === "bds" && v.jar_file === "" && !v.extra_args.length && !v.min_ram_mb && !v.max_ram_mb &&
    v.exposure === "public" && v.port >= 1024 && v.port <= 65534 && /^\d{1,4}(\.\d{1,4}){2,3}$/.test(v.version));
+export const BedrockPilot = z.object({
+ id: z.literal("tonimbedrock"),
+ version: z.string().regex(/^\d{1,4}(\.\d{1,4}){2,3}$/),
+ status: z.enum(["offline", "starting", "online", "degraded", "stopping", "restarting", "crashed"]),
+ observed_at: timestamp,
+ players: z.object({
+  online: z.number().int().min(0).max(65535).nullable(),
+  max: z.number().int().min(1).max(65535).nullable(),
+ }).strict(),
+ rtt_ms: z.number().nonnegative().nullable(),
+ cpu_percent: z.number().nonnegative().nullable(),
+ rss_bytes: z.number().int().nonnegative().safe().nullable(),
+ auto_updates: z.literal("disabled"),
+}).strict().refine(({status,players:{online,max},rtt_ms,cpu_percent,rss_bytes}) =>
+ (status === "online"
+   ? online !== null && max !== null && online <= max && rtt_ms !== null
+   : online === null && max === null && rtt_ms === null) &&
+ (status === "online" || status === "degraded" || (cpu_percent === null && rss_bytes === null))
+);
 export const InstanceProfiles = z.object({
   bedrock_version: z.union([z.literal(""), z.string().regex(/^\d{1,4}(\.\d{1,4}){2,3}$/)]),
   bedrock_ports: z.array(z.number().int().min(1024).max(65534)).max(64),
@@ -633,6 +652,7 @@ const ApiChatSendRequest = z.object({
 }).strict();
 
 export const fixtures = {
+ api_bedrock_pilot: BedrockPilot,
 	api_chat: ApiChatSnapshot,
 	api_chat_send: ApiChatSendRequest,
 	api_chat_clear_request: ApiChatClearRequest,

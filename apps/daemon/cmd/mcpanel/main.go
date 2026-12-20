@@ -12,11 +12,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"tonimpanel/daemon/internal/chat"
 	"tonimpanel/daemon/internal/instances"
 	"tonimpanel/daemon/internal/panel"
+	"tonimpanel/daemon/internal/pilot"
 	"tonimpanel/daemon/internal/storage"
 	"tonimpanel/daemon/internal/telemetry"
 	"tonimpanel/daemon/internal/webui"
@@ -118,6 +120,24 @@ func run() error {
 			defer handler.Storage.Close()
 			handler.CPUFootprint = instances.StartCPUFootprintSampler(manager)
 			defer handler.CPUFootprint.Close()
+		}
+		if feed := os.Getenv("PANEL_BEDROCK_FEED"); feed != "" {
+			var source pilot.Source
+			if handler.Instances != nil {
+				source = handler.Instances
+			}
+			reader, listener, feedErr := pilot.Configure(feed, source)
+			if feedErr != nil {
+				if strings.HasPrefix(feed, "publish:") {
+					return errors.New("private pilot feed unavailable")
+				}
+				fmt.Fprintln(os.Stderr, "Bedrock status feed unavailable. Check the private service configuration.")
+			} else if listener != nil {
+				handler.PilotPublisher = true
+				defer listener.Close()
+			} else {
+				handler.Pilot = reader
+			}
 		}
 		if port := os.Getenv("PANEL_ADAPTER_PORT"); port != "" {
 			if handler.Instances == nil {
