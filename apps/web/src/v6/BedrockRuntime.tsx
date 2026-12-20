@@ -7,19 +7,11 @@ import { clock } from './model';
 
 const gib = (bytes?: number | null) => bytes == null ? null : bytes / 2 ** 30;
 
-export function BedrockRuntime() {
-  const [view, setView] = useState<'stats' | 'console'>('stats');
+export function useBedrockRuntime() {
   const [, expire] = useState(0);
   const telemetry = useQuery({
     queryKey: ['v6', 'bedrock', 'telemetry'],
     queryFn: async ({ signal }) => BedrockTelemetry.parse(await request('/api/bedrock/telemetry', { signal, cache: 'no-store' })),
-    refetchInterval: 5000,
-    gcTime: 0,
-  });
-  const log = useQuery({
-    queryKey: ['v6', 'bedrock', 'console'],
-    queryFn: async ({ signal }) => BedrockConsole.parse(await request('/api/bedrock/console', { signal, cache: 'no-store' })),
-    enabled: view === 'console',
     refetchInterval: 5000,
     gcTime: 0,
   });
@@ -30,6 +22,20 @@ export function BedrockRuntime() {
     return () => clearTimeout(timer);
   }, [telemetry.data?.sampled_at]);
   const sample = currentBedrockTelemetry(telemetry.isError ? undefined : telemetry.data, Date.now());
+  return {telemetry, sample};
+}
+
+export function BedrockRuntime({ fixedView }: {fixedView?: 'stats' | 'console'}) {
+  const [pickedView, setView] = useState<'stats' | 'console'>('stats');
+  const view = fixedView ?? pickedView;
+  const {telemetry, sample} = useBedrockRuntime();
+  const log = useQuery({
+    queryKey: ['v6', 'bedrock', 'console'],
+    queryFn: async ({ signal }) => BedrockConsole.parse(await request('/api/bedrock/console', { signal, cache: 'no-store' })),
+    enabled: view === 'console',
+    refetchInterval: 5000,
+    gcTime: 0,
+  });
   const command = useMutation({
     mutationFn: async (action: 'list') => commandResult.parse(await request('/api/bedrock/commands', {
       method: 'POST',
@@ -45,8 +51,8 @@ export function BedrockRuntime() {
   return (
     <div className="pilot-policy">
       <div className="row">
-        <h3>Bedrock runtime</h3>
-        <SegmentedControl label="Bedrock runtime view" options={[['stats','Statistics'], ['console','Console']]} value={view} change={setView}/>
+        <h3>{fixedView === 'console' ? 'Console' : 'Bedrock runtime'}</h3>
+        {!fixedView && <SegmentedControl label="Bedrock runtime view" options={[['stats','Statistics'], ['console','Console']]} value={view} change={setView}/>}
       </div>
       {view === 'stats' ? (
         sample ? (

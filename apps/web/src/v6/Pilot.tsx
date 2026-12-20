@@ -1,7 +1,8 @@
-import { BedrockRuntime } from './BedrockRuntime';
+import { BedrockRuntime, useBedrockRuntime } from './BedrockRuntime';
 import { Icon } from './Icon';
-import { CompactMetric, Readout, StatusPill, tone } from './UI';
-import type { usePilotFeed } from './live';
+import { Bar, CompactMetric, PageHeader, Readout, StatusPill, tone } from './UI';
+import { usePilotFeed } from './live';
+import { usePrefs } from './Overlays';
 import { clock } from './model';
 import { usageBand } from './telemetry';
 
@@ -28,41 +29,66 @@ function PilotIdentity({feed: {sample, stale}}: Props) {
       <span className="badge warn">{stale ? 'Stale' : 'Unavailable'}</span>}
   </div>;
 }
-function Metrics({feed: {sample: s}}: Props) {
-  return <>
-    <Readout label="Players"><CompactMetric value={s?.players.online}/> / <CompactMetric value={s?.players.max}/></Readout>
-    <Readout label="Local UDP RTT"><CompactMetric value={s?.rtt_ms} digits={2} unit=" ms"/></Readout>
-    <Readout label="CPU" band={usageBand(s?.cpu_percent ?? null)}><CompactMetric value={s?.cpu_percent} digits={1} unit="%"/></Readout>
-  </>;
-}
-
-export function PilotCard({feed, selected, select}: Props & {selected: boolean; select: () => void}) {
-  return <article className="panel instance pilot-card" style={tone('survival')} data-selected={selected}>
-    <button type="button" className="cover" aria-label="Inspect TonimBedrock pilot"
-      aria-pressed={selected} onClick={select}/>
+export function PilotCard({feed, selected, select}: Props & {selected?: boolean; select?: () => void}) {
+  const {sample} = useBedrockRuntime();
+  const memory = sample?.memory_bytes == null ? null : sample.memory_bytes / 2 ** 30;
+  const limit = sample?.memory_limit_bytes == null || sample.memory_limit_bytes <= 0 ? null : sample.memory_limit_bytes / 2 ** 30;
+  const open = '#bedrock';
+  return <article className="panel instance" style={tone('survival')} data-selected={selected}>
+    {select ? <button type="button" className="cover" aria-label="Inspect TonimBedrock pilot"
+      aria-pressed={selected} onClick={select} onDoubleClick={() => { location.hash = open; }}/>
+      : <a className="cover" aria-label="View TonimBedrock" href={open}><span className="visually-hidden">View TonimBedrock</span></a>}
     <PilotIdentity feed={feed}/>
-    <div className="stats"><Metrics feed={feed}/></div>
-    <div className="bottom"><small>Private pilot · Read only</small><Icon name="arrow" size={16}/></div>
+    <div className="stats">
+      <Readout label="Players"><CompactMetric value={sample?.players_online ?? feed.sample?.players.online}/>/<CompactMetric value={sample?.players_max ?? feed.sample?.players.max}/></Readout>
+      <Readout label="Local UDP RTT"><CompactMetric value={feed.sample?.rtt_ms} digits={2} unit=" ms"/></Readout>
+      <Readout label="CPU" band={usageBand(sample?.cpu_percent ?? null)}><CompactMetric value={sample?.cpu_percent} unit="%"/></Readout>
+    </div>
+    <div className="bottom">
+      <div className="memory" data-usage={usageBand(memory,limit ?? 0)}>
+        <div className="row"><small>RAM</small><b><CompactMetric value={memory} digits={1}/> / <CompactMetric value={limit} digits={1} unit=" GiB"/></b></div>
+        {memory !== null && limit !== null ? <Bar value={memory} limit={limit}/> : <div className="meter" aria-hidden="true"/>}
+      </div>
+      <a className="square" href="#bedrock/console" aria-label="TonimBedrock console"><Icon name="console" size={17}/></a>
+      <a className="square" href={open} aria-label="Inspect TonimBedrock"><Icon name="up" size={17}/></a>
+    </div>
   </article>;
 }
 
-export function PilotInspector({feed}: Props) {
+export function OverviewPilot({enabled}: {enabled:boolean}) {
+  const prefs = usePrefs();
+  const feed = usePilotFeed(enabled, prefs.cadence === 'paused');
+  return feed ? <PilotCard feed={feed}/> : null;
+}
+
+export function PilotDetail({consoleView}: {consoleView:boolean}) {
+  const prefs = usePrefs();
+  const feed = usePilotFeed(true, prefs.cadence === 'paused');
+  return <>
+    <div className="crumb"><a className="link" href="#fleet"><Icon name="back" size={15}/> Fleet</a><span>Bedrock · Private pilot</span></div>
+    <PageHeader title="TonimBedrock" subtitle="Managed separately on this host"><span className="badge">Private pilot</span></PageHeader>
+    <nav className="sections" aria-label="Instance sections">
+      <a href="#bedrock" aria-current={!consoleView ? 'page' : undefined}>Overview</a>
+      <a href="#bedrock/console" aria-current={consoleView ? 'page' : undefined}>Console</a>
+    </nav>
+    {feed ? <PilotInspector key={String(consoleView)} feed={feed} consoleView={consoleView}/> : <p>Bedrock pilot is not available.</p>}
+  </>;
+}
+
+export function PilotInspector({feed, consoleView}: Props & {consoleView?:boolean}) {
   const s = feed.sample;
   return <section className="inspector pilot-inspector" style={tone('survival')} aria-label="Bedrock pilot details">
     <PilotIdentity feed={feed}/>
-    {s ? <div className="health">
-      <Metrics feed={feed}/>
-      <Readout label="Observed process RSS"><CompactMetric value={s.rss_bytes == null ? null : s.rss_bytes / 2**30} digits={2} unit=" GiB"/></Readout>
-    </div> : <p>{feed.stale ? 'The last reading expired. Refresh to check the pilot.' :
+    {!s && <p>{feed.stale ? 'The last reading expired. Refresh to check the pilot.' :
       'The private worker did not return a valid reading. Its game state is unknown.'}</p>}
     <div className="pilot-policy">
       <div className="row"><h3>Automatic updates</h3><span className="badge">{s ? 'Disabled' : 'Unknown'}</span></div>
       <p>{s ? 'The pilot runs a pinned build. No update checks or installations are scheduled.' :
         'Update status requires a fresh report from the worker.'}</p>
     </div>
-    <BedrockRuntime/>
+    <BedrockRuntime fixedView={consoleView === undefined ? undefined : consoleView ? 'console' : 'stats'}/>
     <div className="pilot-note">
-      <p>Private pilot · Read only</p>
+      <p>Private pilot · No panel power controls</p>
       <small>Managed separately on this host. Excluded from managed totals.</small>
     </div>
     <div className="row">

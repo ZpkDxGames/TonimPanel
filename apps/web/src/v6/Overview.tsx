@@ -1,3 +1,4 @@
+import { OverviewPilot } from './Pilot';
 import { formatRate, usageBand } from "./telemetry";
 import { useEventMenu } from "./Operations";
 import { useGraph, usePrefs } from "./Overlays";
@@ -364,6 +365,7 @@ export function Overview({
 				{all.map((s) => (
 					<InstanceCard key={s.id} s={s} />
 				))}
+				<OverviewPilot enabled={!!data.authoritative && !all.some((s) => s.id === 'tonimbedrock')} />
 			</div>
 		</>
 	);
