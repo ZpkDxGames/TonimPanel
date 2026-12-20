@@ -12,13 +12,20 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 
-def prepare_bedrock(lab, env):
+def prepare_bedrock(lab, env, reject=False):
     root = lab / "runtime"
     for folder in ("behavior_packs", "resource_packs"):
         (root / folder).mkdir(parents=True)
         (root / folder / "fixture.json").write_text("{}")
     binary = root / "bedrock_server"
-    subprocess.run(["go", "build", "-o", str(binary), "tools/BedrockFixture.go"], check=True)
+    subprocess.run(["go", "build", "-trimpath", "-buildvcs=false", "-o", str(binary), "tools/BedrockFixture.go"], check=True)
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    # Never execute real BDS or an arbitrary program in this fixture harness.
+    if not reject:
+        approved = os.getenv("QA_BEDROCK_FIXTURE_DIR")
+        assert approved, "Set QA_BEDROCK_FIXTURE_DIR to the system-managed fixture in the staging guide"
+        root = Path(approved)
+        assert hashlib.sha256((root / "bedrock_server").read_bytes()).hexdigest() == digest
     ports = []
     while len(ports) < 2:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as a, socket.socket(
@@ -37,12 +44,14 @@ def prepare_bedrock(lab, env):
     env.update(
         PANEL_BEDROCK_DIR=str(root),
         PANEL_BEDROCK_VERSION="1.26.60.1",
-        PANEL_BEDROCK_SHA256=hashlib.sha256(binary.read_bytes()).hexdigest(),
+        PANEL_BEDROCK_SHA256=digest,
         PANEL_BEDROCK_PORTS=",".join(map(str, ports)),
     )
     if platform.machine() != "x86_64" or os.getenv("QA_INTERPRETER") == "1":
         shim = root / "interpreter-fixture"
-        shutil.copy(binary, shim)
+        if reject:
+            shutil.copy(binary, shim)
+        assert hashlib.sha256(shim.read_bytes()).hexdigest() == digest
         env.update(
             PANEL_BEDROCK_BOX64=str(shim), PANEL_BEDROCK_BOX64_SHA256=env["PANEL_BEDROCK_SHA256"]
         )

@@ -3,5 +3,6 @@
   "bedrock_ports": [
     19140,
     19142
-  ]
+  ],
+  "bedrock_rejected": false
 }

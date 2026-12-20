@@ -147,3 +147,9 @@ second production frontend.
 This post-v6.0.0 candidate supersedes ADR-010 for implementation. Production activation remains pending host verification. Keep the edition on the existing schema-6 row, one process per instance and one permission boundary. Select a host-pinned BDS build through LocalProcessDriver. On ARM64 the proposed route passes a pinned executable descriptor to a pinned Box64 process. Never expose a Docker socket, arbitrary launch strings, paths or package downloads in the UI.
 
 Each Bedrock instance owns its UDP pair, directory, console, restart history and world vault. A valid local discovery reply establishes readiness. Reserve Java Management Protocol, Paper telemetry and JVM fields for Java. The default is disabled. Switching global runtime versions requires a separate controlled upgrade for existing pinned instances. The service still runs trusted game processes under its own account. Directory checks and separate consoles do not provide tenant isolation.
+
+## ADR-020 — Validate the Bedrock installation and preserve interrupted creations
+
+Require root-controlled parent paths, interpreter and distribution contents in addition to executable pins. Recheck the tree at creation and launch. An invalid runtime leaves Java operational. The frontend shows a generic failure reason and the operator investigates locally. The operator must still verify provenance and maintain an immutable installation. File metadata is not a publisher signature.
+
+Filesystem publication and the SQLite commit cannot form one atomic operation. Keep no-replace publication, report suspected leftovers offline and never silently adopt, move or delete them. Reconcile against a consistent backup of the matching database before considering recovery.

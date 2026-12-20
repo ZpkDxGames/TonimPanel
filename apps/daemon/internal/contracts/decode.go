@@ -29,6 +29,15 @@ func Decode(data []byte, target interface{}) error {
 		return err
 	}
 	switch v := target.(type) {
+	case *InstanceProfiles:
+		if v.Version == "" && len(v.Ports) > 0 || v.Version != "" && (v.Rejected || !BedrockVersion.MatchString(v.Version)) || len(v.Ports) > 64 {
+			return errors.New("invalid Bedrock profile")
+		}
+		for i, n := range v.Ports {
+			if n < 1024 || n > 65534 || i > 0 && n <= v.Ports[i-1]+1 {
+				return errors.New("invalid Bedrock port pair")
+			}
+		}
 	case *ApiInstanceCreate:
 		if (v.Edition == "bedrock") != (v.Software == "bds") || v.Edition == "bedrock" && (v.JarFile != "" || len(v.ExtraArgs) != 0 || v.MinRamMb != 0 || v.MaxRamMb != 0 || v.Exposure != "public" || v.Port < 1024 || v.Port > 65534 || !BedrockVersion.MatchString(v.Version)) {
 			return errors.New("invalid edition profile")

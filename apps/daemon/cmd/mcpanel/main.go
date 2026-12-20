@@ -96,11 +96,11 @@ func run() error {
 			}
 			defer layout.Close()
 			java := os.Getenv("PANEL_JAVA_PATH")
-			bds, profileErr := instances.LoadBedrock(os.Getenv("PANEL_BEDROCK_DIR"), root, os.Getenv("PANEL_BEDROCK_VERSION"), os.Getenv("PANEL_BEDROCK_SHA256"), os.Getenv("PANEL_BEDROCK_PORTS"), os.Getenv("PANEL_BEDROCK_BOX64"), os.Getenv("PANEL_BEDROCK_BOX64_SHA256"))
+			bds, profileErr := instances.LoadBedrock(os.Getenv("PANEL_BEDROCK_DIR"), root, dir, os.Getenv("PANEL_BEDROCK_VERSION"), os.Getenv("PANEL_BEDROCK_SHA256"), os.Getenv("PANEL_BEDROCK_PORTS"), os.Getenv("PANEL_BEDROCK_BOX64"), os.Getenv("PANEL_BEDROCK_BOX64_SHA256"))
 			if profileErr != nil {
 				fmt.Fprintln(os.Stderr, "Bedrock profile invalid. Bedrock creation and launch disabled.")
 			}
-			manager, err := instances.New(db.DB, layout, instances.LocalProcessDriver{JavaPath: java, Bedrock: bds})
+			manager, err := instances.New(db.DB, layout, instances.LocalProcessDriver{JavaPath: java, Bedrock: bds, BedrockRejected: profileErr != nil})
 			if err != nil {
 				return err
 			}

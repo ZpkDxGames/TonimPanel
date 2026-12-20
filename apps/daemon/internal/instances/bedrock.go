@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -27,9 +28,11 @@ var bdsVersion = contracts.BedrockVersion
 // The operator pins one installed build and a pool of adjacent UDP pairs.
 // Neither the executable, interpreter nor environment comes from a request.
 type BedrockProfile struct {
+	rejected                   atomic.Bool
 	root, version, interpreter string
 	ports                      []int
 	binary, box                os.FileInfo
+	verifyTree                 func() error
 }
 
 func pinnedExecutable(name, digest string) (os.FileInfo, error) {
@@ -52,14 +55,32 @@ func pinnedExecutable(name, digest string) (os.FileInfo, error) {
 	return st, nil
 }
 
-func LoadBedrock(root, instanceRoot, version, digest, ports, box, boxDigest string) (*BedrockProfile, error) {
+func LoadBedrock(root, instanceRoot, dataRoot, version, digest, ports, box, boxDigest string) (*BedrockProfile, error) {
+	if root == "" {
+		if version != "" || digest != "" || ports != "" || box != "" || boxDigest != "" {
+			return nil, ErrBedrock
+		}
+		return nil, nil
+	}
+	if !separateRoots(root, box, instanceRoot, dataRoot) {
+		return nil, ErrBedrock
+	}
+	return loadProfile(root, instanceRoot, version, digest, ports, box, boxDigest, func() error {
+		return verifyDistribution(root, box)
+	})
+}
+
+func loadProfile(root, instanceRoot, version, digest, ports, box, boxDigest string, verify func() error) (*BedrockProfile, error) {
 	if root == "" {
 		return nil, nil
 	}
 	if !canonical(root) || strings.ContainsAny(root, ":\n\r") || strings.HasPrefix(root+"/", instanceRoot+"/") || !bdsVersion.MatchString(version) {
 		return nil, ErrBedrock
 	}
-	p := &BedrockProfile{root: root, version: version, interpreter: box}
+	if box == "" && boxDigest != "" || verify == nil || verify() != nil {
+		return nil, ErrBedrock
+	}
+	p := &BedrockProfile{root: root, version: version, interpreter: box, verifyTree: verify}
 	var e error
 	if p.binary, e = pinnedExecutable(filepath.Join(root, "bedrock_server"), digest); e != nil {
 		return nil, e
@@ -118,8 +139,22 @@ func unchanged(path string, original os.FileInfo) bool {
 	return true
 }
 func (p *BedrockProfile) ready() bool {
-	return p != nil && unchanged(filepath.Join(p.root, "bedrock_server"), p.binary) && (p.interpreter == "" || unchanged(p.interpreter, p.box))
+	return p != nil && !p.rejected.Load() && unchanged(filepath.Join(p.root, "bedrock_server"), p.binary) && (p.interpreter == "" || unchanged(p.interpreter, p.box))
 }
+
+// A failed tree check invalidates the loaded profile for the lifetime of
+// this daemon. A corrected deployment must pass startup verification again.
+func (p *BedrockProfile) verifiedFor(c Config) bool {
+	if !p.supports(c) {
+		return false
+	}
+	if p.verifyTree == nil || p.verifyTree() != nil {
+		p.rejected.Store(true)
+		return false
+	}
+	return !p.rejected.Load()
+}
+
 func (p *BedrockProfile) supports(c Config) bool {
 	return p.ready() && p.version == c.Version && slices.Contains(p.ports, c.Port)
 }
@@ -133,6 +168,8 @@ func (m *Manager) Profiles() contracts.InstanceProfiles {
 	out := contracts.InstanceProfiles{Ports: []uint64{}}
 	p := m.profile()
 	if !p.ready() {
+		driver, _ := m.driver.(LocalProcessDriver)
+		out.Rejected = driver.BedrockRejected || p != nil
 		return out
 	}
 	out.Version = p.version
@@ -179,7 +216,7 @@ func bedrockBindings(c Config) string {
 // Copy outside the supervisor lock and publish the complete tree without replacement.
 func (m *Manager) stageBedrock(c Config) (string, error) {
 	p := m.profile()
-	if !p.supports(c) {
+	if !p.verifiedFor(c) {
 		return "", ErrBedrock
 	}
 	if !availableUDP(c.Port) {
@@ -225,7 +262,7 @@ func (m *Manager) stageBedrock(c Config) (string, error) {
 
 func (d LocalProcessDriver) launchBedrock(ctx context.Context, c Config, dir *os.File, stdout, stderr io.Writer) (Child, error) {
 	p := d.Bedrock
-	if !p.supports(c) {
+	if !p.verifiedFor(c) {
 		return nil, ErrBedrock
 	}
 	if !availableUDP(c.Port) {

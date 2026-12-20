@@ -104,3 +104,7 @@ Execute slices strictly in order on scoped feature branches (`slice-1-foundation
 ## Bedrock instances — staging candidate after v6.0.0
 
 The unified create flow, local supervisor, UDP discovery, console, settings, files and offline world vault passed disposable process checks. See ADR-019 and [Bedrock staging](docs/v6/BEDROCK_INSTANCES.md). Pending release gates include a real licensed build on the target ARM64 host, actual game joins, two simultaneous worlds, resource checks and restore validation before production activation.
+
+## Unified Bedrock staging revision 2
+
+Local checks cover runtime ownership and installation rejection, Java fallback and offline recovery inspection. The production hold remains in place. Positive browser runs with system-managed fixtures, an approved private ARM64 lab, actual BDS and Box64, client joins, world restore validation and performance measurements are pending.

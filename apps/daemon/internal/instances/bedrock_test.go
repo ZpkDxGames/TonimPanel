@@ -59,7 +59,9 @@ func TestBedrockIsolation(t *testing.T) {
 	}
 	digest := fmt.Sprintf("%x", sha256.Sum256(b))
 	load := func(ports, hash string) (*BedrockProfile, error) {
-		return LoadBedrock(root, m.layout.path, "1.26.60", hash, ports, "", "")
+		// The sandbox cannot provision root-owned assets. Exercise launch validation
+		// separately from the production ownership policy tested below.
+		return loadProfile(root, m.layout.path, "1.26.60", hash, ports, "", "", func() error { return nil })
 	}
 	for _, ports := range []string{"", "19140,19141", "19140,19140", "65535", "80", "019140"} {
 		if _, e := load(ports, digest); e == nil {

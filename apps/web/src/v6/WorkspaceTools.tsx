@@ -335,6 +335,11 @@ export function CreateInstance() {
 								<output>Checking the VPS runtime…</output>
 							) : profile.isError ? (
 								<p role="alert">Could not read the VPS runtime profile. {liveErrorMessage(profile.error)}</p>
+							) : profile.data.bedrock_rejected ? (
+								<p role="alert">
+									Bedrock setup failed host checks. Check the runtime files, permissions, hashes and UDP port
+									configuration on the VPS. Java instances remain available.
+								</p>
 							) : !profile.data.bedrock_version ? (
 								<p>
 									Bedrock needs a verified server installation and reserved UDP ports on this host. Java

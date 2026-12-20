@@ -318,9 +318,14 @@ export const ApiInstanceCreate = z
    v.software === "bds" && v.jar_file === "" && !v.extra_args.length && !v.min_ram_mb && !v.max_ram_mb &&
    v.exposure === "public" && v.port >= 1024 && v.port <= 65534 && /^\d{1,4}(\.\d{1,4}){2,3}$/.test(v.version));
 export const InstanceProfiles = z.object({
-  bedrock_version:z.string().max(19),
-  bedrock_ports:z.array(z.number().int().min(1024).max(65534)).max(64),
-}).strict();
+  bedrock_version: z.union([z.literal(""), z.string().regex(/^\d{1,4}(\.\d{1,4}){2,3}$/)]),
+  bedrock_ports: z.array(z.number().int().min(1024).max(65534)).max(64),
+  bedrock_rejected: z.boolean(),
+}).strict().refine(({bedrock_version,bedrock_ports,bedrock_rejected}) =>
+  bedrock_version
+    ? !bedrock_rejected && bedrock_ports.every((port,i) => i===0 || port > (bedrock_ports[i-1] ?? 0)+1)
+    : bedrock_ports.length === 0
+);
 export const ApiInstanceList = z
 	.object({
 		instances: z.array(ApiInstanceSummary),
@@ -658,6 +663,7 @@ export const fixtures = {
  api_instance_bedrock: ApiInstanceCreate,
  api_instance_bedrock_summary: ApiInstanceSummary,
  api_instance_profiles: InstanceProfiles,
+ api_instance_profiles_rejected: InstanceProfiles,
 	api_instance_list: ApiInstanceList,
 	api_instance_command: ApiInstanceCommand,
 	api_instance_update: ApiInstanceUpdate,

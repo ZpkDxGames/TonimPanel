@@ -136,8 +136,9 @@ type RuntimeDriver interface {
 	Launch(context.Context, Config, *os.File, io.Writer, io.Writer) (Child, error)
 }
 type LocalProcessDriver struct {
-	JavaPath string
-	Bedrock  *BedrockProfile
+	JavaPath        string
+	Bedrock         *BedrockProfile
+	BedrockRejected bool
 }
 type process struct {
 	cmd   *exec.Cmd

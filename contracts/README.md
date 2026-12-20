@@ -96,3 +96,7 @@ The authenticated, passive GET /api/instance-profiles returns api_instance_profi
 POST /api/instances accepts api_instance_bedrock alongside the existing Java forms. Bedrock uses edition bedrock, software bds, the configured version, a reserved public UDP base port, empty jar_file and extra_args, and both JVM memory values set to zero. The existing summary envelope includes advertised counts or null. Zero allocated bytes means no JVM allocation for this edition. See api_instance_bedrock_summary. A missing profile sets status_reason and preserves the inventory.
 
 The runtime companion includes nullable bedrock_status, sampled on IPv4 loopback. Its timing is distinct from proxy_status and client latency. The embedded SPA and daemon must be deployed together. Each edition keeps the existing action, command, files, settings, backup and stream contracts. The restore request uses the standard backup action and requires the exact instance display name. The v6 label/organization variant remains unchanged.
+
+### Staging revision 2
+
+The profile now always includes `bedrock_rejected`. True means the daemon rejected a configured runtime and returns an empty version and ports. False with an empty version means no profile. Nonempty versions use a non-rejected profile with ascending, distinct, non-overlapping port pairs. No paths or installer details are disclosed. Deploy the UI and daemon in the same build.

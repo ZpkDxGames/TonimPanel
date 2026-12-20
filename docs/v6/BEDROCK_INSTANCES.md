@@ -31,10 +31,37 @@ Build from the repository root using the README. The following commands require 
 ```bash
 (cd apps/daemon && go build -o /tmp/tonim-qa ./cmd/mcpanel)
 export QA_BINARY=/tmp/tonim-qa
+python tools/verify_v6.py --bedrock-rejected
+python tools/test_instance_recovery.py
+```
+
+The rejection suite deliberately presents a service-owned test installation. Positive browser runs require a separate system-managed **test fixture** directory in the private lab. For the same host and Go toolchain, build the fixture as an unprivileged user with `go build -trimpath -buildvcs=false -o "$PRIVATE_BUILD_DIR/bedrock_server" tools/BedrockFixture.go` using a private temporary location. Have the lab administrator verify the output before installing two independent copies of it as bedrock_server and interpreter-fixture under the fixture directory, mode 0755. Include behavior_packs/fixture.json and resource_packs/fixture.json containing {}. Use root ownership, directories mode 0755 and JSON files mode 0644. Never run the game or panel as root or point this QA harness at real game assets. The harness compares both executables with the fixture it builds locally.
+
+```bash
+export QA_BEDROCK_FIXTURE_DIR=/opt/tonimpanel/qa-bedrock
 python tools/verify_v6.py --bedrock-only
 QA_INTERPRETER=1 python tools/verify_v6.py --bedrock-only
 ```
 
-The second run exercises the inherited-file-descriptor handoff with a native test shim. It cannot certify emulation. For real acceptance, create two disposable instances, verify unique PIDs and listeners, test a permitted client joining and leaving, check console responses and persisted settings, then stop, snapshot, verify and restore one world while the other stays up. Check crash handling in isolation. Stop both and reload the staging daemon to confirm persistence. Repeat Java and Velocity smoke checks. Keep production on hold until these pass.
+The interpreter run exercises the inherited-file-descriptor handoff with a native test shim. It cannot certify emulation. For real acceptance, create two disposable instances, verify unique PIDs and listeners, test a permitted client joining and leaving, check console responses and persisted settings, then stop, snapshot, verify and restore one world while the other stays up. Check crash handling in isolation. Stop both and reload the staging daemon to confirm persistence. Repeat Java and Velocity smoke checks. Keep production on hold until these pass.
 
 Before an approved rollout, preserve the v6.0.0 binary, configuration, consistent database backup, instance directories and vaults. Restarting the shared daemon can stop all managed processes. Schedule maintenance. For feature rollback stop Bedrock first, retain the candidate binary and clear the Bedrock profile during maintenance. Existing Bedrock entries stay offline. For a full rollback use a verified matched pre-change state, preserving newer worlds separately. The original Java-only release may reject Bedrock rows. Never downgrade a world in place, run two supervisors against one directory, or overwrite a live database. A world archive excludes server-wide configuration, allowlists, permissions and external packs. Back those up separately.
+
+## Host checks in staging revision 2
+
+Keep the game installation separate from the instance and state roots. Install it and the interpreter under real, root-controlled paths. All ancestors through the filesystem root and every item in the distribution must be owned by UID 0, with no group/other writes or setuid/setgid bits. The verifier rejects symlinks, special files and hard-linked regular files. Keep the service unprivileged and retain its read-only system mounts. The daemon verifies executable hashes and identity. Its tree checks cover file types, ownership and permissions, including bundled libraries. Separately validate the whole package, system loader, external libraries, ACLs, mount layout and the interpreter's dependencies. Never repair a failed check by weakening the service or trusting an unverified tree.
+
+Tree scans run at configuration, creation and launch, including automatic restart. Measure the launch scan against the real installation in isolation because launch holds the instance manager lock. A failed scan blocks future starts and creates for that profile until a corrected configuration passes a fresh daemon startup. The UI's Check again refreshes the published profile. It does not reload the service or stop any existing process. A daemon restart requires maintenance planning.
+
+## Interrupted creation and quarantine
+
+1. If a crash or conflict may have left a partial instance, preserve evidence and stop retrying that ID. Do not move or delete anything in the live tree. Schedule downtime if stopping the daemon or game workloads is necessary. Confirm all writers are stopped and back up the matching state, directories and vaults. Use a standalone SQLite backup made through the SQLite backup API. A raw copy of a database with an active WAL can omit committed changes.
+2. Compare that closed backup with the **original** offline instance root. Copies may have different device or inode identities. Run as the unprivileged account with read access.
+
+```bash
+python tools/inspect_instance_recovery.py --snapshot /private/backup/panel.db --instances /srv/minecraft
+```
+
+3. Exit 0 means no discrepancy detected within this check. Exit 1 reports entries requiring review. Exit 2 means the inputs or verification were inconclusive. The tool does not touch world contents or change files. It checks top-level names, registered paths and filesystem identities, excluding retired and vault namespaces. It cannot determine whether a world is valid, whether a directory belongs to another deployment, or whether a backup is current. Treat output as private.
+4. Reconcile reported IDs with the operator inventory, supervisor state and audit history. Preserve unknown or mismatched entries in place until ownership is certain. Never adopt a folder by editing SQL or overwrite an existing world. For a positively identified abandoned staging folder or unregistered creation, obtain specific approval, preserve a verified backup, and arrange a no-replace move to a new private quarantine location outside the managed root on the same filesystem. Record original name, device, inode and quarantine location. Do not delete the quarantine. If a registered directory is missing or mismatched, recover the matched known-good state under a separate restore plan.
+5. Repeat the inspection. If any finding remains unresolved, leave the ID unused. Verify normal creation, shutdown, restart, backup and restore in staging before a production decision.

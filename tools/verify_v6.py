@@ -41,7 +41,7 @@ def report(name):
     print("PASS", name, flush=True)
 
 
-def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=False):
+def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=False, rejected=False):
     binary = Path(os.getenv("QA_BINARY", "apps/daemon/mcpanel")).resolve()
     assert binary.is_file(), "build the native daemon with the embedded production frontend"
     backend_port = port()
@@ -133,9 +133,9 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=Fa
     env.update(PANEL_DATA_DIR=str(lab / "state"), PANEL_INSTANCES_DIR=str(instances),
                PANEL_LISTEN_ADDR=f"127.0.0.1:{backend_port}", PANEL_PUBLIC_ORIGIN=origin,
                PANEL_JAVA_PATH=str(Path(java).resolve()), PANEL_COOKIE_SECURE="true")
-    if bedrock_only:
+    if bedrock_only or rejected:
         from verify_bedrock import prepare_bedrock
-        pairs = prepare_bedrock(lab, env)
+        pairs = prepare_bedrock(lab, env, rejected)
     adapter_port = port() if telemetry_only else None
     if adapter_port is not None:
         env["PANEL_ADAPTER_PORT"] = str(adapter_port)
@@ -230,7 +230,7 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=Fa
             page.goto(origin + "/?demo=1")
             page.get_by_label("Username").wait_for()
             assert not avatar_loads, "signed-out shell must not request the owner's avatar"
-            if bedrock_only:
+            if bedrock_only or rejected:
                 assert api("/api/instance-profiles")["status"] == 401
             assert api("/api/auth/me")["status"] == 401
             assert api("/api/auth/avatar")["status"] == 401
@@ -282,6 +282,12 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=Fa
                 browser.close()
                 return
 
+            if rejected:
+                profile.click()
+                page.get_by_role("button", name="Settings", exact=True).click()
+                page.get_by_role("radiogroup", name="Theme", exact=True).get_by_role("radio",name="System",exact=True).click()
+                page.keyboard.press("Escape")
+
             # Provision and populate only an isolated fixture, never a live instance.
             fixture = "v6-disposable"
             assert page.goto(origin + "/instances/new").ok
@@ -289,10 +295,29 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=Fa
             assert urlsplit(page.url).fragment == "create"
             if not bedrock_only:
                 page.get_by_role("radio", name="Bedrock Edition").click()
-                page.get_by_text("Bedrock needs a verified server installation", exact=False).wait_for()
+                if rejected:
+                    assert has_status(api("/api/instance-profiles")) == {
+                        "bedrock_version": "", "bedrock_ports": [], "bedrock_rejected": True}
+                    message = page.get_by_text("Bedrock setup failed host checks", exact=False)
+                    expect(message).to_be_visible()
+                    assert str(lab) not in page.locator("body").inner_text()
+                    with page.expect_response("**/api/instance-profiles"):
+                        page.get_by_role("button", name="Check again").click()
+                    expect(message).to_be_visible()
+                    for mode in ("light", "dark"):
+                        for width in (1440,1024,768,375,320):
+                            page.emulate_media(color_scheme=mode, reduced_motion="reduce")
+                            page.wait_for_function("(mode) => document.documentElement.dataset.theme === mode", arg=mode)
+                            page.set_viewport_size({"width":width,"height":900})
+                            page.wait_for_timeout(150)
+                            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),width
+                    page.set_viewport_size({"width":1440,"height":900})
+                    report("rejected service-owned installation exposes no ports or paths, retry and layout pass")
+                else:
+                    page.get_by_text("Bedrock needs a verified server installation", exact=False).wait_for()
                 expect(page.get_by_role("button", name="Create instance", exact=True)).to_be_disabled()
                 page.get_by_role("radio", name="Java Edition").click()
-                report("absent Bedrock runtime leaves Java available and Bedrock creation disabled")
+                report("unavailable Bedrock runtime leaves Java available and Bedrock creation disabled")
             for label, value in {
                 "Display name": "Disposable v6 Java", "Instance ID": fixture, "Version": "test",
                 "Minimum RAM (MiB)": "64", "Maximum RAM (MiB)": "256", "Game port": str(port()),
@@ -306,6 +331,10 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=Fa
             assert response.value.status == 201, response.value.status
             page.wait_for_function("(id) => location.hash === '#server/' + id + '/files'", arg=fixture)
             report("Create instance alias and real v6 create form provisioned a disposable fixture")
+            if rejected:
+                assert not external and not js_errors and not csp, (external, js_errors, csp)
+                browser.close()
+                return
             folder = instances / fixture
             assert folder.is_dir()
             world = folder / "world"
@@ -650,6 +679,7 @@ if __name__ == "__main__":
     modes.add_argument("--telemetry-only", action="store_true", help="check real local telemetry, charts and disposable adapter integration")
     modes.add_argument("--chat-only", action="store_true", help="check production chat through local HTTPS and disposable bridge peers")
     modes.add_argument("--bedrock-only", action="store_true", help="run two isolated Bedrock process fixtures with Java")
+    modes.add_argument("--bedrock-rejected", action="store_true", help="reject a service-owned BDS fixture and create Java")
     parsed = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="tonimpanel-v6-qa-") as temp:
-        run(Path(temp), parsed.logout_only, parsed.telemetry_only, parsed.chat_only, parsed.bedrock_only)
+        run(Path(temp), parsed.logout_only, parsed.telemetry_only, parsed.chat_only, parsed.bedrock_only, parsed.bedrock_rejected)
