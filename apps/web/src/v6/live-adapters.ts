@@ -1,0 +1,282 @@
+import type { z } from 'zod';
+import type {
+  ApiAuditEvent,
+  ApiInstanceSummary,
+  ApiTelemetryHistory,
+  Roster,
+  V6Backups,
+  WsConsoleBatch,
+  WsVpsTelemetry,
+} from '../contracts';
+import type { Level } from '../stores/pressure';
+import { healthThresholds } from '../health-thresholds';
+import type { Backup, Event, Log, Player, Sample, Server, Snapshot } from './fixtures';
+
+export type Frame = z.infer<typeof WsVpsTelemetry>;
+export type Instance = z.infer<typeof ApiInstanceSummary>;
+export type PlayerRoster = z.infer<typeof Roster>;
+export type BackupInventory = z.infer<typeof V6Backups>;
+export type Audit = z.infer<typeof ApiAuditEvent>;
+export type Rollup = z.infer<typeof ApiTelemetryHistory>;
+export type ConsoleBatch = z.infer<typeof WsConsoleBatch>;
+export type HostRow = {
+  at: number;
+  cpu: number | null;
+  load: number | null;
+  memory: number | null;
+  disk: number | null;
+  diskRead: number | null;
+  diskWrite: number | null;
+  networkRx: number | null;
+  networkTx: number | null;
+  players: number | null;
+};
+
+export function mib(bytes: number | null): number | null {
+  return bytes === null ? null : bytes / 2 ** 20;
+}
+
+export function gib(bytes: number | null): number | null {
+  return bytes === null ? null : bytes / 2 ** 30;
+}
+
+export function usage(used: number | null, total: number | null): number | null {
+  return used !== null && total !== null && total > 0 ? (100 * used) / total : null;
+}
+
+export function frameRow(frame: Frame): HostRow {
+  const p = frame.payload;
+  return {
+    at: Date.parse(frame.timestamp),
+    cpu: p.cpu.total_percent,
+    load: p.cpu.load_avg[0] ?? null,
+    memory: gib(p.memory.used_bytes),
+    disk: usage(p.disk.used_bytes, p.disk.total_bytes),
+    diskRead: mib(p.disk.read_bps),
+    diskWrite: mib(p.disk.write_bps),
+    networkRx: mib(p.network.rx_bps),
+    networkTx: mib(p.network.tx_bps),
+    players: p.instances_summary?.total_players ?? null,
+  };
+}
+
+export function hostRows(history: readonly Frame[], rollup: Rollup | null): HostRow[] {
+  const live = history.map(frameRow);
+  const start = live[0]?.at ?? Number.POSITIVE_INFINITY;
+  const coarse = (rollup?.points ?? [])
+    .filter((point) => Date.parse(point.timestamp) < start)
+    .map((point): HostRow => ({
+      at: Date.parse(point.timestamp),
+      cpu: point.cpu_avg_percent,
+      load: null,
+      memory: gib(point.ram_used_avg_bytes),
+      disk: null,
+      diskRead: null,
+      diskWrite: null,
+      networkRx: mib(point.net_rx_avg_bps),
+      networkTx: mib(point.net_tx_avg_bps),
+      players: null,
+    }));
+  const latest = live.at(-1)?.at ?? coarse.at(-1)?.at;
+  const output: HostRow[] = [];
+  let previous: HostRow | undefined;
+  for (const row of [...coarse, ...live]) {
+    if (latest !== undefined && row.at < latest - 1_800_000) continue;
+    // The daemon's historical API returns completed minute aggregates. Insert a
+    // missing marker for a hole instead of drawing a fabricated transition.
+    const spacing = row.at < start && previous && previous.at < start
+      ? (rollup?.bucket_seconds ?? 60) * 1_000
+      : previous && previous.at >= start ? 1_000 : 60_000;
+    if (previous && row.at - previous.at > spacing * 3) {
+      output.push({
+        at: previous.at + spacing, cpu: null, load: null, memory: null,
+        disk: null, diskRead: null, diskWrite: null, networkRx: null, networkTx: null,
+        players: null,
+      });
+    }
+    output.push(row);
+    previous = row;
+  }
+  return output.slice(-1801);
+}
+
+export function instanceModel(raw: Instance, updatedAt: number): Server {
+  return {
+    id: raw.id,
+    name: raw.name,
+    software: raw.software.charAt(0).toUpperCase() + raw.software.slice(1),
+    version: raw.version,
+    state: raw.status,
+    address: raw.address,
+    disk: Number.NaN, // explicit unavailable, not a filesystem estimate
+    players: raw.players.online,
+    capacity: raw.players.max,
+    cpu: raw.resources.cpu_percent,
+    memory: gib(raw.resources.ram_used_bytes),
+    allocated: gib(raw.resources.ram_allocated_bytes),
+    tps: raw.game_metrics.tps,
+    mspt: raw.game_metrics.mspt_avg,
+    loadedChunks: raw.game_metrics.loaded_chunks,
+    ping: null,
+    boot: raw.pid !== null ? updatedAt - raw.uptime_seconds * 1_000 : undefined,
+    uptimeSeconds: raw.pid !== null ? raw.uptime_seconds : null,
+    pid: raw.pid,
+    runtime: raw.runtime_driver,
+  };
+}
+
+export function playerModels(id: string, roster: PlayerRoster | null): Player[] {
+  if (!roster?.connected) return [];
+  const ops = new Set(roster.operators.map((p) => p.id));
+  const listed = new Set(roster.allowlist.map((p) => p.id));
+  return roster.online.map((p) => ({
+    id: p.id, name: p.name, serverId: id, op: ops.has(p.id), listed: listed.has(p.id),
+    world: '—', coords: '—', ip: '—', ping: Number.NaN, since: Number.NaN,
+  }));
+}
+
+export function backupModels(id: string, inventory: BackupInventory | null): Backup[] {
+  return (inventory?.items ?? []).map((item) => ({
+    serverId: id, name: item.name, world: item.world, label: item.label || undefined,
+    verified: item.verified_at, sha: item.sha256,
+    size: item.size >= 2 ** 30 ? (item.size / 2 ** 30).toFixed(2) + ' GiB'
+      : item.size >= 2 ** 20 ? (item.size / 2 ** 20).toFixed(2) + ' MiB' : item.size + ' B',
+    at: Date.parse(item.timestamp),
+  }));
+}
+
+export function auditModel(raw: Audit): Event {
+  const action = raw.action.replace(/[._]+/g, ' ').trim();
+  return {
+    id: `audit:${raw.id}:${raw.timestamp}`,
+    category: /backup/.test(raw.action) ? 'Backups' : /player/.test(raw.action) ? 'Players' : 'Operations',
+    urgency: raw.outcome === 'failure' ? 'High' : 'Low',
+    level: raw.outcome === 'failure' ? 'warn' : raw.outcome === 'success' ? 'good' : 'info',
+    title: action ? action[0]?.toUpperCase() + action.slice(1) : 'Panel operation',
+    message: raw.summary,
+    at: Date.parse(raw.timestamp),
+    serverId: raw.instance_id || 'vps',
+  };
+}
+
+export function rosterEvents(id: string, roster: PlayerRoster | null): Event[] {
+  const history = roster?.connected ? roster.history : [];
+  const changes: Event[] = [];
+  for (let i = 1; i < history.length; i++) {
+    const previous = history[i - 1], current = history[i];
+    if (!previous || !current || previous.count === current.count) continue;
+    const at = Date.parse(current.timestamp);
+    const elapsed = at - Date.parse(previous.timestamp);
+    if (elapsed <= 0 || elapsed > 10_000) continue;
+    changes.push({
+      id: `roster:${id}:${current.timestamp}`, serverId: id, category: 'Players',
+      urgency: 'Low', level: 'info',
+      title: current.count > previous.count ? 'Online player count increased' : 'Online player count decreased',
+      message: `Management protocol samples changed from ${previous.count} to ${current.count} online. Individual events were not reported.`,
+      at,
+    });
+  }
+  return changes.slice(-20);
+}
+
+export function hostLifecycleEvents(rollup: Rollup | null): Event[] {
+  return (rollup?.markers ?? []).map((marker) => ({
+    id: `marker:${marker.timestamp}:${marker.kind}:${marker.instance_id}`,
+    serverId: marker.instance_id || 'vps', category: 'Operations',
+    urgency: marker.kind === 'crash' ? 'High' : 'Low',
+    level: marker.kind === 'crash' ? 'warn' : 'info',
+    title: marker.kind === 'crash' ? 'Unclean service exit' : 'Panel service restart',
+    message: marker.label,
+    at: Date.parse(marker.timestamp),
+  }));
+}
+
+export const pressureKeys = ['cpu', 'ram', 'disk'] as const;
+type PressureKey = (typeof pressureKeys)[number];
+export function hostPressureEvent(frame: Frame, key: PressureKey, level: Level): Event | null {
+  if (level !== 'Warning' && level !== 'Critical') return null;
+  const { cpu, memory, disk } = frame.payload;
+  const value = key === 'cpu' ? cpu.total_percent
+    : key === 'ram' ? usage(memory.used_bytes, memory.total_bytes) : usage(disk.used_bytes, disk.total_bytes);
+  if (value === null) return null;
+  const label = key === 'cpu' ? 'High host CPU' : key === 'ram' ? 'Host memory pressure' : 'Host disk usage';
+  return {
+    id: `pressure:${key}:${frame.timestamp}:${level}`, serverId: 'vps', category: 'Performance',
+    urgency: level === 'Critical' ? 'High' : 'Medium', level: 'warn', title: label,
+    message: `${level}: ${value.toFixed(1)}% in a server sample observed during this session.`,
+    at: Date.parse(frame.timestamp),
+  };
+}
+
+export function tickMeasurement(instance: Instance) {
+  const { tps, configured_tick_rate: configured } = instance.game_metrics;
+  if (tps === null || (instance.status !== 'online' && instance.status !== 'degraded')) return null;
+  const target = configured && configured > 0 ? configured : healthThresholds.tps.target;
+  return { tps, target, deficit: Math.max(0, 100 * (target - tps) / target) };
+}
+export const tickPressureLimits = {
+  warning: 100 * (healthThresholds.tps.target - healthThresholds.tps.warnBelow) / healthThresholds.tps.target,
+  critical: 100 * (healthThresholds.tps.target - healthThresholds.tps.criticalBelow) / healthThresholds.tps.target,
+} as const;
+
+export function consoleModels(batch: ConsoleBatch): Log[] {
+  return batch.payload.lines.map((line) => ({
+    id: `${batch.payload.instance_id}:${line.timestamp}:${line.seq}`,
+    serverId: batch.payload.instance_id,
+    level: line.level === 'FATAL' || line.level === 'ERROR' ? 'ERROR' : line.level === 'WARN' ? 'WARN' : 'INFO',
+    message: line.message,
+    at: Date.parse(line.timestamp),
+  }));
+}
+
+export function liveSnapshot(options: {
+  frame: Frame | null;
+  history: HostRow[];
+  instances: Instance[];
+  audit: Audit[];
+  logs: Log[];
+  roster: PlayerRoster | null;
+  inventory?: BackupInventory | null;
+  rollup?: Rollup | null;
+  pressure?: Event[];
+  instanceId: string | undefined;
+  now: number;
+  stale: boolean;
+}): Snapshot {
+  const { frame, instances, history, roster, instanceId, audit, logs, inventory, rollup, pressure, now, stale } = options;
+  const latest = frame ? frameRow(frame) : null;
+  function network(row: HostRow) {
+    return row.networkRx === null || row.networkTx === null ? null : row.networkRx + row.networkTx;
+  }
+  const snapshotHistory: Sample[] = history.map((row) => ({
+    at: row.at, cpu: row.cpu, memory: row.memory, network: network(row), players: row.players,
+  }));
+  return {
+    authoritative: true,
+    updatedAt: latest?.at ?? now,
+    host: {
+      cpu: latest?.cpu ?? Number.NaN,
+      memory: latest?.memory ?? Number.NaN,
+      disk: latest?.disk ?? Number.NaN,
+      network: latest ? network(latest) ?? Number.NaN : Number.NaN,
+    },
+    hostData: {
+      rows: history, vcpus: frame?.payload.cpu.core_count || null,
+      ramGiB: gib(frame?.payload.memory.total_bytes ?? null),
+      availableRamGiB: gib(frame?.payload.memory.available_bytes ?? null),
+      diskGiB: gib(frame?.payload.disk.total_bytes ?? null),
+      freeDiskGiB: frame?.payload.disk.total_bytes != null && frame.payload.disk.used_bytes != null
+        && frame.payload.disk.total_bytes >= frame.payload.disk.used_bytes
+        ? gib(frame.payload.disk.total_bytes - frame.payload.disk.used_bytes) : null,
+      swapGiB: gib(frame?.payload.memory.swap_total_bytes ?? null),
+      uptimeSeconds: frame?.payload.uptime_seconds ?? null,
+      hostname: frame?.payload.hostname ?? null, stale,
+    },
+    servers: instances.map((instance) => instanceModel(instance, latest?.at ?? now)),
+    history: snapshotHistory,
+    events: [...audit.map(auditModel), ...hostLifecycleEvents(rollup ?? null), ...(pressure ?? []),
+      ...(instanceId ? rosterEvents(instanceId, roster) : [])].sort((a, b) => b.at - a.at),
+    players: instanceId ? playerModels(instanceId, roster) : [],
+    logs, backups: instanceId ? backupModels(instanceId, inventory ?? null) : [],
+  };
+}

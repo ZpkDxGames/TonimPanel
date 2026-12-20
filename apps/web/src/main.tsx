@@ -1,14 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRoot } from "react-dom/client";
-import { App } from "./routes/App";
-import "./style.css";
-const queryClient = new QueryClient({
-	defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
-});
-const root = document.getElementById("root");
-if (root)
-	createRoot(root).render(
-		<QueryClientProvider client={queryClient}>
-			<App />
-		</QueryClientProvider>,
-	);
+// Keep canonical action/management routes on the official existing workspace.
+const legacyPath=/^\/(?:login|instances|history|preferences|console|activity|health)(?:\/|$)/;
+if (legacyPath.test(location.pathname)) void import("./legacy-entry");
+else void import("./v6/main");

@@ -1,0 +1,362 @@
+import { formatRate, usageBand } from "./telemetry";
+import { useEventMenu } from "./Operations";
+import { usePrefs } from "./Overlays";
+import { states } from "./model";
+import type { ReactNode } from "react";
+import { Icon } from "./Icon";
+import {
+	Traffic,
+	Bar,
+	EventRow,
+	InstanceCard,
+	PageHeader,
+	Picker,
+	SegmentedControl,
+	Signal,
+	tone,
+} from "./UI";
+import { clock, fmt, totals, type Workspace } from "./model";
+import { eventTarget } from "./model";
+import { TelemetryChart } from "./TelemetryChart";
+import { chartWindow } from "./Metrics";
+import { CAPACITY, WINDOWS, hostWindow, stats } from "./vps-metrics-fixture";
+import type { Series } from "./fixtures";
+function completeTotal(
+	instances: Workspace["all"],
+	key: "players" | "capacity",
+) {
+	return instances.length &&
+		instances.every((instance) => instance[key] !== null)
+		? instances.reduce((sum, instance) => sum + (instance[key] ?? 0), 0)
+		: null;
+}
+function KpiCard({
+	icon,
+	label,
+	value,
+	detail,
+	band,
+	color,
+	children,
+}: {
+	icon: string;
+	label: string;
+	value: ReactNode;
+	detail: string;
+	band?: ReturnType<typeof usageBand>;
+	color: string;
+	children: ReactNode;
+}) {
+	return (
+		<article
+			className="panel kpi"
+			data-usage={band}
+			data-tip={`${label} · ${detail}`}
+			style={tone(color)}
+		>
+			<div className="kpi-name">
+				<Icon name={icon} size={16} />
+				{label}
+			</div>
+			<div className="kpi-number">{value}</div>
+			<small>{detail}</small>
+			<div className="mini">{children}</div>
+		</article>
+	);
+}
+const signals = {
+	cpu: ["CPU", "%", "accent", 1],
+	memory: ["RAM", " GiB", "lobby", 1],
+	network: ["Total", "", "towny", 2],
+	players: ["Players", "", "survival", 0],
+} as const;
+export function Overview({
+	data,
+	all,
+	series,
+	change,
+	range,
+	resize,
+}: Workspace & {
+	series: Series;
+	change: (s: Series) => void;
+	range: number;
+	resize: (n: number) => void;
+}) {
+	const menu = useEventMenu(),
+		prefs = usePrefs();
+	const { worlds, healthy } = totals(all),
+		proxy = all.find((s) => s.proxy);
+	const players = completeTotal(
+		all.filter((s) => !s.proxy),
+		"players",
+	);
+	const slots = completeTotal(
+		all.filter((s) => !s.proxy),
+		"capacity",
+	);
+	const demo = import.meta.env.DEV && !data.authoritative;
+	const sample = demo
+		? hostWindow(data, WINDOWS[0]).at(-1)
+		: data.hostData?.rows.at(-1);
+	const host = {
+		cpu: sample?.cpu ?? null,
+		memory: sample?.memory ?? null,
+		network: Number.isFinite(data.host.network) ? data.host.network : null,
+		networkRx: sample?.networkRx ?? null,
+		networkTx: sample?.networkTx ?? null,
+		load: sample?.load ?? null,
+		vcpus: demo ? CAPACITY.vcpus : (data.hostData?.vcpus ?? null),
+		ramGiB: demo ? CAPACITY.ramGiB : (data.hostData?.ramGiB ?? null),
+	};
+	const current = { ...host, players };
+	const readings = data.history
+		.filter(
+			(p) => p.at >= data.updatedAt - range * 1000 && p.at <= data.updatedAt,
+		)
+		.slice(-1800);
+	const points = readings.map((p) => ({ at: p.at, value: p[series] }));
+	const summary = stats(points);
+	const cpuBand = usageBand(host.cpu);
+	const ramBand = usageBand(host.memory, host.ramGiB ?? 0);
+	const warning = data.events.find((e) => e.level === "warn");
+	const [name, unit, color, digits] = signals[series];
+	const cpuSpark = readings.slice(-24).map((p) => ({
+		at: p.at,
+		value: p.cpu,
+	}));
+	const first = cpuSpark[0]?.at ?? data.updatedAt,
+		span = Math.max(1, (cpuSpark.at(-1)?.at ?? first) - first);
+	const path = cpuSpark
+		.map((p, i) =>
+			p.value === null
+				? ""
+				: (i === 0 || cpuSpark[i - 1]?.value === null ? "M" : "L") +
+					((p.at - first) / span) * 94 +
+					"," +
+					(40 - p.value * 0.38),
+		)
+		.join(" ");
+	const proxyWarning =
+		proxy?.state === "degraded" || proxy?.state === "crashed";
+	return (
+		<>
+			<PageHeader title="Overview" subtitle="VPS host & Minecraft fleet">
+				<span className="live">
+					<i
+						className={`dot ${all.length && healthy === all.length ? "good" : ""}`}
+					/>
+					{healthy}/{all.length} healthy
+				</span>
+				<span className="live">
+					<i className={`dot ${proxyWarning ? "warn" : ""}`} />
+					{proxy?.name ?? "Proxy"} {fmt(proxy?.ping ?? null, " ms")}
+				</span>
+				{proxy ? (
+					<a className="primary" href={eventTarget(proxy.id)}>
+						Inspect {proxy.name}
+						<Icon name="up" size={16} />
+					</a>
+				) : (
+					<a className="primary" href="#fleet">
+						Open fleet
+					</a>
+				)}
+			</PageHeader>
+			<div className="kpis">
+				<KpiCard
+					icon="cpu"
+					band={cpuBand}
+					label="Host CPU"
+					value={fmt(host.cpu, "%")}
+					detail={
+						(host.vcpus === null
+							? "vCPUs unavailable"
+							: `${host.vcpus} vCPUs`) +
+						" · 1m load " +
+						fmt(host.load, "", 2)
+					}
+					color="accent"
+				>
+					<svg
+						preserveAspectRatio="none"
+						viewBox="0 0 94 42"
+						aria-hidden="true"
+					>
+						<path d={path} fill="none" className="stroke" />
+					</svg>
+				</KpiCard>
+				<KpiCard
+					icon="ram"
+					band={ramBand}
+					label="Host RAM"
+					value={fmt(host.memory, " GiB", 1)}
+					detail={
+						host.ramGiB === null
+							? "Capacity unavailable"
+							: `of ${fmt(host.ramGiB, " GiB", 1)}`
+					}
+					color="lobby"
+				>
+					{host.memory !== null && host.ramGiB !== null && (
+						<Bar value={host.memory} limit={host.ramGiB} />
+					)}
+				</KpiCard>
+				<KpiCard
+					icon="users"
+					label="Players online"
+					value={fmt(players)}
+					detail={`${fmt(slots)} slots · ${worlds} game instances`}
+					color="survival"
+				>
+					{players !== null && slots !== null && (
+						<Bar value={players} limit={slots} />
+					)}
+				</KpiCard>
+				<KpiCard
+					icon="activity"
+					label="Proxy latency"
+					value={
+						<strong className={proxyWarning ? "warn" : undefined}>
+							{fmt(proxy?.ping ?? null, " ms")}
+						</strong>
+					}
+					detail={
+						proxy
+							? `${proxy.name} · ${states[proxy.state]}`
+							: "No proxy configured"
+					}
+					color="velocity"
+				>
+					{proxy && (
+						<a className="link" href={eventTarget(proxy.id)}>
+							Inspect <Icon name="arrow" size={14} />
+						</a>
+					)}
+				</KpiCard>
+			</div>
+			<div className="hero">
+				<section
+					className="panel performance"
+					style={tone(color)}
+					data-usage={
+						series === "cpu"
+							? cpuBand
+							: series === "memory"
+								? ramBand
+								: undefined
+					}
+				>
+					<div className="row">
+						<h2>Host performance</h2>
+						<SegmentedControl
+							label="Host series"
+							options={[
+								["cpu", "CPU"],
+								["memory", "RAM"],
+								["network", "Network"],
+								["players", "Players"],
+							]}
+							value={series}
+							change={change}
+						/>
+						<Picker
+							label="Time window"
+							items={WINDOWS.map((w) => [String(w.ms / 1000), w.label])}
+							value={String(range)}
+							change={(v) => resize(Number(v))}
+						/>
+					</div>
+					<TelemetryChart
+						key={series + range}
+						points={chartWindow(points)}
+						{...{ series, unit, digits }}
+						label={name}
+					/>
+					<div className="caption">
+						<i className="dot" />
+						{series === "network" ? (
+							<>
+								Total <b>{formatRate(host.network)}</b>
+								<Traffic received={host.networkRx} sent={host.networkTx} />
+								<span>
+									Avg <b>{formatRate(summary.average)}</b>
+								</span>
+							</>
+						) : (
+							<>
+								{name} <b>{fmt(current[series], unit, digits)}</b>
+								<span>
+									Avg <b>{fmt(summary.average, unit, digits)}</b>
+								</span>
+							</>
+						)}
+						<small>
+							{demo
+								? "Simulated"
+								: prefs.cadence === "paused"
+									? "Paused"
+									: data.hostData?.stale
+										? "Stale · last sample"
+										: "Last sample"}{" "}
+							· <time>{sample ? clock(sample.at) : "—"}</time>
+						</small>
+					</div>
+				</section>
+				<section className="panel alerts">
+					<div className="row">
+						<h2>Alerts & activity</h2>
+						<a className="link" href="#activity">
+							View all <Icon name="arrow" size={15} />
+						</a>
+					</div>
+					{warning && (
+						<div
+							className="warning"
+							{...menu(warning)}
+							data-tip={warning.message}
+						>
+							<Signal event={warning} />
+							<div>
+								<strong>{warning.title}</strong>
+								<p>{warning.message}</p>
+							</div>
+							<a className="button" href={eventTarget(warning.serverId)}>
+								Inspect
+							</a>
+						</div>
+					)}
+					<div className="feed">
+						{data.events
+							.filter((e) => e !== warning)
+							.slice(0, 3)
+							.map((e) => (
+								<EventRow key={e.id} event={e} />
+							))}
+					</div>
+					<div className="summary row">
+						<small>Fleet health</small>
+						<div className="live">
+							<i className="dot good" />
+							{healthy} healthy
+							<i className="dot warn" />
+							{all.length - healthy}{" "}
+							{all.length - healthy === 1 ? "needs" : "need"} attention
+						</div>
+					</div>
+				</section>
+			</div>
+			<div className="section row">
+				<h2>Instances</h2>
+				<a className="link" href="#fleet">
+					Open fleet <Icon name="arrow" size={15} />
+				</a>
+			</div>
+			<div className="instances">
+				{all.map((s) => (
+					<InstanceCard key={s.id} s={s} />
+				))}
+			</div>
+		</>
+	);
+}
