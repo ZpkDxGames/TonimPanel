@@ -4,7 +4,7 @@ import { request } from "../api/request";
 import { useOperations } from "./Operations";
 import { alignedCpuFootprint, cpuIdlePercent, CpuFootprint, CPU_FOOTPRINT_MAX_AGE_MS } from "./cpuFootprint";
 import { useEffect, useState, type ReactNode } from "react";
-import { usePrefs } from "./Overlays";
+import { useGraph, usePrefs } from "./Overlays";
 import { TelemetryChart } from "./TelemetryChart";
 import {
 	Traffic,
@@ -191,6 +191,7 @@ function Trend({
 			: kind === "cpu" || kind === "disk"
 				? usageBand(summary.latest)
 				: undefined;
+	const graph = useGraph("host:" + kind, title, color, band !== undefined);
 	const value = (n: number | null) =>
 		network ? formatRate(n) : fmt(n, unit, digits);
 	return (
@@ -202,7 +203,7 @@ function Trend({
 		>
 			<div className="row">
 				<div>
-					<h3 data-tip={hint}>{title}</h3>
+					<div className="graph-heading"><h3 data-tip={hint}>{title}</h3>{graph.button}</div>
 					<b>
 						{network
 							? value(summary.latest)
@@ -212,6 +213,7 @@ function Trend({
 				{children}
 			</div>
 			<TelemetryChart
+				graph={graph}
 				key={kind}
 				points={chartWindow(points)}
 				series={kind}

@@ -41,6 +41,7 @@ import './styles/tokens.css';
 import './styles/shell.css';
 import './styles/components.css';
 import './styles/pages.css';
+import './styles/graph-menu.css';
 
 function Navigation({ page }: { page: string }) {
   const index = destinations.findIndex(([id]) => page === id);
@@ -210,7 +211,7 @@ function App({preview}:{preview?:DemoSource}) {
     <Preferences.Provider value={prefs}>
       <ToastProvider>
         <PromptProvider>
-          <ContextMenu>
+          <ContextMenu patch={patch}>
             <Operations data={data} update={setDemo} live={demo?undefined:live} onLocalOption={(id,patch)=>setLocalOptions(saveInstanceOptions(id,patch))}>
               <button type="button"
                 className="skip"

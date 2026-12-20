@@ -14,7 +14,9 @@ import {
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { clamp } from './orbit-chart-math';
-import { defaults } from './model';
+import { defaults, type Prefs } from './model';
+import { GraphMenu } from './GraphMenu';
+import { graphTone, type GraphTarget } from './graph-colors';
 
 export const Preferences = createContext(defaults);
 export const usePrefs = () => useContext(Preferences);
@@ -274,7 +276,9 @@ export type Action = {
   disabled?: boolean;
   divider?: boolean;
 };
-type Popup = { items: Action[]; x: number; y: number; anchor: HTMLElement };
+type Popup = { x: number; y: number; anchor: HTMLElement | SVGSVGElement } & (
+  { items: Action[] } | { graph: GraphTarget }
+);
 const Context = createContext<(p: Popup) => void>(() => {});
 export function useMenu() {
   const open = useContext(Context);
@@ -302,7 +306,35 @@ export function useMenu() {
     };
   };
 }
-export function ContextMenu({ children }: { children: ReactNode }) {
+export function useGraph(key: string, label: string, token: string, threshold: boolean) {
+  const open = useContext(Context);
+  const { graphColors } = usePrefs();
+  const style = { '--tone': graphTone(token, graphColors[key]) } as CSSProperties;
+  function launch(e: ReactMouse<HTMLElement> | ReactKey<HTMLElement>) {
+    if ('key' in e && e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const anchor = e.currentTarget.querySelector<SVGSVGElement>('svg[role="slider"]') ?? e.currentTarget;
+    const rect = anchor.getBoundingClientRect();
+    const pointer = 'clientX' in e && e.type === 'contextmenu' && (e.clientX || e.clientY);
+    open({
+      graph: { key, label, token, threshold }, anchor,
+      x: pointer ? e.clientX : rect.left + 8,
+      y: pointer ? e.clientY : rect.top + 22,
+    });
+  }
+  const events = {onContextMenu: launch, onKeyDown: launch};
+  const trigger = {
+    ...events, onClick: launch, 'aria-label': 'Customize ' + label + ' graph',
+    'aria-haspopup': 'dialog' as const, 'data-tip': 'Customize graph colors',
+  };
+  return {
+    plot: {style, ...events}, style, trigger,
+    button: <button type="button" className="graph-edit" {...trigger}><Icon name="swatch" size={16} /></button>,
+  };
+}
+export function ContextMenu({ children, patch }: { children: ReactNode; patch: (next:Partial<Prefs>)=>void }) {
+  const prefs = usePrefs();
   const [popup, open] = useState<Popup | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => open(null), []);
@@ -316,13 +348,16 @@ export function ContextMenu({ children }: { children: ReactNode }) {
     };
     document.addEventListener('pointerdown', outside, true);
     const pending = requestAnimationFrame(() => document.addEventListener('scroll', outside, true));
-    window.addEventListener('blur', close);
+    if ('graph' in popup) document.addEventListener('focusin', outside, true);
+    // A native color picker can temporarily take focus away from the browser.
+    if ('items' in popup) window.addEventListener('blur', close);
     window.addEventListener('resize', close);
     window.addEventListener('hashchange', close);
     return () => {
       cancelAnimationFrame(pending);
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('scroll', outside, true);
+      document.removeEventListener('focusin', outside, true);
       window.removeEventListener('blur', close);
       window.removeEventListener('resize', close);
       window.removeEventListener('hashchange', close);
@@ -336,7 +371,12 @@ export function ContextMenu({ children }: { children: ReactNode }) {
   return (
     <Context.Provider value={open}>
       {children}
-      {popup &&
+      {popup && 'graph' in popup && createPortal(
+        <GraphMenu ref={ref} target={popup.graph} colors={prefs.graphColors}
+          update={(graphColors) => patch({graphColors})} dismiss={() => act()} />,
+        root(),
+      )}
+      {popup && 'items' in popup &&
         createPortal(
           <div
             className="context-pop"

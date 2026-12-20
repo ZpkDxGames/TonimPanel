@@ -472,7 +472,7 @@ strong {
   font-size: 17px;
   font-weight: 500;
 }
-.mini > svg {
+.mini > .graph-mini > svg {
   height: 38px;
   width: 100%;
 }
@@ -563,7 +563,7 @@ strong {
     display: grid;
     align-items: center;
   }
-  .mini > svg {
+  .mini > .graph-mini > svg {
     height: 21px;
     width: 100%;
   }

@@ -4,7 +4,7 @@ import { ServerIcon } from './InstanceOptions';
 import { Vault, Worlds } from './Vault';
 import { EventHistory } from './Activity';
 import { PlayerSkin } from './PlayerSkin';
-import { useMenu, usePrefs } from './Overlays';
+import { useGraph, useMenu, usePrefs } from './Overlays';
 import { useOperations, bootTime } from './Operations';
 import { TelemetryChart } from './TelemetryChart';
 import { address, busy, healthyInstance, resourceWarnings, running } from './model';
@@ -48,6 +48,10 @@ function measuredSum(values:readonly (number|null|undefined)[]){
 
 function Health({ s }: { s: SampledInstance }) {
   const { history, windowSeconds } = useOperations();
+  const graphs = {
+    cpu: useGraph('instance:' + s.id + ':cpu', 'Process CPU', 'towny', true),
+    memory: useGraph('instance:' + s.id + ':memory', s.bedrock ? 'Resident RAM' : 'RAM', 'lobby', !s.bedrock && !!s.allocated),
+  };
   const limit = s.diskCapacity;
   const diskBand = usageBand(s.disk, limit);
   return (
@@ -78,7 +82,9 @@ function Health({ s }: { s: SampledInstance }) {
               <Readout label={kind === 'cpu' ? 'Process CPU' : resident ? 'Resident RAM' : 'RAM'}>
                 {metric(s[kind], kind === 'cpu' ? '%' : ' GiB', 1)}
               </Readout>
-              {points.length&&points.every(v=>v!==null)&&Number.isFinite(max)?<svg
+              {points.length&&points.every(v=>v!==null)&&Number.isFinite(max)?
+              <button type="button" className="graph-mini" style={graphs[kind].style} {...graphs[kind].trigger}>
+              <svg
                 role="img"
                 aria-label={kind + ' over ' + windowSeconds + ' seconds'}
                 viewBox="0 0 200 60"
@@ -92,7 +98,8 @@ function Health({ s }: { s: SampledInstance }) {
                   fill="none"
                   vectorEffect="non-scaling-stroke"
                 />
-              </svg>:<small>History not available</small>}
+              </svg>
+              </button>:<small>History not available</small>}
             </div>
           );
         })}
@@ -588,6 +595,8 @@ function Cockpit({ s, data }: ServerView) {
       ping: [rttLabel, ' ms', 2],
     } as const
   )[series];
+  const graph = useGraph('instance:' + s.id + ':' + series, title, instanceRole(s),
+    series === 'cpu' || (series === 'memory' && !s.bedrock && !!s.allocated));
   const backup = data.backups.find((b) => b.serverId === s.id);
   const memoryBand = usageBand(s.memory, s.allocated ?? 0);
   return (
@@ -667,7 +676,7 @@ function Cockpit({ s, data }: ServerView) {
           }
         >
           <div className="row">
-            <h2>Instance telemetry</h2>
+            <div className="graph-heading"><h2>Instance telemetry</h2>{graph.button}</div>
             <Picker
               label="Time window"
               items={WINDOWS.map((w) => [String(w.ms / 1000), w.label])}
@@ -686,6 +695,7 @@ function Cockpit({ s, data }: ServerView) {
             />
           </div>
           <TelemetryChart
+            graph={graph}
             key={series}
             points={points}
             label={title}
@@ -694,7 +704,7 @@ function Cockpit({ s, data }: ServerView) {
             series={series}
           />
           <div className="caption">
-            <i className="dot" />
+            <i className="dot" style={graph.style} />
             {title}
             <b>{metric(s[series], unit, digits)}</b>
             <small>

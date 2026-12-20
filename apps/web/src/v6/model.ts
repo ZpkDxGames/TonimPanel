@@ -1,3 +1,4 @@
+import { readGraphColors, type GraphColors } from './graph-colors';
 import { usageBand } from './telemetry';
 import { CAPACITY } from './vps-metrics-fixture';
 import type { Server, Snapshot, Status, Event } from './fixtures';
@@ -153,7 +154,7 @@ export const switches = {
   confirmDestructive: 'Confirm destructive actions',
   alertSound: 'Critical alert sound',
 };
-export type Prefs = Selection & Record<keyof typeof switches, boolean>;
+export type Prefs = Selection & Record<keyof typeof switches, boolean> & { graphColors: GraphColors };
 export const defaults: Prefs = {
   navigation: 'top',
   theme: 'dark',
@@ -162,6 +163,7 @@ export const defaults: Prefs = {
   motion: 'system',
   density: 'comfortable',
   chartCurve: 'smooth',
+  graphColors: {},
   toasts: true,
   autoScrollConsole: true,
   confirmDestructive: true,
@@ -199,7 +201,7 @@ export function readPrefs(): Prefs {
       ? options[k as keyof Selection].some(([id]) => id === v)
       : Object.hasOwn(switches, k) && typeof v === 'boolean',
   );
-  return { ...defaults, ...Object.fromEntries(valid) };
+  return { ...defaults, ...Object.fromEntries(valid), graphColors: readGraphColors(raw.graphColors) };
 }
 export type LoginProfile = { displayName: string; email: string; avatarUrl?: string };
 export function loginProfile(): LoginProfile {
