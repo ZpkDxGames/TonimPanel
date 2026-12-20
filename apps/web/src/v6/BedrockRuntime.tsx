@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { BedrockConsole, BedrockTelemetry, commandResult, currentBedrockTelemetry, maxSampleAge } from './bedrockRuntimeContract';
+import { BedrockConsole, BedrockTelemetry, bedrockCommand, commandResult, currentBedrockTelemetry, maxSampleAge } from './bedrockRuntimeContract';
 import { request } from '../api/request';
 import { CompactMetric, Readout, SegmentedControl } from './UI';
 import { clock } from './model';
@@ -34,7 +34,7 @@ export function BedrockRuntime() {
     mutationFn: async (action: 'list') => commandResult.parse(await request('/api/bedrock/commands', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify(bedrockCommand.parse({ action })),
     })),
   });
   function send(action: 'list') {
@@ -52,7 +52,7 @@ export function BedrockRuntime() {
         sample ? (
           <div className="health">
             <Readout label="Runtime state">{sample.state ?? 'Not available'}</Readout>
-            <Readout label="CPU"><CompactMetric value={sample.cpu_percent} digits={1} unit="%"/></Readout>
+            <Readout label="CPU (100% = 1 vCPU)"><CompactMetric value={sample.cpu_percent} digits={1} unit="%"/></Readout>
             <Readout label="Container memory"><CompactMetric value={gib(sample.memory_bytes)} digits={2} unit=" GiB"/> / <CompactMetric value={gib(sample.memory_limit_bytes)} digits={2} unit=" GiB"/></Readout>
             <Readout label="Player slots"><CompactMetric value={sample.players_online}/> / <CompactMetric value={sample.players_max}/></Readout>
           </div>
@@ -72,7 +72,7 @@ export function BedrockRuntime() {
           </div>
           <p>Query time is unavailable while cheats are disabled.</p>
           {!sample?.commands_available && <p>Quick commands are unavailable until a secured command channel is verified.</p>}
-          {command.isError || command.data?.accepted === false ? <p role="alert">Command not accepted.</p> : command.data?.accepted && <output>Command accepted by the panel. Execution is not confirmed.</output>}
+          {command.isError || command.data?.accepted === false ? <p role="alert">Command not accepted.</p> : command.data?.accepted && <output>List submitted. Watch Statistics for a fresh player count.</output>}
         </>
       )}
     </div>

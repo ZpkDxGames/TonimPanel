@@ -16,7 +16,11 @@ export const BedrockConsole = z.object({
   available: z.boolean(),
   lines: z.array(z.object({ id: z.union([z.string(), z.number().int().safe()]), at: timestamp.nullable(), text: z.string().max(4000) })).max(500),
 });
-export const commandResult = z.object({ accepted: z.boolean() });
+export const bedrockCommand = z.object({ action: z.literal('list') }).strict();
+export const commandResult = z.discriminatedUnion('accepted', [
+  z.object({ accepted: z.literal(true), request_id: z.string().min(1) }),
+  z.object({ accepted: z.literal(false) }),
+]);
 export const maxSampleAge = 15_000;
 export function currentBedrockTelemetry(value: z.infer<typeof BedrockTelemetry> | undefined, now: number) {
   const age = now - Date.parse(value?.sampled_at ?? '');
