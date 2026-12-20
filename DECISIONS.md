@@ -121,3 +121,14 @@ Activity uses passive authenticated cursor reads, descending SQLite IDs and exac
 The ARM64 target is Ubuntu 24.04. The supplied installer stages a static AArch64 ELF and unit in their destination directories before rename, preserves operator configuration and data, and requires explicit production prerequisites. See deploy/README.md for upstream references, host checks and recovery. A systemd restart interrupts supervision. Drain instances and take a compatible offline backup first. No host changes are part of code review.
 
 On one Ubuntu 24.04 ARM64 installation with the 7.0.0-oracle kernel, openat2 returned ENOSYS under systemd with RestrictSUIDSGID=true. The unit omits that directive for compatibility with this observed configuration. This finding is specific to that environment. Keep the unprivileged account, NoNewPrivileges, ProtectSystem=strict, UMask=0077 and descriptor-based confinement. The Caddy template defaults X-Content-Type-Options only when the upstream omits it.
+
+## ADR: v6 workspace with production-compatible daemon
+
+- Build the approved v6 view into the existing same-origin Go delivery while
+  keeping management routes for workflows outside the new navigation.
+- Reuse the deployed schema-6 auth and instance compatibility rather than
+  adopting the older base schema for an upgrade.
+- Feature-specific presentation uses the approved local assets, controls and
+  charts; data ingestion reuses shared contracts and the central stream.
+- Keep the legacy backup API and add an explicit, typed v6 view. Archive IDs
+  remain immutable when a display label changes. No additional listener.

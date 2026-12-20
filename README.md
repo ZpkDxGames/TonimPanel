@@ -30,3 +30,14 @@ bash -n deploy/install-or-update.sh
 ```
 
 The binaries are in `apps/daemon/`. See [deployment and owner setup](deploy/README.md) for Java, systemd, data directories and Caddy, and [API contracts](contracts/README.md) for fixtures and optional adapter enrollment.
+
+## v6 workspace
+
+The v6 React workspace uses the same daemon, cookie and reverse proxy as
+the existing operator pages. Advanced instance and file tools remain
+available from the workspace. No external font or icon service is required.
+
+See the [integration report](docs/v6/V6_INTEGRATION_REPORT.md),
+[verification](docs/v6/V6_VERIFICATION.md),
+[deployment checklist](docs/v6/V6_DEPLOYMENT_REPORT.md) and
+[rollback procedure](docs/v6/V6_ROLLBACK.md).
