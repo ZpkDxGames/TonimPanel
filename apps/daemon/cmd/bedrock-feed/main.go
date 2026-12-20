@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"tonimpanel/daemon/internal/bedrockobserver"
 	"tonimpanel/daemon/internal/pilot"
 )
 
@@ -32,6 +33,23 @@ func run(ctx context.Context) error {
 	id := os.Getenv("PANEL_BEDROCK_CONTAINER_ID")
 	if !pilot.ContainerID.MatchString(id) {
 		return fmt.Errorf("container identity")
+	}
+	if os.Args[1] == "observe-docker-runtime" {
+		if os.Geteuid() != 0 {
+			return fmt.Errorf("observer ownership")
+		}
+		src, e := bedrockobserver.FromEnv()
+		if e != nil {
+			return e
+		}
+		reported := false
+		src.Run(ctx, func(unavailable bool) {
+			if unavailable && !reported {
+				fmt.Fprintln(os.Stderr, "Bedrock runtime sample unavailable")
+			}
+			reported = unavailable
+		})
+		return nil
 	}
 	if os.Args[1] == "ingest-runtime" {
 		return pilot.IngestRuntime(os.Stdin, id, os.Getenv("PANEL_BEDROCK_VERSION"))
