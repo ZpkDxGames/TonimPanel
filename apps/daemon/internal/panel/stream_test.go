@@ -37,7 +37,7 @@ func TestStreamRechecksWithoutExtending(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			token := sha256.Sum256([]byte(mode))
 			expiration := time.Now().Add(time.Minute).Unix()
-			if _, e := db.DB.Exec("INSERT INTO sessions VALUES(?,1,?,?)", token[:], expiration, expiration); e != nil {
+			if _, e := db.DB.Exec("INSERT INTO sessions(hash,owner_id,expires,idle) VALUES(?,1,?,?)", token[:], expiration, expiration); e != nil {
 				t.Fatal(e)
 			}
 			h := http.Header{"Origin": []string{p.origin}, "Cookie": []string{"mcpanel_session=" + mode}}

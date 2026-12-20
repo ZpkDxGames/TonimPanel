@@ -1,0 +1,17 @@
+{
+  "worlds": [
+    "world"
+  ],
+  "items": [
+    {
+      "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.tar.zst",
+      "world": "world",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "size": 256,
+      "timestamp": "2026-01-01T00:00:00Z",
+      "verified_at": "2026-01-01T00:00:00Z",
+      "label": "Before maintenance"
+    }
+  ],
+  "vault": ".backups-demo-1-2"
+}

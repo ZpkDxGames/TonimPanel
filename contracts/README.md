@@ -33,3 +33,29 @@ Disabled unless PANEL_ADAPTER_PORT is a numeric port 1024–65535. Use a distinc
 From a trusted process every 1–5 seconds send POST /api/internal/adapter/metrics to the dedicated loopback listener with Content-Type application/json and Authorization Bearer followed by one space and the exact file contents. See fixtures/api_adapter_metrics.json for the complete flat object. No cookies or Origin. Maximum 4096 bytes. Supply nonnegative TPS up to 10000, mean and 95th percentile milliseconds per tick up to 3600000, and safe nonnegative integer chunk and entity counts. Success returns 204, invalid data 400, denied or inactive 403. No plugin dependency. At ten seconds without a valid sample or on process exit, readings become null. The panel projects values through authenticated summaries only.
 
 GET /api/audit follows the protected passive read policy. Optional instance_id, action and outcome filters are exact matches. Results use api_audit_page, ordered by descending insertion ID. When more is true supply before equal to the last ID to fetch the next 20 rows. Panel-wide events have an empty instance_id. Outcomes are requested, success or failure. Summaries omit command contents and file data.
+
+## Deployed session compatibility
+
+The existing cookie and authentication routes are unchanged. An owner can
+read `GET /api/auth/sessions` using the existing same-origin read policy;
+the response matches `api_sessions`. The public session ID is separate from
+the cookie. Session revocation uses `DELETE /api/auth/sessions/{public-id}`
+or `POST /api/auth/sessions/revoke-all` and follows the existing write policy.
+
+## V6 backup inventory and organization
+
+Existing `/api/instances/{id}/backups` clients retain their request and
+response shapes. A same-origin authenticated `GET` with `?view=v6` returns
+`api_v6_backups`: discovered world names, jailed vault location and
+archives with stable IDs, world, size, checksum, UTC timestamps and labels.
+An empty label means the original archive ID is used for display.
+
+With the same query parameter, `POST` takes `api_v6_backup_action`.
+Operations are `create`, `verify`, `rename`, `clone` and `delete`.
+Create uses an existing world directory and requires the instance to be
+offline. Rename, clone and delete require the exact archive ID as
+`confirm_name`; labels are display metadata only. Creation, verification
+and deletion send an empty label. Rename preserves the archive ID.
+Clone verifies the source and the independent copy. The original API's
+offline restore remains available on its existing route. Entries with
+missing live world-state information must render unavailable, not inferred.

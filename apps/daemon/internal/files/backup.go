@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const maxWorld = 16 << 30
@@ -397,7 +399,15 @@ func (j *PathJail) Run(v *os.File, a BackupAction, instance string, offline bool
 		return j.restore(b, f)
 	}
 	b.Verified = now()
-	data, e := json.Marshal(b)
+	var metadata interface{} = b
+	if a.Operation == "verify" {
+		labeled, err := withLabel(v, b)
+		if err != nil {
+			return err
+		}
+		metadata = labeled
+	}
+	data, e := json.Marshal(metadata)
 	if e == nil {
 		e = save(v, b.Name+".json", data)
 	}
@@ -405,4 +415,120 @@ func (j *PathJail) Run(v *os.File, a BackupAction, instance string, offline bool
 		unix.Unlinkat(fd(v), b.Name, 0)
 	}
 	return e
+}
+
+// Organize preserves opaque archive IDs. Display names never enter filesystem paths.
+func (j *PathJail) Organize(v *os.File, a BackupAction, label string) error {
+	if !job.TryLock() {
+		return Conflict
+	}
+	defer job.Unlock()
+	if (a.Operation != "clone" && a.Operation != "rename") || a.Confirm != a.Name {
+		return Denied
+	}
+	if label == "" || len(label) > 80 || !utf8.ValidString(label) || strings.TrimSpace(label) != label ||
+		!j.safe(label) || path.Base(label) != label || strings.Contains(label, "mcp6_") ||
+		strings.ContainsFunc(label, unicode.IsControl) {
+		return Invalid
+	}
+	b, e := j.record(v, a.Name)
+	if e != nil {
+		return e
+	}
+	src, e := verified(v, b)
+	if e != nil {
+		return e
+	}
+	defer src.Close()
+	clone := a.Operation == "clone"
+	if clone {
+		b.Name = random() + ".tar.zst"
+		b.Timestamp = now()
+		e = atomic(v, b.Name, func(dst *os.File) error {
+			n, err := io.CopyN(dst, src, int64(b.Size))
+			if err != nil {
+				return err
+			}
+			if uint64(n) != b.Size {
+				return Invalid
+			}
+			if _, err = dst.Seek(0, 0); err != nil {
+				return err
+			}
+			sum, size, err := digest(dst)
+			if err != nil || sum != b.SHA || size != b.Size {
+				return Conflict
+			}
+			return nil
+		})
+		if e != nil {
+			return e
+		}
+	}
+
+	b.Verified = now()
+	raw, e := json.Marshal(labeledBackup(b, label))
+	if e == nil {
+		e = save(v, b.Name+".json", raw)
+	}
+	if e != nil && clone {
+		unix.Unlinkat(fd(v), b.Name, 0)
+	}
+	return e
+}
+
+// V6BackupAction is opt-in; existing consumers still use BackupAction.
+type V6BackupAction struct {
+	Operation string `json:"operation"`
+	Name      string `json:"name"`
+	Confirm   string `json:"confirm_name"`
+	Label     string `json:"label"`
+}
+type LabeledBackup struct {
+	Name      string `json:"name"`
+	World     string `json:"world"`
+	SHA       string `json:"sha256"`
+	Size      uint64 `json:"size"`
+	Timestamp string `json:"timestamp"`
+	Verified  string `json:"verified_at"`
+	Label     string `json:"label"`
+}
+
+func labeledBackup(b Backup, label string) LabeledBackup {
+	return LabeledBackup{b.Name, b.World, b.SHA, b.Size, b.Timestamp, b.Verified, label}
+}
+
+type Inventory struct {
+	Items  []LabeledBackup `json:"items"`
+	Worlds []string        `json:"worlds"`
+	Vault  string          `json:"vault"`
+}
+
+func withLabel(v *os.File, b Backup) (LabeledBackup, error) {
+	var meta struct {
+		Label string `json:"label"`
+	}
+	data, e := read(v, b.Name+".json")
+	if e != nil {
+		return LabeledBackup{}, e
+	}
+	if e = json.Unmarshal(data, &meta); e != nil {
+		return LabeledBackup{}, e
+	}
+	return labeledBackup(b, meta.Label), nil
+}
+func (j *PathJail) Inventory(v *os.File) (Inventory, error) {
+	list, e := j.Backups(v)
+	if e != nil {
+		return Inventory{}, e
+	}
+	out := Inventory{[]LabeledBackup{}, list.Worlds, v.Name()}
+	for _, b := range list.Items {
+		item, e := withLabel(v, b)
+		if e != nil {
+			return Inventory{}, e
+		}
+		out.Items = append(out.Items, item)
+	}
+	return out, nil
 }

@@ -24,6 +24,23 @@ export const ApiAuthLoginRequest = z
 	})
 	.strict();
 
+export const Sessions = z
+	.object({
+		sessions: z.array(
+			z
+				.object({
+					id: z.string().regex(/^[0-9a-f]{32}$/),
+					current: z.boolean(),
+					created_at: timestamp,
+					last_active_at: timestamp,
+					expires_at: timestamp,
+					idle_expires_at: timestamp,
+					user_agent: z.string().refine((v) => Array.from(v).length <= 160),
+				})
+				.strict(),
+		),
+	})
+	.strict();
 export const ApiAuthMe = z
 	.object({
 		username: z.string(),
@@ -432,6 +449,20 @@ export const FileBackups = z
 		),
 	})
 	.strict();
+export const V6Backups = FileBackups.extend({
+	items: z.array(
+		FileBackups.shape.items.element.extend({ label: z.string() }).strict(),
+	),
+	vault: z.string(),
+}).strict();
+export const V6BackupAction = z
+	.object({
+		operation: z.enum(["create", "verify", "clone", "rename", "delete"]),
+		name: z.string(),
+		confirm_name: z.string(),
+		label: z.string(),
+	})
+	.strict();
 const FileBackupAction = z
 	.object({
 		operation: z.enum(["create", "verify", "delete", "restore"]),
@@ -463,6 +494,8 @@ export const fixtures = {
 	api_files_mods: FileMods,
 	api_files_toggle: FileToggle,
 	api_files_backups: FileBackups,
+	api_v6_backups: V6Backups,
+	api_v6_backup_action: V6BackupAction,
 	api_files_backup_action: FileBackupAction,
 	api_players: Roster,
 	api_player_action: Action,
@@ -481,6 +514,7 @@ export const fixtures = {
 	api_audit_event: ApiAuditEvent,
 	api_auth_login_request: ApiAuthLoginRequest,
 	api_auth_me: ApiAuthMe,
+	api_sessions: Sessions,
 	api_error: ApiError,
 	api_instance_action_request: ApiInstanceActionRequest,
 	api_instance_summary: ApiInstanceSummary,

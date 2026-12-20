@@ -18,13 +18,20 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
+	"tonimpanel/daemon/internal/contracts"
+	"unicode"
 
 	"golang.org/x/crypto/argon2"
 	_ "modernc.org/sqlite"
 )
 
-type Store struct{ DB *sql.DB }
+type Store struct {
+	DB      *sql.DB
+	mu      sync.Mutex
+	touched map[[32]byte]time.Time
+}
 
 var ErrAuth = errors.New("authentication failed")
 
@@ -76,7 +83,7 @@ func Open(dir string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db}, nil
+	return &Store{DB: db}, nil
 }
 func migrate(db *sql.DB) error {
 	tx, err := db.Begin()
@@ -139,7 +146,18 @@ PRAGMA user_version=3;`)
 		if _, err = tx.Exec(`ALTER TABLE instances ADD COLUMN adapter_hash BLOB; PRAGMA user_version=5;`); err != nil {
 			return err
 		}
+		fallthrough
 	case 5:
+		_, err = tx.Exec(`ALTER TABLE sessions ADD COLUMN id TEXT;
+ALTER TABLE sessions ADD COLUMN created_at TEXT;
+ALTER TABLE sessions ADD COLUMN last_active_at TEXT;
+ALTER TABLE sessions ADD COLUMN user_agent TEXT;
+UPDATE sessions SET id=lower(hex(randomblob(16))),created_at=strftime('%Y-%m-%dT%H:%M:%SZ',expires-43200,'unixepoch'),last_active_at=strftime('%Y-%m-%dT%H:%M:%SZ',max(expires-43200,idle-1800),'unixepoch'),user_agent='Unknown (legacy)';
+CREATE UNIQUE INDEX session_public_id ON sessions(id); PRAGMA user_version=6;`)
+		if err != nil {
+			return err
+		}
+	case 6:
 	default:
 		return errors.New("unsupported schema version")
 	}
@@ -176,11 +194,11 @@ func code(seed []byte, step int64) string {
 	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(sum[i:i+4])&0x7fffffff)%1000000)
 }
 
-const Lifetime = 12 * time.Hour
-const Idle = 30 * time.Minute
+const Lifetime = 90 * 24 * time.Hour
+const Idle = 30 * 24 * time.Hour
 
 func hash(token string) []byte { x := sha256.Sum256([]byte(token)); return x[:] }
-func (s *Store) Login(ctx context.Context, name, password, otp string, now time.Time) (string, error) {
+func (s *Store) Login(ctx context.Context, name, password, otp string, now time.Time, agents ...string) (string, error) {
 	var username string
 	var salt, stored, seed []byte
 	err := s.DB.QueryRowContext(ctx, "SELECT username,salt,digest,seed FROM owner WHERE id=1").Scan(&username, &salt, &stored, &seed)
@@ -224,7 +242,20 @@ func (s *Store) Login(ctx context.Context, name, password, otp string, now time.
 	if _, err = tx.Exec("DELETE FROM sessions WHERE expires<=? OR idle<=?", now.Unix(), now.Unix()); err != nil {
 		return "", err
 	}
-	if _, err = tx.Exec("INSERT INTO sessions VALUES(?,1,?,?)", hash(token), now.Add(Lifetime).Unix(), now.Add(Idle).Unix()); err != nil {
+	ua := ""
+	if len(agents) > 0 {
+		ua = strings.Map(func(r rune) rune {
+			if !unicode.IsPrint(r) {
+				return -1
+			}
+			return r
+		}, agents[0])
+		if u := []rune(ua); len(u) > 160 {
+			ua = string(u[:160])
+		}
+	}
+	stamp := now.UTC().Format(time.RFC3339)
+	if _, err = tx.Exec("INSERT INTO sessions VALUES(?,1,?,?,lower(hex(randomblob(16))),?,?,?)", hash(token), now.Add(Lifetime).Unix(), now.Add(Idle).Unix(), stamp, stamp, ua); err != nil {
 		return "", err
 	}
 	return token, tx.Commit()
@@ -244,6 +275,73 @@ func (s *Store) Trace(action, outcome string) error {
 }
 
 func (s *Store) Activity(token string, now time.Time) error {
-	_, err := s.DB.Exec("UPDATE sessions SET idle=min(expires,?) WHERE hash=? AND idle>? AND expires>? AND idle<expires AND idle<=?", now.Add(Idle).Unix(), hash(token), now.Unix(), now.Unix(), now.Add(Idle-5*time.Minute).Unix())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := sha256.Sum256([]byte(token))
+	if s.touched == nil {
+		s.touched = make(map[[32]byte]time.Time)
+	}
+	for key, t := range s.touched {
+		if now.Sub(t) >= 5*time.Minute {
+			delete(s.touched, key)
+		}
+	}
+	if _, ok := s.touched[k]; ok {
+		return nil
+	}
+	res, err := s.DB.Exec("UPDATE sessions SET idle=min(expires,?),last_active_at=? WHERE hash=? AND idle>? AND expires>? AND expires-unixepoch(created_at)>43200 AND (last_active_at=created_at OR unixepoch(last_active_at)<=?)", now.Add(Idle).Unix(), now.UTC().Format(time.RFC3339Nano), hash(token), now.Unix(), now.Unix(), now.Add(-5*time.Minute).Unix())
+	if err == nil {
+		if n, _ := res.RowsAffected(); n > 0 {
+			s.touched[k] = now
+		}
+	}
 	return err
+}
+func (s *Store) Sessions(token string, now time.Time) (contracts.Sessions, error) {
+	out := contracts.Sessions{Sessions: []contracts.Session{}}
+	rows, e := s.DB.Query("SELECT id,hash=?,created_at,last_active_at,expires,idle,user_agent FROM sessions WHERE expires>? AND idle>? ORDER BY last_active_at DESC", hash(token), now.Unix(), now.Unix())
+	if e != nil {
+		return out, e
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a contracts.Session
+		var x, y int64
+		if e = rows.Scan(&a.ID, &a.Current, &a.Created, &a.Active, &x, &y, &a.Agent); e != nil {
+			return out, e
+		}
+		a.Expires = time.Unix(x, 0).UTC().Format(time.RFC3339)
+		a.Idle = time.Unix(y, 0).UTC().Format(time.RFC3339)
+		out.Sessions = append(out.Sessions, a)
+	}
+	return out, rows.Err()
+}
+func (s *Store) Revoke(id string) error {
+	tx, e := s.DB.Begin()
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	r, e := tx.Exec("DELETE FROM sessions WHERE id=? OR ?='*'", id, id)
+	if e != nil {
+		return e
+	}
+	n, e := r.RowsAffected()
+	if e != nil {
+		return e
+	}
+	outcome := "success"
+	if n == 0 {
+		outcome = "failure"
+	}
+	if _, e = tx.Exec("INSERT INTO audit_logs(timestamp,action,summary,outcome) VALUES(?,?,?,?)", time.Now().UTC().Format(time.RFC3339Nano), "auth.revoke", "Session "+id, outcome); e != nil {
+		return e
+	}
+	if e = tx.Commit(); e != nil {
+		return e
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
