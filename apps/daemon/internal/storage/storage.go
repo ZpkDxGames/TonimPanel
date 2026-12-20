@@ -18,13 +18,20 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
+	"tonimpanel/daemon/internal/contracts"
+	"unicode"
 
 	"golang.org/x/crypto/argon2"
 	_ "modernc.org/sqlite"
 )
 
-type Store struct{ DB *sql.DB }
+type Store struct {
+	DB      *sql.DB
+	mu      sync.Mutex
+	touched map[[32]byte]time.Time
+}
 
 var ErrAuth = errors.New("authentication failed")
 
@@ -76,7 +83,7 @@ func Open(dir string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db}, nil
+	return &Store{DB: db}, nil
 }
 func migrate(db *sql.DB) error {
 	tx, err := db.Begin()
@@ -139,7 +146,18 @@ PRAGMA user_version=3;`)
 		if _, err = tx.Exec(`ALTER TABLE instances ADD COLUMN adapter_hash BLOB; PRAGMA user_version=5;`); err != nil {
 			return err
 		}
+		fallthrough
 	case 5:
+		_, err = tx.Exec(`ALTER TABLE sessions ADD COLUMN id TEXT;
+ALTER TABLE sessions ADD COLUMN created_at TEXT;
+ALTER TABLE sessions ADD COLUMN last_active_at TEXT;
+ALTER TABLE sessions ADD COLUMN user_agent TEXT;
+UPDATE sessions SET id=lower(hex(randomblob(16))),created_at=strftime('%Y-%m-%dT%H:%M:%SZ',expires-43200,'unixepoch'),last_active_at=strftime('%Y-%m-%dT%H:%M:%SZ',max(expires-43200,idle-1800),'unixepoch'),user_agent='Unknown (legacy)';
+CREATE UNIQUE INDEX session_public_id ON sessions(id); PRAGMA user_version=6;`)
+		if err != nil {
+			return err
+		}
+	case 6:
 	default:
 		return errors.New("unsupported schema version")
 	}
@@ -176,58 +194,100 @@ func code(seed []byte, step int64) string {
 	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(sum[i:i+4])&0x7fffffff)%1000000)
 }
 
-const Lifetime = 12 * time.Hour
-const Idle = 30 * time.Minute
+const Lifetime = 90 * 24 * time.Hour
+const Idle = 30 * 24 * time.Hour
 
 func hash(token string) []byte { x := sha256.Sum256([]byte(token)); return x[:] }
-func (s *Store) Login(ctx context.Context, name, password, otp string, now time.Time) (string, error) {
+func (s *Store) Login(ctx context.Context, name, password, otp string, now time.Time, agents ...string) (string, error) {
+	agent := ""
+	if len(agents) > 0 {
+		agent = agents[0]
+	}
+	token, _, err := s.LoginOwner(ctx, name, "", password, otp, now, agent)
+	return token, err
+}
+
+func (s *Store) verifyLocalOwner(ctx context.Context, name, alias, password, otp string, now time.Time, sessionBound bool) (string, int64, error) {
 	var username string
 	var salt, stored, seed []byte
 	err := s.DB.QueryRowContext(ctx, "SELECT username,salt,digest,seed FROM owner WHERE id=1").Scan(&username, &salt, &stored, &seed)
 	if err != nil {
-		return "", ErrAuth
+		return "", 0, ErrAuth
 	}
 	valid := subtle.ConstantTimeCompare(digest([]byte(password), salt), stored)
-	if valid != 1 || name != username {
-		return "", ErrAuth
+	if valid != 1 || (!sessionBound && name != username && (alias == "" || !strings.EqualFold(strings.TrimSpace(name), alias))) {
+		return "", 0, ErrAuth
 	}
 	step := now.Unix() / 30
-	accepted := int64(-1)
 	for _, offset := range []int64{0, -1, 1} {
 		n := step + offset
 		if hmac.Equal([]byte(code(seed, n)), []byte(otp)) {
-			accepted = n
-			break
+			return username, n, nil
 		}
 	}
-	if accepted < 0 {
-		return "", ErrAuth
+	return "", 0, ErrAuth
+}
+
+// LoginOwner optionally accepts the configured email alias but always returns
+// the established internal operator username, never the submitted identifier.
+func (s *Store) LoginOwner(ctx context.Context, name, alias, password, otp string, now time.Time, agent string) (string, string, error) {
+	username, step, err := s.verifyLocalOwner(ctx, name, alias, password, otp, now, false)
+	if err != nil {
+		return "", "", err
 	}
-	raw := make([]byte, 32)
-	if _, err = rand.Read(raw); err != nil {
-		return "", err
-	}
-	token := hex.EncodeToString(raw)
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer tx.Rollback()
-	r, err := tx.Exec("UPDATE owner SET last_step=? WHERE id=1 AND last_step<?", accepted, accepted)
+	if err = consumeOwnerStep(tx, step); err != nil {
+		return "", "", err
+	}
+	token, err := issueOwnerSession(tx, now, agent)
 	if err != nil {
-		return "", err
+		return "", "", err
+	}
+	return token, username, tx.Commit()
+}
+
+func consumeOwnerStep(tx *sql.Tx, step int64) error {
+	r, err := tx.Exec("UPDATE owner SET last_step=? WHERE id=1 AND last_step<?", step, step)
+	if err != nil {
+		return err
 	}
 	count, err := r.RowsAffected()
 	if err != nil || count != 1 {
-		return "", ErrAuth
+		return ErrAuth
 	}
-	if _, err = tx.Exec("DELETE FROM sessions WHERE expires<=? OR idle<=?", now.Unix(), now.Unix()); err != nil {
+	return nil
+}
+
+func issueOwnerSession(tx *sql.Tx, now time.Time, agent string) (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
 		return "", err
 	}
-	if _, err = tx.Exec("INSERT INTO sessions VALUES(?,1,?,?)", hash(token), now.Add(Lifetime).Unix(), now.Add(Idle).Unix()); err != nil {
+	token := hex.EncodeToString(raw)
+	if _, err := tx.Exec("DELETE FROM sessions WHERE expires<=? OR idle<=?", now.Unix(), now.Unix()); err != nil {
 		return "", err
 	}
-	return token, tx.Commit()
+	ua := ""
+	if agent != "" {
+		ua = strings.Map(func(r rune) rune {
+			if !unicode.IsPrint(r) {
+				return -1
+			}
+			return r
+		}, agent)
+		if u := []rune(ua); len(u) > 160 {
+			ua = string(u[:160])
+		}
+	}
+	stamp := now.UTC().Format(time.RFC3339)
+	if _, err := tx.Exec("INSERT INTO sessions VALUES(?,1,?,?,lower(hex(randomblob(16))),?,?,?)", hash(token), now.Add(Lifetime).Unix(), now.Add(Idle).Unix(), stamp, stamp, ua); err != nil {
+		return "", err
+	}
+	return token, nil
 }
 func (s *Store) Identity(token string, now time.Time) (string, error) {
 	var name string
@@ -244,6 +304,73 @@ func (s *Store) Trace(action, outcome string) error {
 }
 
 func (s *Store) Activity(token string, now time.Time) error {
-	_, err := s.DB.Exec("UPDATE sessions SET idle=min(expires,?) WHERE hash=? AND idle>? AND expires>? AND idle<expires AND idle<=?", now.Add(Idle).Unix(), hash(token), now.Unix(), now.Unix(), now.Add(Idle-5*time.Minute).Unix())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := sha256.Sum256([]byte(token))
+	if s.touched == nil {
+		s.touched = make(map[[32]byte]time.Time)
+	}
+	for key, t := range s.touched {
+		if now.Sub(t) >= 5*time.Minute {
+			delete(s.touched, key)
+		}
+	}
+	if _, ok := s.touched[k]; ok {
+		return nil
+	}
+	res, err := s.DB.Exec("UPDATE sessions SET idle=min(expires,?),last_active_at=? WHERE hash=? AND idle>? AND expires>? AND expires-unixepoch(created_at)>43200 AND (last_active_at=created_at OR unixepoch(last_active_at)<=?)", now.Add(Idle).Unix(), now.UTC().Format(time.RFC3339Nano), hash(token), now.Unix(), now.Unix(), now.Add(-5*time.Minute).Unix())
+	if err == nil {
+		if n, _ := res.RowsAffected(); n > 0 {
+			s.touched[k] = now
+		}
+	}
 	return err
+}
+func (s *Store) Sessions(token string, now time.Time) (contracts.Sessions, error) {
+	out := contracts.Sessions{Sessions: []contracts.Session{}}
+	rows, e := s.DB.Query("SELECT id,hash=?,created_at,last_active_at,expires,idle,user_agent FROM sessions WHERE expires>? AND idle>? ORDER BY last_active_at DESC", hash(token), now.Unix(), now.Unix())
+	if e != nil {
+		return out, e
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a contracts.Session
+		var x, y int64
+		if e = rows.Scan(&a.ID, &a.Current, &a.Created, &a.Active, &x, &y, &a.Agent); e != nil {
+			return out, e
+		}
+		a.Expires = time.Unix(x, 0).UTC().Format(time.RFC3339)
+		a.Idle = time.Unix(y, 0).UTC().Format(time.RFC3339)
+		out.Sessions = append(out.Sessions, a)
+	}
+	return out, rows.Err()
+}
+func (s *Store) Revoke(id string) error {
+	tx, e := s.DB.Begin()
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	r, e := tx.Exec("DELETE FROM sessions WHERE id=? OR ?='*'", id, id)
+	if e != nil {
+		return e
+	}
+	n, e := r.RowsAffected()
+	if e != nil {
+		return e
+	}
+	outcome := "success"
+	if n == 0 {
+		outcome = "failure"
+	}
+	if _, e = tx.Exec("INSERT INTO audit_logs(timestamp,action,summary,outcome) VALUES(?,?,?,?)", time.Now().UTC().Format(time.RFC3339Nano), "auth.revoke", "Session "+id, outcome); e != nil {
+		return e
+	}
+	if e = tx.Commit(); e != nil {
+		return e
+	}
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }

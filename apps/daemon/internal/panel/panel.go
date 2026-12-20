@@ -2,6 +2,8 @@ package panel
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -14,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"tonimpanel/daemon/internal/chat"
 	"tonimpanel/daemon/internal/contracts"
 	"tonimpanel/daemon/internal/instances"
 	"tonimpanel/daemon/internal/storage"
@@ -21,19 +24,24 @@ import (
 )
 
 type Panel struct {
-	Instances *instances.Manager
-	JavaPath  string
-	Console   ConsoleSource
-	Hub       telemetry.Hub
-	Telemetry *telemetry.Service
-	db        *storage.Store
-	origin    string
-	secure    bool
-	hostname  string
-	start     time.Time
-	mu        sync.Mutex
-	attempts  []time.Time
-	static    http.Handler
+	Chat         *chat.Service
+	CPUFootprint *instances.CPUFootprintSampler
+	Instances    *instances.Manager
+	Storage      *instances.StorageSampler
+	JavaPath     string
+	Console      ConsoleSource
+	Hub          telemetry.Hub
+	Telemetry    *telemetry.Service
+	db           *storage.Store
+	origin       string
+	secure       bool
+	hostname     string
+	start        time.Time
+	mu           sync.Mutex
+	attempts     []time.Time
+	google       *googleAuth
+	googleAlias  string
+	static       http.Handler
 }
 
 func New(db *storage.Store, origin string, local, secure bool, static http.Handler) (*Panel, error) {
@@ -96,7 +104,7 @@ func (p *Panel) login(w http.ResponseWriter, r *http.Request, now time.Time) {
 		reject(w, 400)
 		return
 	}
-	token, err := p.db.Login(r.Context(), in.Username, in.Password, in.Totp, now)
+	token, username, err := p.db.LoginOwner(r.Context(), in.Username, p.googleAlias, in.Password, in.Totp, now, r.UserAgent())
 	if err != nil {
 		p.trace("auth.login", "failure")
 		reject(w, 401)
@@ -104,7 +112,7 @@ func (p *Panel) login(w http.ResponseWriter, r *http.Request, now time.Time) {
 	}
 	p.trace("auth.login", "success")
 	p.cookie(w, token, int(storage.Lifetime.Seconds()), now.Add(storage.Lifetime))
-	output(w, 200, contracts.ApiAuthMe{Username: in.Username})
+	output(w, 200, contracts.ApiAuthMe{Username: username})
 }
 func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -127,6 +135,15 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	instancePath := path == "/api/instances" || strings.HasPrefix(path, "/api/instances/")
 	deadlinePath := path
+	if path == "/api/chat" || strings.HasPrefix(path, "/api/chat/") {
+		deadlinePath = "/api/auth/me"
+	}
+	if strings.HasPrefix(path, "/api/auth/google/") {
+		deadlinePath = "/api/auth/login"
+	}
+	if strings.HasPrefix(path, "/api/auth/sessions") {
+		deadlinePath = "/api/auth/me"
+	}
 	if instancePath {
 		deadlinePath = "/api/instances"
 		if longTransfer(r) {
@@ -139,7 +156,7 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch deadlinePath {
-	case "/api/instances", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/shell/health", "/api/auth/activity", "/api/vps/telemetry/history", "/api/vps/telemetry/latest", "/api/vps/telemetry/cpu-trend":
+	case googleAvatarPath, "/api/instances", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/shell/health", "/api/auth/activity", "/api/vps/telemetry/history", "/api/vps/telemetry/latest", "/api/vps/telemetry/cpu-trend", "/api/vps/instances/runtime", "/api/vps/instances/storage", "/api/vps/instances/cpu-footprint":
 		ctl := http.NewResponseController(w)
 		ctl.SetReadDeadline(time.Now().Add(15 * time.Second))
 		ctl.SetWriteDeadline(time.Now().Add(20 * time.Second))
@@ -149,6 +166,28 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	if path == "/api/auth/login" && r.Method == "POST" {
 		p.login(w, r, now)
+		return
+	}
+	switch {
+	case path == "/api/auth/options" && r.Method == http.MethodGet:
+		if !p.passiveGoogleOrigin(r) {
+			reject(w, http.StatusForbidden)
+			return
+		}
+		p.googleOptions(w, r)
+		return
+	case path == "/api/auth/google/start" && r.Method == http.MethodGet:
+		if !p.passiveGoogleOrigin(r) {
+			reject(w, http.StatusForbidden)
+			return
+		}
+		p.googleStart(w, r, now, nil)
+		return
+	case path == googleCallback && r.Method == http.MethodGet:
+		p.googleFinish(w, r, now)
+		return
+	case path == "/api/auth/google/link" && r.Method == http.MethodPost:
+		p.beginGoogleLink(w, r, now)
 		return
 	}
 	api := path == "/api" || strings.HasPrefix(path, "/api/")
@@ -192,6 +231,98 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch {
+	case path == "/api/vps/instances/runtime" && r.Method == "GET" && p.Instances != nil:
+		output(w, 200, p.Instances.RuntimeTelemetry(now))
+	case path == "/api/vps/instances/cpu-footprint" && r.Method == http.MethodGet:
+		if p.CPUFootprint == nil {
+			reject(w, 503)
+			return
+		}
+		output(w, 200, p.CPUFootprint.View(time.Now()))
+	case path == "/api/vps/instances/storage" && r.Method == "GET":
+		if p.Storage == nil {
+			reject(w, 503)
+			return
+		}
+		output(w, 200, p.Storage.View(time.Now()))
+	case path == "/api/chat" && r.Method == http.MethodGet:
+		if p.Chat == nil {
+			output(w, 200, chat.EmptyView())
+		} else {
+			output(w, 200, p.Chat.View(now, sha256.Sum256([]byte(c.Value))))
+		}
+	case path == "/api/chat" && r.Method == http.MethodPost:
+		if p.Chat == nil {
+			reject(w, 503)
+			return
+		}
+		if r.Header.Get("Content-Type") != "application/json" {
+			reject(w, 400)
+			return
+		}
+		message, status := p.Chat.BrowserSend(http.MaxBytesReader(w, r.Body, 8192), username, sha256.Sum256([]byte(c.Value)), now)
+		if status != 202 {
+			reject(w, status)
+			return
+		}
+		output(w, status, message)
+	case path == "/api/chat/history" && r.Method == http.MethodDelete:
+		if p.Chat == nil {
+			reject(w, 503)
+			return
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128))
+		decoder.DisallowUnknownFields()
+		var request struct {
+			Confirm bool `json:"confirm"`
+		}
+		if r.Header.Get("Content-Type") != "application/json" || r.URL.RawPath != "" || r.URL.RawQuery != "" ||
+			decoder.Decode(&request) != nil || decoder.Decode(new(any)) != io.EOF || !request.Confirm {
+			reject(w, 400)
+			return
+		}
+		cleared := p.Chat.Clear(now)
+		if _, err := p.db.DB.Exec("INSERT INTO audit_logs(timestamp,action,summary,outcome) VALUES(?,?,?,?)", now.UTC().Format(time.RFC3339Nano), "chat.history.clear", "Cleared dashboard chat history", "success"); err != nil {
+			log.Print("chat history audit write failed")
+		}
+		output(w, 200, struct {
+			Cleared int `json:"cleared"`
+		}{Cleared: cleared})
+	case strings.HasPrefix(path, "/api/chat/") && strings.HasSuffix(path, "/retry") && r.Method == http.MethodPost:
+		if p.Chat == nil {
+			reject(w, 503)
+			return
+		}
+		id := strings.TrimSuffix(strings.TrimPrefix(path, "/api/chat/"), "/retry")
+		body, bodyErr := io.ReadAll(http.MaxBytesReader(w, r.Body, 1))
+		if len(id) != 26 || strings.Contains(id, "/") || r.URL.RawPath != "" || r.URL.RawQuery != "" || len(body) != 0 || bodyErr != nil {
+			reject(w, 400)
+			return
+		}
+		message, status := p.Chat.Retry(id, sha256.Sum256([]byte(c.Value)), now)
+		if status != 202 {
+			reject(w, status)
+			return
+		}
+		// Only opaque operation metadata; the source and owner/session details are never logged.
+		if _, err := p.db.DB.Exec("INSERT INTO audit_logs(timestamp,action,summary,outcome) VALUES(?,?,?,?)", now.UTC().Format(time.RFC3339Nano), "chat.retry", "Requested retry for chat message "+id, "accepted"); err != nil {
+			log.Print("chat retry audit write failed")
+		}
+		output(w, status, message)
+	case strings.HasPrefix(path, "/api/chat/avatar/") && r.Method == http.MethodGet:
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		if p.Chat == nil || r.URL.RawQuery != "" || r.URL.RawPath != "" {
+			reject(w, 404)
+			return
+		}
+		data, err := p.Chat.Skin(r.Context(), strings.TrimPrefix(path, "/api/chat/avatar/"), now)
+		if err != nil {
+			reject(w, 404)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(data)
 	case path == "/api/audit" && r.Method == "GET":
 		p.audit(w, r)
 	case path == "/api/vps/telemetry/cpu-trend" && r.Method == "GET" && p.Telemetry != nil:
@@ -234,6 +365,38 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(204)
+	case path == "/api/auth/sessions" && r.Method == "GET":
+		list, e := p.db.Sessions(c.Value, now)
+		if e != nil {
+			reject(w, 500)
+			return
+		}
+		output(w, 200, list)
+	case path == "/api/auth/sessions/revoke-all" && r.Method == "POST", strings.HasPrefix(path, "/api/auth/sessions/") && r.Method == "DELETE":
+		id := strings.TrimPrefix(path, "/api/auth/sessions/")
+		if r.Method == "POST" {
+			id = "*"
+		} else if len(id) != 32 || strings.Trim(id, "0123456789abcdef") != "" {
+			reject(w, 400)
+			return
+		}
+		if e := p.db.Revoke(id); e != nil {
+			if e == sql.ErrNoRows {
+				reject(w, 404)
+			} else {
+				reject(w, 500)
+			}
+			return
+		}
+		if _, e := p.db.Identity(c.Value, now); e != nil {
+			p.cookie(w, "", -1, time.Unix(1, 0))
+		} else if p.db.Activity(c.Value, now) != nil {
+			reject(w, 500)
+			return
+		}
+		w.WriteHeader(204)
+	case path == googleAvatarPath && r.Method == http.MethodGet:
+		p.ownerAvatar(w, r)
 	case path == "/api/auth/me" && r.Method == "GET":
 		output(w, 200, contracts.ApiAuthMe{Username: username})
 	case path == "/api/auth/logout" && r.Method == "POST":
@@ -245,7 +408,7 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.cookie(w, "", -1, time.Unix(1, 0))
 		w.WriteHeader(204)
 	case path == "/api/shell/health" && r.Method == "GET":
-		output(w, 200, contracts.ApiShellHealth{Status: "running", Hostname: p.hostname, Version: "0.1.0", UptimeSeconds: uint64(now.Sub(p.start).Seconds())})
+		output(w, 200, contracts.ApiShellHealth{Status: "running", Hostname: p.hostname, Version: "0.2.0", UptimeSeconds: uint64(now.Sub(p.start).Seconds())})
 	default:
 		reject(w, 404)
 	}

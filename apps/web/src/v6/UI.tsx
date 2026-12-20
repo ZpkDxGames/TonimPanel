@@ -1,0 +1,500 @@
+import { formatRate, usageBand } from './telemetry';
+import { ServerIcon } from './InstanceOptions';
+import { PlayerSkin } from './PlayerSkin';
+import { useInstanceMenu, useEventMenu } from './Operations';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import * as Menu from '@radix-ui/react-dropdown-menu';
+import { Icon } from './Icon';
+import { eventTarget, ago, fmt, states, resourceWarnings, type SampledInstance } from './model';
+import type { Event, Status } from './fixtures';
+import { clamp } from './orbit-chart-math';
+
+export const tone = (id: string) => ({ '--tone': 'var(--' + id + ')' }) as CSSProperties;
+export function PageHeader({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="page-head">
+      <div>
+        <h1>{title}</h1>
+        <p>{subtitle}</p>
+      </div>
+      <div className="context">{children}</div>
+    </div>
+  );
+}
+export function StatusPill({ state }: { state: Status }) {
+  return (
+    <span
+      data-tip={states[state] + ' · Reported process status'}
+      className={'badge ' + (state === 'online' ? 'good' : state === 'crashed' ? 'bad' : 'warn')}
+    >
+      <i className="dot" />
+      {states[state]}
+    </span>
+  );
+}
+export function SegmentedControl<T extends string | number>({
+  label,
+  icons,
+  options,
+  value,
+  change,
+}: {
+  label: string;
+  icons?: readonly string[];
+  options: readonly (readonly [T, string])[];
+  value: T;
+  change: (value: T) => void;
+}) {
+  const index = options.findIndex(([key]) => key === value);
+  return (
+    <div
+      role="radiogroup"
+      className="segments"
+      aria-label={label}
+      style={{ '--n': options.length, '--i': index } as CSSProperties}
+      onKeyDown={(e) => {
+        const n = options.length;
+        const next = (
+          {
+            ArrowLeft: index + n - 1,
+            ArrowRight: index + 1,
+            ArrowUp: index + n - 1,
+            ArrowDown: index + 1,
+            Home: 0,
+            End: n - 1,
+          } as Record<string, number>
+        )[e.key];
+        if (next === undefined) return;
+        e.preventDefault();
+        const target=options[next % n];if(!target)return;change(target[0]);
+        e.currentTarget.querySelectorAll('button')[next % n]?.focus();
+      }}
+    >
+      {options.map(([key, text], i) => (
+        // biome-ignore lint/a11y/useSemanticElements: Custom segmented buttons implement the full radio keyboard semantics in the group.
+        <button type="button"
+          key={key}
+          role="radio"
+          tabIndex={key === value ? 0 : -1}
+          aria-checked={key === value}
+          onClick={() => change(key)}
+        >
+          {icons && <Icon name={icons[i]??'settings'} size={17} />} {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+export function Picker({
+  label,
+  items,
+  value,
+  change,
+  disabled = false,
+}: {
+  label: string;
+  items: ReadonlyArray<readonly string[]>;
+  value: string;
+  change: (key: string) => void;
+  disabled?: boolean;
+}) {
+  const title = items.find(([id]) => id === value)?.[1];
+  return (
+    <Menu.Root modal={false}>
+      <Menu.Trigger type="button" aria-label={title ? `${label}, ${title}` : label} className="button picker" disabled={disabled}>
+        {title}
+        <Icon name="chevron" size={14} />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content align="end" collisionPadding={10} sideOffset={6} className="glass menu">
+          <Menu.Label>{label}</Menu.Label>
+          <Menu.RadioGroup value={value} onValueChange={change}>
+            {items.map(([id, text]) => id?(
+              <Menu.RadioItem value={id} key={id}>
+                {text}
+                <Menu.ItemIndicator>
+                  <Icon name="check" size={16} />
+                </Menu.ItemIndicator>
+              </Menu.RadioItem>
+            ):null)}
+          </Menu.RadioGroup>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+export function Modal({
+  title,
+  kind = '',
+  dismiss,
+  children,
+}: {
+  title: string;
+  kind?: string;
+  dismiss: () => void;
+  children: (close: () => void) => ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [closing, setClosing] = useState(false);
+  useLayoutEffect(() => {
+    const el=dialog.current,trigger=document.activeElement;
+    if(!el)return;
+    el.showModal();
+    el.querySelector<HTMLElement>('[data-first]')?.focus();
+    return () => {
+      el.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected)
+        trigger.focus({ preventScroll: true });
+    };
+  }, []);
+  function close() {
+    const el=dialog.current;
+    if (
+      !el||getComputedStyle(el).animationDuration === '0s' ||
+      matchMedia('(prefers-reduced-motion:reduce)').matches ||
+      document.documentElement.dataset.motion === 'off'
+    )
+      dismiss();
+    else setClosing(true);
+  }
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Native dialog Escape is handled by onCancel; this click only handles backdrop pointer dismissal.
+    <dialog
+      ref={dialog}
+      aria-label={title}
+      className={'glass ' + kind}
+      data-close={closing}
+      onAnimationEnd={(e) => {
+        if (closing && e.animationName === 'leave') dismiss();
+      }}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+    >
+      <div className="modal-body">
+        <div className="row">
+          <h2>{title}</h2>
+          <button type="button" className="square" aria-label="Close" onClick={close}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+        {children(close)}
+      </div>
+    </dialog>
+  );
+}
+export function Traffic({ received, sent }: { received: number | null; sent: number | null }) {
+  return (
+    <span className="traffic">
+      <span role="img" data-tip="Received" aria-label={'Received ' + formatRate(received)}>
+        <Icon name="received" size={16} />
+        {formatRate(received)}
+      </span>
+      <span role="img" data-tip="Sent" aria-label={'Sent ' + formatRate(sent)}>
+        <Icon name="sent" size={16} />
+        {formatRate(sent)}
+      </span>
+    </span>
+  );
+}
+export function Bar({
+  value,
+  limit,
+  second = 0,
+}: {
+  value: number;
+  limit: number;
+  second?: number;
+}) {
+  if(!Number.isFinite(value)||!Number.isFinite(limit)||limit<=0)return <div className="meter" aria-hidden="true"/>;
+  return (
+    <div className="meter" aria-hidden="true">
+      <i style={{ width: clamp((value / (limit || 1)) * 100, 0, 100) + '%' }} />
+      <i style={{ width: clamp((second / (limit || 1)) * 100, 0, 100) + '%' }} />
+    </div>
+  );
+}
+export function Readout({
+  label,
+  children,
+  band,
+}: {
+  label: string;
+  children: ReactNode;
+  band?: ReturnType<typeof usageBand>;
+}) {
+  return (
+    <div className="readout" data-tip={label} data-usage={band}>
+      <small>{label}</small>
+      <b>{children}</b>
+    </div>
+  );
+}
+export function InstanceStatus({ s }: { s: SampledInstance }) {
+  const warnings = s.state === 'offline' ? [] : resourceWarnings(s);
+  return warnings.length ? (
+    <output
+      className="badge resource-warning"
+      data-tip={warnings.join(', ') + ' at 91% or above · ' + states[s.state]}
+    >
+      <i className="dot" />
+      Warning
+    </output>
+  ) : (
+    <StatusPill state={s.state} />
+  );
+}
+/** Keep missing telemetry as compact as the preview without removing its spoken meaning. */
+export function CompactMetric({value, unit = '', digits = 0}: {
+  value: number | null | undefined; unit?: string; digits?: number;
+}) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? fmt(value,unit,digits)
+    : <><span aria-hidden="true">—</span><span className="visually-hidden">Not available</span></>;
+}
+export function instanceRole(s: SampledInstance) {
+  if (s.proxy) return 'velocity';
+  if (/^(smp|survival|tonimsmp)$/i.test(s.id)) return 'survival';
+  if (/^(towny|tonimtowny)$/i.test(s.id)) return 'towny';
+  if (/^(lobby|tonimlobby)$/i.test(s.id)) return 'lobby';
+  return 'accent';
+}
+export function Identity({ s }: { s: SampledInstance }) {
+  return (
+    <div className="identity">
+      <span className="tile">
+        <ServerIcon server={{...s, artwork:s.artwork ?? (instanceRole(s) === 'accent' ? 'server' : instanceRole(s))}} size={19} />
+      </span>
+      <div>
+        <h3>{s.name}</h3>
+        <small>
+          {s.software} {s.version}
+        </small>
+      </div>
+      <InstanceStatus s={s} />
+    </div>
+  );
+}
+export function RAM({ s }: { s: SampledInstance }) {
+  return (
+    <div className="memory" data-usage={usageBand(s.memory, s.allocated ?? 0)}>
+      <div className="row">
+        <small>RAM</small>
+        <b>
+          <CompactMetric value={s.memory} digits={1}/> / <CompactMetric value={s.allocated} digits={1} unit=" GiB"/>
+        </b>
+      </div>
+      {s.memory != null && Number.isFinite(s.memory) && s.allocated != null && s.allocated > 0 ? <Bar value={s.memory} limit={s.allocated}/> : <div className="meter" aria-hidden="true"/>}
+    </div>
+  );
+}
+export function InstanceCard({
+  s,
+  selected,
+  select,
+}: {
+  s: SampledInstance;
+  selected?: boolean;
+  select?: () => void;
+}) {
+  const href = '#server/' + s.id;
+  const actions = useInstanceMenu(s);
+  return (
+    <article {...actions} className="panel instance" style={tone(instanceRole(s))} data-selected={selected}>
+      {select ? (
+        <button type="button"
+          className="cover"
+          onDoubleClick={() => {
+            location.hash = href;
+          }}
+          data-tip="Double-click to open · Right-click for actions"
+          aria-label={'Select ' + s.name}
+          aria-pressed={selected}
+          onClick={select}
+        />
+      ) : (
+        <a
+          className="cover"
+          data-tip={states[s.state] + ' · Right-click for instance actions'}
+          aria-label={'View ' + s.name}
+          href={href}
+        ><span className="visually-hidden">View {s.name}</span></a>
+      )}
+      <Identity s={s} />
+      <div className="stats">
+        <Readout label={s.proxy?'Advertised slots':'Players'}><CompactMetric value={s.players}/>/<CompactMetric value={s.capacity}/></Readout>
+        <Readout label={s.proxy ? 'VPS-to-proxy RTT' : 'TPS · MSPT'}>
+          {s.proxy ? (
+            <span className={s.state === 'degraded' ? 'warn' : undefined}><CompactMetric value={s.ping} digits={2} unit=" ms"/></span>
+          ) : (
+            <><CompactMetric value={s.tps} digits={1}/> · <CompactMetric value={s.mspt} unit="ms"/></>
+          )}
+        </Readout>
+        <Readout label="CPU" band={usageBand(s.cpu)}>
+          <CompactMetric value={s.cpu} unit="%"/>
+        </Readout>
+      </div>
+      <div className="bottom">
+        <RAM s={s} />
+        <a
+          href={href + '/console'}
+          className="square"
+          data-tip={'Console · ' + s.name}
+          aria-label={s.name + ' console'}
+        >
+          <Icon name="console" size={17} />
+        </a>
+        <a
+          className="square"
+          href={href}
+          data-tip={'Inspect ' + s.name}
+          aria-label={'Inspect ' + s.name}
+        >
+          <Icon name="up" size={17} />
+        </a>
+      </div>
+    </article>
+  );
+}
+export function Signal({ event: e }: { event: Event }) {
+  if (e.actor) return <PlayerSkin player={{ name: e.actor }} headOnly />;
+  return (
+    <span className={'signal ' + e.level}>
+      <Icon
+        name={e.level === 'warn' ? 'warning' : e.level === 'good' ? 'check' : 'activity'}
+        size={16}
+      />
+    </span>
+  );
+}
+export function EventRow({ event: e, brief = false }: { event: Event; brief?: boolean }) {
+  const menu = useEventMenu();
+  return (
+    <a
+      {...menu(e)}
+      data-tip={e.message}
+      className="event"
+      href={brief ? eventTarget(e.serverId) + '/events' : eventTarget(e.serverId)}
+    >
+      <Signal event={e} />
+      <span>{e.title}</span>
+      {!brief && <small>{ago(e.at)}</small>}
+    </a>
+  );
+}
+
+type PromptOptions = {
+  title: string;
+  detail: string;
+  accept: string;
+  input?: string;
+  exactInput?: boolean;
+  initial?: string;
+  danger?: boolean;
+};
+type PromptRequest = PromptOptions & { resolve: (answer: string | null) => void };
+const PromptContext = createContext<(config: PromptOptions) => Promise<string | null>>(
+  async () => null,
+);
+export const usePrompt = () => useContext(PromptContext);
+function PromptDialog({
+  request,
+  finish,
+}: {
+  request: PromptRequest;
+  finish: (result: string | null) => void;
+}) {
+  const [text, set] = useState(request.initial ?? '');
+  return (
+    <Modal title={request.title} dismiss={() => finish(null)}>
+      {(close) => (
+        <form
+          className="prompt-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!request.input || text.trim()) finish(request.input ? (request.exactInput?text:text.trim()) : 'yes');
+          }}
+        >
+          <p>{request.detail}</p>
+          {request.input && (
+            <label>
+              {request.input}
+              <span className="field">
+                <input
+                  data-first
+                  value={text}
+                  maxLength={100}
+                  onChange={(e) => set(e.target.value)}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </span>
+            </label>
+          )}
+          <div className="actions">
+            <button
+              type="button"
+              data-first={request.input ? undefined : true}
+              className="button"
+              onClick={close}
+            >
+              Cancel
+            </button>
+            <button type="submit"
+              className={request.danger ? 'button danger' : 'primary'}
+              disabled={!!request.input && !text.trim()}
+            >
+              {request.accept}
+            </button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  );
+}
+export function PromptProvider({ children }: { children: ReactNode }) {
+  const [request, set] = useState<PromptRequest | null>(null);
+  const ask = useCallback(
+    (config: PromptOptions) => new Promise<string | null>((resolve) => set({ ...config, resolve })),
+    [],
+  );
+  function finish(value: string | null) {
+    request?.resolve(value);
+    set(null);
+  }
+  useEffect(() => {
+    const cancel = () => {
+      request?.resolve(null);
+      set(null);
+    };
+    window.addEventListener('hashchange', cancel);
+    return () => window.removeEventListener('hashchange', cancel);
+  }, [request]);
+  return (
+    <PromptContext.Provider value={ask}>
+      {children}
+      {request && <PromptDialog request={request} finish={finish} />}
+    </PromptContext.Provider>
+  );
+}

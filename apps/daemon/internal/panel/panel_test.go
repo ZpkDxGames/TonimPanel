@@ -70,6 +70,9 @@ func TestBoundaries(t *testing.T) {
 	if !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.MaxAge <= 0 {
 		t.Fatal("cookie flags")
 	}
+	check("GET", "/api/auth/sessions", "", "same-origin", 200)
+	check("DELETE", "/api/auth/sessions/*", origin, "same-origin", 400)
+	check("POST", "/api/auth/sessions/revoke-all", "", "same-origin", 403)
 	var before, after int64
 	if _, err := db.DB.Exec("UPDATE sessions SET idle=?", time.Now().Add(time.Minute).Unix()); err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+	"tonimpanel/daemon/internal/chat"
 	"tonimpanel/daemon/internal/instances"
 	"tonimpanel/daemon/internal/panel"
 	"tonimpanel/daemon/internal/storage"
@@ -70,6 +71,24 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		google := panel.GoogleConfig{
+			ClientID:        os.Getenv("PANEL_GOOGLE_CLIENT_ID"),
+			OwnerEmail:      os.Getenv("PANEL_GOOGLE_OWNER_EMAIL"),
+			OwnerLoginEmail: os.Getenv("PANEL_OWNER_LOGIN_EMAIL"),
+			OwnerSubject:    os.Getenv("PANEL_GOOGLE_OWNER_SUBJECT"),
+		}
+		var googleSecretErr error
+		if google.ClientID != "" {
+			google.ClientSecret, googleSecretErr = configuredGoogleSecret()
+		}
+		if googleSecretErr != nil {
+			// A bad credential file must not block daemon startup or local login,
+			// and must not silently fall back to another Google credential source.
+			google.ClientID, google.OwnerSubject = "", ""
+		}
+		if err := handler.ConfigureGoogle(google); err != nil || googleSecretErr != nil {
+			fmt.Fprintln(os.Stderr, "Google owner sign-in disabled; local sign-in remains available")
+		}
 		if root := os.Getenv("PANEL_INSTANCES_DIR"); root != "" {
 			layout, err := instances.OpenLayout(root)
 			if err != nil {
@@ -91,6 +110,10 @@ func run() error {
 					fmt.Fprintln(os.Stderr, "Instance shutdown deadline expired")
 				}
 			}()
+			handler.Storage = instances.StartStorageSampler(manager)
+			defer handler.Storage.Close()
+			handler.CPUFootprint = instances.StartCPUFootprintSampler(manager)
+			defer handler.CPUFootprint.Close()
 		}
 		if port := os.Getenv("PANEL_ADAPTER_PORT"); port != "" {
 			if handler.Instances == nil {
@@ -101,6 +124,24 @@ func run() error {
 				return e
 			}
 			defer bridge.Close()
+		}
+		if file, port := os.Getenv("PANEL_CHAT_CONFIG_FILE"), os.Getenv("PANEL_CHAT_PORT"); file != "" || port != "" {
+			cfg, err := chat.LoadConfig(file)
+			if err == nil {
+				var gateway *chat.Service
+				gateway, err = chat.New(cfg)
+				if err == nil {
+					var bridge *http.Server
+					bridge, err = gateway.Listen(port)
+					if err == nil {
+						handler.Chat = gateway
+						defer bridge.Close()
+					}
+				}
+			}
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "PlexonChats gateway unavailable; dashboard chat remains disabled")
+			}
 		}
 		server := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
 		svc := &telemetry.Service{DB: db.DB, Publish: handler.Hub.Publish}

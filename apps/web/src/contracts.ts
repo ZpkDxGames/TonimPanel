@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// The production proxy forbids eval. Zod validates without its optional JIT.
+z.config({ jitless: true });
+
 const timestamp = z
 	.string()
 	.datetime()
@@ -24,6 +27,23 @@ export const ApiAuthLoginRequest = z
 	})
 	.strict();
 
+export const Sessions = z
+	.object({
+		sessions: z.array(
+			z
+				.object({
+					id: z.string().regex(/^[0-9a-f]{32}$/),
+					current: z.boolean(),
+					created_at: timestamp,
+					last_active_at: timestamp,
+					expires_at: timestamp,
+					idle_expires_at: timestamp,
+					user_agent: z.string().refine((v) => Array.from(v).length <= 160),
+				})
+				.strict(),
+		),
+	})
+	.strict();
 export const ApiAuthMe = z
 	.object({
 		username: z.string(),
@@ -432,6 +452,20 @@ export const FileBackups = z
 		),
 	})
 	.strict();
+export const V6Backups = FileBackups.extend({
+	items: z.array(
+		FileBackups.shape.items.element.extend({ label: z.string() }).strict(),
+	),
+	vault: z.string(),
+}).strict();
+export const V6BackupAction = z
+	.object({
+		operation: z.enum(["create", "verify", "clone", "rename", "delete"]),
+		name: z.string(),
+		confirm_name: z.string(),
+		label: z.string(),
+	})
+	.strict();
 const FileBackupAction = z
 	.object({
 		operation: z.enum(["create", "verify", "delete", "restore"]),
@@ -452,7 +486,146 @@ const AdapterMetrics = z
 export const AuditPage = z
 	.object({ items: z.array(ApiAuditEvent), more: z.boolean() })
 	.strict();
+export const InstanceRuntimeList = z
+	.object({
+		instances: z.array(
+			z
+				.object({
+					instance_id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/),
+					java_version: z
+						.string()
+						.regex(/^[0-9][0-9A-Za-z._+-]{0,63}$/)
+						.nullable(),
+					jvm_launch_flags: z.array(z.string()),
+					proxy_status: z
+						.object({
+							sampled_at: timestamp,
+							online: z.number().int().nonnegative().max(1_000_000).nullable(),
+							max: z.number().int().nonnegative().max(1_000_000).nullable(),
+							loopback_ping_ms: z.number().nonnegative().nullable(),
+						})
+						.strict()
+						.nullable(),
+				})
+				.strict(),
+		),
+	})
+	.strict();
+export const InstanceStorageList = z
+	.object({
+		instances: z.array(
+			z
+				.object({
+					instance_id: z.string(),
+					sampled_at: timestamp.nullable(),
+					size_bytes: z.number().int().nonnegative().safe().nullable(),
+					filesystem_available_bytes: z
+						.number()
+						.int()
+						.nonnegative()
+						.safe()
+						.nullable(),
+					worlds: z
+						.array(
+							z
+								.object({
+									name: z.string(),
+									size_bytes: z.number().int().nonnegative().safe().nullable(),
+								})
+								.strict(),
+						)
+						.nullable(),
+				})
+				.strict(),
+		),
+	})
+	.strict();
+
+const DetailWorld = z
+	.object({
+		folder: z.string().min(1).max(100),
+		dimension: z.string().min(1).max(128),
+		loaded_chunks: z.number().int().nonnegative().max(10_000_000),
+		players: z.number().int().nonnegative().max(1_000_000),
+	})
+	.strict();
+const DetailPlayer = z
+	.object({
+		uuid: z
+			.string()
+			.regex(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/),
+		world_folder: z.string().min(1).max(100),
+		ping_ms: z.number().int().nonnegative().max(3_600_000),
+		x: z.number().min(-30_000_000).max(30_000_000),
+		y: z.number().min(-4096).max(4096),
+		z: z.number().min(-30_000_000).max(30_000_000),
+	})
+	.strict();
+const detailFields = {
+	worlds_complete: z.boolean(),
+	worlds: z.array(DetailWorld).max(32),
+	players: z.array(DetailPlayer).max(128),
+};
+export const InstanceWorldRuntime = z
+	.object({ sampled_at: timestamp.nullable(), ...detailFields })
+	.strict();
+const AdapterDetails = z
+	.object({
+		instance_id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/),
+		...detailFields,
+	})
+	.strict();
+export const ApiChatSegment = z.object({
+	text: z.string(),
+	color: z.string().nullable(),
+	bold: z.boolean(),
+	italic: z.boolean(),
+	underlined: z.boolean(),
+	strikethrough: z.boolean(),
+}).strict();
+const chatPeerDelivery = z.enum([
+	"queued", "sending", "delivered", "no_recipients", "unavailable", "denied", "unknown",
+]);
+const chatTarget = z.object({ id: z.string(), name: z.string(), connected: z.boolean() }).strict();
+export const ApiChatMessage = z.object({
+	id: z.union([z.string(), z.number()]),
+	at: z.string(),
+	kind: z.enum(["player", "dashboard", "announcement"]),
+	author: z.string(),
+	player_uuid: z.string().nullish(),
+	server_id: z.string().nullable(),
+	server_name: z.string().nullable(),
+	target: z.string().nullable(),
+	channel: z.enum(["global", "universal"]).nullish(),
+	segments: z.array(ApiChatSegment).max(64),
+	delivery: z.enum(["received", "partial", "failed", ...chatPeerDelivery.options]),
+	destinations: z.array(z.object({ id: z.string(), name: z.string(), status: chatPeerDelivery }).strict()).max(16).nullish(),
+	retryable: z.boolean().optional(),
+}).strict();
+export const ApiChatSnapshot = z.object({
+	available: z.boolean(),
+	can_send: z.boolean(),
+	can_announce: z.boolean(),
+	targets: z.array(chatTarget).max(16),
+	messages: z.array(ApiChatMessage).max(100),
+}).strict();
+export const ApiChatClearResult = z.object({ cleared: z.number().int().nonnegative() }).strict();
+const ApiChatClearRequest = z.object({ confirm: z.literal(true) }).strict();
+const ApiChatSendRequest = z.object({
+	target: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/),
+	kind: z.enum(["chat", "announcement"]),
+	message: z.string().min(1).max(800),
+}).strict();
+
 export const fixtures = {
+	api_chat: ApiChatSnapshot,
+	api_chat_send: ApiChatSendRequest,
+	api_chat_clear_request: ApiChatClearRequest,
+	api_chat_clear: ApiChatClearResult,
+	api_adapter_details: AdapterDetails,
+	api_instance_runtime_details: InstanceWorldRuntime,
+	api_instance_storage: InstanceStorageList,
+	api_instance_runtime: InstanceRuntimeList,
 	api_adapter_metrics: AdapterMetrics,
 	api_files_listing: FileListing,
 	api_files_text: FileText,
@@ -463,6 +636,8 @@ export const fixtures = {
 	api_files_mods: FileMods,
 	api_files_toggle: FileToggle,
 	api_files_backups: FileBackups,
+	api_v6_backups: V6Backups,
+	api_v6_backup_action: V6BackupAction,
 	api_files_backup_action: FileBackupAction,
 	api_players: Roster,
 	api_player_action: Action,
@@ -481,6 +656,7 @@ export const fixtures = {
 	api_audit_event: ApiAuditEvent,
 	api_auth_login_request: ApiAuthLoginRequest,
 	api_auth_me: ApiAuthMe,
+	api_sessions: Sessions,
 	api_error: ApiError,
 	api_instance_action_request: ApiInstanceActionRequest,
 	api_instance_summary: ApiInstanceSummary,

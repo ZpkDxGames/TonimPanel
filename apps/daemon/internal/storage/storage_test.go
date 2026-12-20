@@ -106,7 +106,7 @@ func TestUpgradeV1(t *testing.T) {
 	if err = db.QueryRow("SELECT last_step,min FROM owner,telemetry_rollups").Scan(&step, &minimum); err != nil || step != 44 || minimum != 0 {
 		t.Fatal(step, minimum, err)
 	}
-	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 5 {
+	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 6 {
 		t.Fatal(version, err)
 	}
 }
@@ -117,7 +117,7 @@ func TestUpgradeV3(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err = db.Exec("CREATE TABLE instances(id TEXT PRIMARY KEY); INSERT INTO instances VALUES('legacy'); PRAGMA user_version=3"); err != nil {
+	if _, err = db.Exec("CREATE TABLE sessions(hash BLOB PRIMARY KEY,owner_id INTEGER,expires INTEGER,idle INTEGER); CREATE TABLE instances(id TEXT PRIMARY KEY); INSERT INTO instances VALUES('legacy'); PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
 	if err = migrate(db); err != nil {
@@ -129,5 +129,106 @@ func TestUpgradeV3(t *testing.T) {
 	}
 	if _, err = db.Exec("INSERT INTO instances(id,mgmt_port) VALUES('a',30000),('b',30000)"); err == nil {
 		t.Fatal("duplicate management port")
+	}
+}
+func TestV5Sliding(t *testing.T) {
+	db, e := sql.Open("sqlite", ":memory:")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	now := time.Unix(1800000000, 0)
+	if _, e = db.Exec(schema+"PRAGMA user_version=5;INSERT INTO owner VALUES(1,'owner',x'01',x'02',x'03',44);INSERT INTO sessions VALUES(?,1,?,?)", hash("legacy"), now.Unix()+43200, now.Unix()+1800); e != nil {
+		t.Fatal(e)
+	}
+	if e = migrate(db); e != nil {
+		t.Fatal(e)
+	}
+	s := Store{DB: db}
+	list, e := s.Sessions("legacy", now)
+	if e != nil || len(list.Sessions) != 1 || !list.Sessions[0].Current || list.Sessions[0].Idle != now.Add(30*time.Minute).UTC().Format(time.RFC3339) || list.Sessions[0].Expires != now.Add(12*time.Hour).UTC().Format(time.RFC3339) {
+		t.Fatal("legacy")
+	}
+	if s.Revoke(list.Sessions[0].ID) != nil {
+		t.Fatal("revoke")
+	}
+	if _, e = s.Identity("legacy", now); e == nil {
+		t.Fatal("revoked")
+	}
+	if _, e = db.Exec("INSERT INTO sessions VALUES(?,1,?,?,lower(hex(randomblob(16))),'2027-01-15T08:00:00Z','2027-01-15T08:00:00Z','')", hash("active"), now.Add(90*24*time.Hour).Unix(), now.Add(30*24*time.Hour).Unix()); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Identity("active", now.Add(30*24*time.Hour+time.Second)); e == nil {
+		t.Fatal("idle")
+	}
+	for _, d := range []int{1, 299, 300, 301} {
+		if e = s.Activity("active", now.Add(time.Duration(d)*time.Second)); e != nil {
+			t.Fatal(e)
+		}
+		var idle int64
+		db.QueryRow("SELECT idle FROM sessions").Scan(&idle)
+		want := 1
+		if d == 301 {
+			want = d
+		}
+		if idle != now.Add(Idle).Unix()+int64(want) {
+			t.Fatal("throttle", d)
+		}
+	}
+	for day := 1; day < 90; day++ {
+		at := now.Add(time.Duration(day) * 24 * time.Hour)
+		if _, e = s.Identity("active", at); e != nil || s.Activity("active", at) != nil {
+			t.Fatal(day)
+		}
+	}
+	if _, e = s.Identity("active", now.Add(90*24*time.Hour+time.Second)); e == nil {
+		t.Fatal("absolute")
+	}
+}
+
+func TestRevocationAudit(t *testing.T) {
+	db, e := sql.Open("sqlite", ":memory:")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	if _, e = db.Exec(schema+"INSERT INTO owner VALUES(1,'owner',x'01',x'02',x'03',44); INSERT INTO sessions VALUES(?,1,2000000000,1999999900),(?,1,2000000000,1999999900)", hash("one"), hash("two")); e != nil {
+		t.Fatal(e)
+	}
+	if e = migrate(db); e != nil {
+		t.Fatal(e)
+	}
+	now := time.Unix(1999999800, 0)
+	s := Store{DB: db}
+	if e = s.Activity("one", now); e != nil {
+		t.Fatal(e)
+	}
+	l, e := s.Sessions("one", now)
+	if e != nil || len(l.Sessions) != 2 {
+		t.Fatal(e)
+	}
+	for _, x := range l.Sessions {
+		if x.Idle != time.Unix(1999999900, 0).UTC().Format(time.RFC3339) {
+			t.Fatal("legacy extended")
+		}
+		if !x.Current && s.Revoke(x.ID) != nil {
+			t.Fatal("single")
+		}
+	}
+	if _, e = s.Identity("one", now); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Identity("two", now); e == nil {
+		t.Fatal("revoked")
+	}
+	if s.Revoke("*") != nil {
+		t.Fatal("all")
+	}
+	var n int
+	if e = db.QueryRow("SELECT count(*) FROM audit_logs WHERE action='auth.revoke' AND outcome='success'").Scan(&n); e != nil || n != 2 {
+		t.Fatal(n, e)
+	}
+	if _, e = s.Identity("one", now); e == nil {
+		t.Fatal("revoked")
 	}
 }

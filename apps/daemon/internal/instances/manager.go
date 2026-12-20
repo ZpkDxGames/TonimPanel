@@ -37,8 +37,14 @@ type Snapshot struct {
 	HeadroomWarning bool
 }
 type entry struct {
+	footprintStart          uint64
+	footprintGeneration     uint64
 	deep                    contracts.AdapterMetrics
 	heartbeat               time.Time
+	statusProbe             proxyStatus
+	javaVersion             *string
+	details                 contracts.AdapterDetails
+	detailsAt               time.Time
 	busy, blockStart, dirty bool
 	client                  *mcproto.Client
 	stopRPC                 context.CancelFunc
@@ -55,13 +61,14 @@ type entry struct {
 	recent                  []time.Time
 }
 type Manager struct {
-	mu        sync.Mutex
-	db        *sql.DB
-	layout    *Layout
-	driver    RuntimeDriver
-	items     map[string]*entry
-	closed    bool
-	termAfter time.Duration
+	footprintRevision uint64
+	mu                sync.Mutex
+	db                *sql.DB
+	layout            *Layout
+	driver            RuntimeDriver
+	items             map[string]*entry
+	closed            bool
+	termAfter         time.Duration
 }
 
 func New(db *sql.DB, layout *Layout, driver RuntimeDriver) (*Manager, error) {
@@ -267,6 +274,7 @@ func (m *Manager) Create(c Config) error {
 	}
 	saved = true
 	m.items[c.ID] = &entry{config: c, status: "offline"}
+	m.footprintRevision++
 	return nil
 }
 func (m *Manager) audit(id, action, summary, outcome string) error {
@@ -274,6 +282,12 @@ func (m *Manager) audit(id, action, summary, outcome string) error {
 	return e
 }
 func (m *Manager) Action(id, action string, confirm bool, countdown int) error {
+	return m.ActionConfirmed(id, action, confirm, countdown, nil)
+}
+
+// ActionConfirmed checks optional typed confirmation inside the supervisor lock.
+// Older clients still use the existing explicit confirmation flag.
+func (m *Manager) ActionConfirmed(id, action string, confirm bool, countdown int, confirmName *string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	en := m.items[id]
@@ -302,7 +316,7 @@ func (m *Manager) Action(id, action string, confirm bool, countdown int) error {
 	case en.child == nil:
 		err = ErrState
 	case action == "kill":
-		if !confirm {
+		if !confirm || confirmName != nil && *confirmName != en.config.Name {
 			err = errors.New("explicit kill confirmation required")
 		} else {
 			err = en.child.Signal(syscall.SIGKILL)
@@ -504,9 +518,15 @@ func (m *Manager) launch(en *entry) error {
 	if e = verifyProperties(dir, c); e != nil {
 		return e
 	}
+	if e = m.repair(en, dir); e != nil {
+		return e
+	}
+	c = en.config
 	ctx, cancel := context.WithCancel(context.Background())
 	logs := &tail{proxy: c.Software == "velocity", console: &en.console, secret: c.secret, pass: password(c.secret)}
 	out, er := &lineWriter{tail: logs, stream: "stdout"}, &lineWriter{tail: logs, stream: "stderr"}
+	en.footprintGeneration++
+	m.footprintRevision++
 	child, e := m.driver.Launch(ctx, c, dir, out, er)
 	if e != nil {
 		cancel()
@@ -515,9 +535,19 @@ func (m *Manager) launch(en *entry) error {
 	en.dirty = false
 	en.status = "starting"
 	en.child = child
+	// Pin the kernel identity at launch, independently of the existing
+	// per-process metrics. Failure leaves only the footprint unavailable.
+	en.footprintStart = 0
+	if c, err := readProcessCPU(child.PID()); err == nil {
+		en.footprintStart = c.start
+	}
 	en.intentional = false
 	en.restart = false
 	en.metrics = Metrics{PID: child.PID()}
+	en.statusProbe = proxyStatus{}
+	en.javaVersion = nil
+	en.detailsAt = time.Time{}
+	en.details = contracts.AdapterDetails{}
 	en.done = make(chan struct{})
 	go m.observe(en, child, logs)
 	go func() {
@@ -534,8 +564,13 @@ func (m *Manager) launch(en *entry) error {
 		m.cancelStop(en)
 		en.stopManagement()
 		en.child = nil
+		en.footprintStart = 0
 		en.metrics = Metrics{}
 		en.heartbeat = time.Time{}
+		en.statusProbe = proxyStatus{}
+		en.javaVersion = nil
+		en.detailsAt = time.Time{}
+		en.details = contracts.AdapterDetails{}
 		close(en.done)
 		restart := en.restart && !m.closed
 		en.status = "offline"
@@ -593,6 +628,8 @@ func (m *Manager) observe(en *entry, child Child, logs *tail) {
 	start := time.Now()
 	var meter meter
 	hz, _ := clockTicks()
+	var lastStatusProbe time.Time
+	var checkedJava bool
 	for now := range ticker.C {
 		m.mu.Lock()
 		if en.child != child {
@@ -600,6 +637,8 @@ func (m *Manager) observe(en *entry, child Child, logs *tail) {
 			return
 		}
 		port := en.config.Port
+		isProxy := en.config.Software == "velocity"
+		java := en.config.JavaPath
 		m.mu.Unlock()
 		metrics, e := meter.sample(child.PID(), now, hz)
 		logs.mu.Lock()
@@ -613,12 +652,31 @@ func (m *Manager) observe(en *entry, child Child, logs *tail) {
 				conn.Close()
 			}
 		}
+		var probed *proxyStatus
+		if reachable && isProxy && now.Sub(lastStatusProbe) >= statusInterval {
+			lastStatusProbe = now
+			if status, err := probeProxy(port); err == nil {
+				probed = &status
+			}
+		}
+		var javaVersion *string
+		checkJava := !checkedJava
+		if checkJava {
+			checkedJava = true
+			javaVersion = systemJavaVersion(java)
+		}
 		m.mu.Lock()
 		if en.child != child {
 			m.mu.Unlock()
 			return
 		}
 		en.metrics = metrics
+		if probed != nil {
+			en.statusProbe = *probed
+		}
+		if checkJava {
+			en.javaVersion = javaVersion
+		}
 		if !en.intentional {
 			switch {
 			case e != nil:

@@ -258,3 +258,60 @@ type AuditPage struct {
 	Items []ApiAuditEvent `json:"items"`
 	More  bool            `json:"more"`
 }
+
+type Sessions struct {
+	Sessions []Session `json:"sessions"`
+}
+type Session struct {
+	ID      string `json:"id"`
+	Current bool   `json:"current"`
+	Created string `json:"created_at"`
+	Active  string `json:"last_active_at"`
+	Expires string `json:"expires_at"`
+	Idle    string `json:"idle_expires_at"`
+	Agent   string `json:"user_agent"`
+}
+
+// Separate companion read keeps legacy instance-summary clients compatible.
+type InstanceRuntimeList struct {
+	Instances []InstanceRuntime `json:"instances"`
+}
+type InstanceRuntime struct {
+	ID             string              `json:"instance_id"`
+	JavaVersion    *string             `json:"java_version"`
+	JVMLaunchFlags []string            `json:"jvm_launch_flags"`
+	ProxyStatus    *ProxyStatusReading `json:"proxy_status"`
+}
+type ProxyStatusReading struct {
+	SampledAt      string   `json:"sampled_at"`
+	Online         *uint64  `json:"online"`
+	Max            *uint64  `json:"max"`
+	LoopbackPingMS *float64 `json:"loopback_ping_ms"`
+}
+
+type AdapterDetails struct {
+	ID             string                `json:"instance_id"`
+	WorldsComplete bool                  `json:"worlds_complete"`
+	Worlds         []AdapterWorldDetail  `json:"worlds"`
+	Players        []AdapterPlayerDetail `json:"players"`
+}
+type AdapterWorldDetail struct {
+	Folder       string `json:"folder"`
+	Dimension    string `json:"dimension"`
+	LoadedChunks uint64 `json:"loaded_chunks"`
+	Players      uint64 `json:"players"`
+}
+type AdapterPlayerDetail struct {
+	UUID        string  `json:"uuid"`
+	WorldFolder string  `json:"world_folder"`
+	PingMS      uint64  `json:"ping_ms"`
+	X           float64 `json:"x"`
+	Y           float64 `json:"y"`
+	Z           float64 `json:"z"`
+}
+type InstanceWorldRuntime struct {
+	SampledAt      *string               `json:"sampled_at"`
+	WorldsComplete bool                  `json:"worlds_complete"`
+	Worlds         []AdapterWorldDetail  `json:"worlds"`
+	Players        []AdapterPlayerDetail `json:"players"`
+}

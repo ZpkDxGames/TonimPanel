@@ -1,17 +1,38 @@
-# TonimPanel
+# TonimPanel v6
 
-A single-owner Minecraft and host management panel for Ubuntu 24.04 ARM64. One static Go executable serves an embedded React and TypeScript application. Caddy terminates HTTPS and forwards same-origin requests to the loopback listener.
+**A self-hosted control panel for a Minecraft Java fleet and its Linux host.**
 
-- Sign in with Argon2id password verification and mandatory TOTP.
-- Monitor live host telemetry and seven days of SQLite history.
-- Supervise Java servers (Vanilla, Paper, Fabric and NeoForge) and Velocity proxies. Review crashes and search a virtualized 10,000-line console.
-- Manage players through Mojang’s native JSON-RPC 2.0 Management Protocol on compatible servers.
-- Manage files, settings, JARs and world backups with Linux `openat2` confinement. Restore worlds offline. Only install trusted JARs, which run with the service account’s privileges.
-- Review audit history. An optional authenticated loopback adapter supplies deeper game metrics.
+TonimPanel gives one operator a place to watch host and game-server health, supervise instances, work in their consoles, and manage worlds and backups. It targets Ubuntu 24.04 on ARM64, including ARM VPS deployments. The dashboard ships inside the Go daemon: you do not need a separate frontend service or Node.js in production.
+
+## What you can do
+
+| Workspace | What it shows or lets you do |
+| --- | --- |
+| **Overview & Metrics** | See fleet health, CPU and memory pressure, disk and network activity, and historical trends. One CPU capacity bar shows colored host usage and gray idle capacity from the same sample. Unavailable readings are labeled rather than shown as zero. |
+| **Fleet & Console** | Supervise supported Minecraft Java instances (Vanilla, Paper, Fabric, NeoForge) and Velocity proxies. Inspect crashes, control processes, and search a virtualized console that retains up to 10,000 lines. |
+| **Players, Files & Worlds** | Use player management on compatible Java servers through the native Minecraft Management Protocol. Work with instance settings, files and JARs; manage world snapshots and perform offline restores. |
+| **Activity & Account** | Review recorded events and signed-in sessions. Use a TonimPanel password and authenticator code, or optionally link the one approved owner account for sign-in hosted by Google. |
+| **Dashboard Chat · optional** | With a compatible PlexonChats Paper plugin, read eligible public messages and send chat or announcements to participating servers. Private and restricted channels are excluded. |
+
+Paper's optional telemetry adapter adds details such as TPS, MSPT, loaded chunks and world observations where supported. Velocity routes players rather than hosting worlds; its loopback probe measures VPS-to-proxy latency, not player ping. Bedrock is outside the supported v6 deployment described here.
+
+## How it works
+
+```text
+Browser  ── HTTPS / WSS ──► Caddy ── loopback ──► mcpanel
+                                                 ├─ embedded React UI + JSON API / WebSocket
+                                                 ├─ SQLite state, audit records and telemetry
+                                                 ├─ local Java processes and instance files
+                                                 └─ optional loopback adapters / chat bridge
+```
+
+- **Frontend:** React and TypeScript, built with Vite. TanStack Query handles API state; TanStack Virtual windows the console. The v6 workspace uses one shell for current and compatible older dashboard bookmarks. Fonts and icons ship locally.
+- **Daemon:** Go serves the embedded build, polls and streams telemetry, supervises child processes, and runs operator actions. SQLite persists panel state and host telemetry history. Go and TypeScript share checked [JSON contract fixtures](contracts/README.md).
+- **Access and boundaries:** Local sign-in uses Argon2id password verification and TOTP. Caddy provides TLS and proxies browser traffic to the loopback listener. Managed instance file operations use Linux `openat2` confinement. Run the daemon without root privileges; this is a single-owner control plane, not a multi-tenant sandbox. Only install trusted plugins and server JARs.
 
 ## Build and verify
 
-Use Linux, Go 1.27.5, Node.js 24.24.0 and pnpm 11.25.0. Build the web app first so the Go embed target contains the production assets. Race tests need a C compiler. The static runtime requires neither Node.js nor a C runtime.
+Use Linux with the CI toolchain: **Go 1.27.5**, **Node.js 24.24.0**, **pnpm 11.25.0**, and a C compiler for Go race tests. Build the UI first so the daemon embeds the production assets.
 
 ```bash
 cd apps/web
@@ -20,13 +41,35 @@ pnpm typecheck
 pnpm lint
 pnpm test
 pnpm build
+
 cd ../daemon
 go test -race -count=1 ./...
 go vet ./...
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mcpanel ./cmd/mcpanel
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mcpanel-linux-arm64 ./cmd/mcpanel
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" \
+  -o mcpanel-linux-arm64 ./cmd/mcpanel
+
 cd ../..
 bash -n deploy/install-or-update.sh
 ```
 
-The binaries are in `apps/daemon/`. See [deployment and owner setup](deploy/README.md) for Java, systemd, data directories and Caddy, and [API contracts](contracts/README.md) for fixtures and optional adapter enrollment.
+The ARM64 executable is written to `apps/daemon/mcpanel-linux-arm64`. For a native local binary, omit `GOOS=linux GOARCH=arm64` on your Linux build host and choose a separate output name. See the [verification guide](docs/v6/V6_VERIFICATION.md) for the disposable browser and daemon harness.
+
+## Install on a VPS
+
+1. Follow the [Ubuntu ARM64 operator runbook](deploy/README.md). Verify the artifact digest, prepare Java and the private service configuration, and keep the backend listeners on loopback.
+2. On upgrades, schedule maintenance first. Gracefully stop the fleet and keep private backups of the current binary, compatible SQLite state, configuration and instance data. The installer restarts the panel daemon.
+3. Run the installer from a trusted release checkout, using the absolute path to the verified artifact:
+
+   ```bash
+   sudo bash deploy/install-or-update.sh /absolute/path/to/mcpanel-linux-arm64
+   ```
+
+4. Before admitting external traffic, enroll the owner on first install, configure and validate the supplied Caddy template, then verify health, login, telemetry and logout. Do not expose the internal listeners or offline-mode Java backends.
+
+## Operator guides
+
+- [Deployment checklist](docs/v6/V6_DEPLOYMENT_REPORT.md) and [rollback procedure](docs/v6/V6_ROLLBACK.md)
+- [Optional Paper adapter and telemetry rollout](docs/v6/TELEMETRY_ROLLOUT.md)
+- [Optional Google sign-in](docs/v6/GOOGLE_SIGN_IN_ROLLOUT.md): linking starts from an authenticated owner session; Google credentials are entered only on Google's site.
+- [Optional Dashboard Chat bridge](docs/ops/dashboard-chat.md): install the paired PlexonChats plugin separately. The dashboard keeps up to 100 recent items in memory, not a chat archive. A dispatch acknowledgement is not a read receipt.
+- [Engineering decisions](DECISIONS.md) and [repository guardrails](AGENTS.md)

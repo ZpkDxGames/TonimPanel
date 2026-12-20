@@ -27,6 +27,12 @@ func Decode(data []byte, target interface{}) error {
 		return err
 	}
 	switch v := target.(type) {
+	case *Sessions:
+		for _, a := range v.Sessions {
+			if len(a.ID) != 32 || strings.Trim(a.ID, "0123456789abcdef") != "" || len([]rune(a.Agent)) > 160 {
+				return errors.New("invalid session")
+			}
+		}
 	case *AdapterMetrics:
 		if !InstanceID.MatchString(v.ID) || v.TPS > 10000 || v.Avg > 3600000 || v.P95 > 3600000 {
 			return errors.New("invalid adapter reading")
@@ -116,9 +122,11 @@ func validate(v interface{}, typ reflect.Type, parent, key string) error {
 			choices = "boolean integer"
 		case key == "action" && parent == "Action":
 			choices = "kick ban unban op deop allowlist_add allowlist_remove"
+		case key == "operation" && parent == "V6BackupAction":
+			choices = "create verify clone rename delete"
 		case key == "operation" && parent == "BackupAction":
 			choices = "create verify delete restore"
-		case key == "verified_at" || key == "timestamp" || key == "crashed_at":
+		case strings.HasSuffix(key, "_at") || key == "verified_at" || key == "timestamp" || key == "crashed_at":
 			if _, err := time.Parse(time.RFC3339Nano, s); err != nil || !utc.MatchString(s) {
 				return invalid
 			}
@@ -150,7 +158,8 @@ func validate(v interface{}, typ reflect.Type, parent, key string) error {
 			return invalid
 		}
 		f, err := n.Float64()
-		if err != nil || f < 0 || (typ.Kind() == reflect.Uint64 && f > 9007199254740991) {
+		signedPosition := parent == "AdapterPlayerDetail" && slices.Contains([]string{"x", "y", "z"}, key)
+		if err != nil || (!signedPosition && f < 0) || (typ.Kind() == reflect.Uint64 && f > 9007199254740991) {
 			return invalid
 		}
 	}

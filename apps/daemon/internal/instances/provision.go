@@ -1,14 +1,17 @@
 package instances
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
 	"errors"
 	"golang.org/x/sys/unix"
+	"io"
 	"math/big"
 	"net"
 	"os"
@@ -66,6 +69,9 @@ func (m *Manager) provision(dir *os.File, c *Config) error {
 		return err
 	}
 	c.secret = hex.EncodeToString(secret[:])
+	return writeStore(dir, c, keyFile)
+}
+func writeStore(dir *os.File, c *Config, name string) error {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return err
@@ -74,7 +80,7 @@ func (m *Manager) provision(dir *os.File, c *Config) error {
 	if err != nil {
 		return err
 	}
-	cert := &x509.Certificate{SerialNumber: serial, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().AddDate(5, 0, 0), IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	cert := &x509.Certificate{Subject: pkix.Name{CommonName: "tonimpanel-" + c.ID}, SerialNumber: serial, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().AddDate(5, 0, 0), IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
 	c.cert, err = x509.CreateCertificate(rand.Reader, cert, cert, &key.PublicKey, key)
 	if err != nil {
 		return err
@@ -87,7 +93,7 @@ func (m *Manager) provision(dir *os.File, c *Config) error {
 	if err != nil {
 		return err
 	}
-	fd, err := unix.Openat(int(dir.Fd()), keyFile, unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_CREAT|unix.O_EXCL|unix.O_WRONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return err
 	}
@@ -105,6 +111,85 @@ func checkStore(dir *os.File) error {
 	i, err := f.Stat()
 	if err != nil || !i.Mode().IsRegular() || i.Mode().Perm()&0077 != 0 || i.Sys().(*syscall.Stat_t).Nlink != 1 {
 		return errors.New("invalid private management keystore")
+	}
+	return nil
+}
+
+// Caller holds the supervisor lock after verifying properties, before spawning.
+func (m *Manager) repair(en *entry, dir *os.File) error {
+	c := en.config
+	if !c.enabled {
+		return nil
+	}
+	old, e := x509.ParseCertificate(c.cert)
+	if e != nil {
+		return e
+	}
+	if old.Subject.String() != "" && old.Issuer.String() != "" {
+		return nil
+	}
+	if en.child != nil {
+		return ErrState
+	}
+	fd := int(dir.Fd())
+	f, e := openNoLinks(fd, keyFile, unix.O_RDONLY|unix.O_NONBLOCK)
+	if e != nil {
+		return e
+	}
+	b, e := io.ReadAll(io.LimitReader(f, 1<<20))
+	f.Close()
+	if e != nil {
+		return e
+	}
+	_, leaf, e := pkcs12.Decode(b, password(c.secret))
+	if e != nil {
+		return errors.New("invalid private store")
+	}
+	previous := c.cert
+	swapped := false
+	const stage = ".management-repair.p12"
+	exchange := func() error { return unix.Renameat2(fd, stage, fd, keyFile, unix.RENAME_EXCHANGE) }
+	if leaf.Subject.String() == "" || leaf.Issuer.String() == "" {
+		if !bytes.Equal(previous, leaf.Raw) {
+			return errors.New("unexpected legacy certificate")
+		}
+		// Remove an interrupted staging file only inside this pinned private directory.
+		if e = unix.Unlinkat(fd, stage, 0); e != nil && e != unix.ENOENT {
+			return e
+		}
+		defer unix.Unlinkat(fd, stage, 0)
+		if e = writeStore(dir, &c, stage); e != nil {
+			return e
+		}
+		if e = exchange(); e != nil {
+			return e
+		}
+		swapped = true
+	} else {
+		// Interrupted after durable exchange, before SQLite commit. Preserve valid store.
+		if leaf.Subject.CommonName != "tonimpanel-"+c.ID || leaf.Issuer.CommonName != leaf.Subject.CommonName || leaf.VerifyHostname("127.0.0.1") != nil || leaf.CheckSignature(leaf.SignatureAlgorithm, leaf.RawTBSCertificate, leaf.Signature) != nil {
+			return errors.New("unexpected replacement certificate")
+		}
+		c.cert = leaf.Raw
+	}
+	if e = dir.Sync(); e == nil {
+		r, err := m.db.Exec("UPDATE instances SET mgmt_cert=? WHERE id=? AND mgmt_enabled=1 AND mgmt_cert=?", c.cert, c.ID, previous)
+		e = err
+		if e == nil {
+			if n, _ := r.RowsAffected(); n != 1 {
+				e = ErrState
+			}
+		}
+	}
+	if e != nil {
+		if swapped {
+			return errors.Join(e, exchange(), dir.Sync())
+		}
+		return e
+	}
+	en.config.cert = c.cert
+	if !swapped {
+		unix.Unlinkat(fd, stage, 0)
 	}
 	return nil
 }

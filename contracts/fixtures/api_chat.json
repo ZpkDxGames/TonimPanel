@@ -1,0 +1,29 @@
+{
+  "available": true,
+  "can_send": true,
+  "can_announce": true,
+  "targets": [
+    {"id": "lobby", "name": "Lobby", "connected": true},
+    {"id": "survival", "name": "Survival", "connected": true}
+  ],
+  "messages": [
+    {
+      "id": "AAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "at": "2026-01-01T10:03:00Z",
+      "kind": "dashboard",
+      "author": "Lab Owner",
+      "channel": null,
+      "player_uuid": null,
+      "server_id": null,
+      "server_name": null,
+      "target": "universal",
+      "segments": [{"text": "Good evening", "color": "#55ff55", "bold": false, "italic": false, "underlined": false, "strikethrough": false}],
+      "delivery": "delivered",
+      "destinations": [
+        {"id": "lobby", "name": "Lobby", "status": "delivered"},
+        {"id": "survival", "name": "Survival", "status": "no_recipients"}
+      ],
+      "retryable": false
+    }
+  ]
+}
