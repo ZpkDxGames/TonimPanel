@@ -32,9 +32,8 @@ func Decode(data []byte, target interface{}) error {
 	case *PilotStatus:
 		online, max := v.Players.Online, v.Players.Max
 		if v.ID != PilotID || !BedrockVersion.MatchString(v.Version) || v.Updates != "disabled" ||
-			(online == nil) != (max == nil) || (online == nil) != (v.RTT == nil) ||
+			(online == nil) != (max == nil) || (online == nil && v.RTT != nil) ||
 			(online != nil && (*max == 0 || *max > 65535 || *online > *max || v.Status != "online")) ||
-			(v.Status == "online" && online == nil) ||
 			(v.Status != "online" && v.Status != "degraded" && (v.CPU != nil || v.RSS != nil)) {
 			return errors.New("invalid Bedrock pilot status")
 		}

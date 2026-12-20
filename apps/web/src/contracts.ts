@@ -332,7 +332,7 @@ export const BedrockPilot = z.object({
  auto_updates: z.literal("disabled"),
 }).strict().refine(({status,players:{online,max},rtt_ms,cpu_percent,rss_bytes}) =>
  (status === "online"
-   ? online !== null && max !== null && online <= max && rtt_ms !== null
+   ? ((online === null && max === null && rtt_ms === null) || (online !== null && max !== null && online <= max))
    : online === null && max === null && rtt_ms === null) &&
  (status === "online" || status === "degraded" || (cpu_percent === null && rss_bytes === null))
 );
