@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -37,10 +38,13 @@ type Config struct {
 	ID, Image, Entrypoint, Version string
 }
 type inspect struct {
-	ID         string `json:"Id"`
-	Image      string
-	Path       string
-	Config     struct{ Tty bool }
+	ID     string `json:"Id"`
+	Image  string
+	Path   string
+	Config struct {
+		Tty                  bool
+		OpenStdin, StdinOnce *bool
+	}
 	HostConfig struct {
 		NetworkMode  string
 		Privileged   bool
@@ -54,9 +58,16 @@ type inspect struct {
 	}
 }
 type Observer struct {
-	cfg    Config
-	client *http.Client
-	meter  cpuMeter
+	canAttach        bool
+	listMu           sync.RWMutex
+	readyGeneration  string
+	readySeen        time.Time
+	listAccepted     time.Time
+	listedGeneration string
+	cfg              Config
+	client           *http.Client
+	meter            cpuMeter
+	memory, limit    *uint64
 }
 
 func New(cfg Config) (*Observer, error) {
@@ -165,6 +176,7 @@ func inspectStatus(i inspect) string {
 }
 func (o *Observer) Observe(ctx context.Context) (pilot.RuntimeSnapshot, error) {
 	var empty pilot.RuntimeSnapshot
+	o.memory, o.limit = nil, nil
 	initial, e := o.readInspect(ctx)
 	if e != nil {
 		return empty, denied
@@ -192,12 +204,22 @@ func (o *Observer) Observe(ctx context.Context) (pilot.RuntimeSnapshot, error) {
 	}
 	now := time.Now().UTC()
 	out.ObservedAt = now.Format(time.RFC3339Nano)
+	o.canAttach = canList(end)
 	if logErr == nil {
 		if ready, ok := consoleReady(raw, o.cfg.Version, start, now); ok {
 			out.Console = &pilot.ConsoleEvidence{Generation: out.StartedAt, ReadyAt: ready.UTC().Format(time.RFC3339Nano), CheckedAt: out.ObservedAt}
+			o.listMu.RLock()
+			sent, generation := o.listAccepted, o.listedGeneration
+			o.listMu.RUnlock()
+			if generation == out.StartedAt && !sent.IsZero() {
+				out.Population = listPopulation(raw, sent, now, out.StartedAt)
+			}
+
 		}
 	}
-	if cpu := o.meter.sample(o.cfg.ID, out.StartedAt, end.State.Pid, now); cpu != nil {
+	cpu, memory, limit := o.meter.sample(o.cfg.ID, out.StartedAt, end.State.Pid, now)
+	o.memory, o.limit = memory, limit
+	if cpu != nil {
 		out.Resources = &pilot.ResourceEvidence{Generation: out.StartedAt, CheckedAt: out.ObservedAt, CPU: cpu}
 	}
 	return out, nil
@@ -271,8 +293,21 @@ func (o *Observer) Run(ctx context.Context, report func(RuntimeUnavailable bool)
 			packet, e = json.Marshal(snapshot)
 			if e == nil {
 				e = pilot.IngestRuntime(bytes.NewReader(packet), o.cfg.ID, o.cfg.Version)
+				if e == nil {
+					e = pilot.IngestInspector(snapshot, o.cfg.ID, o.cfg.Version, o.memory, o.limit)
+				}
 			}
 		}
+		o.listMu.Lock()
+		o.readyGeneration = ""
+		if e == nil && snapshot.Console != nil {
+			o.readyGeneration = snapshot.StartedAt
+			o.readySeen = time.Now()
+			if !o.canAttach {
+				o.readyGeneration = ""
+			}
+		}
+		o.listMu.Unlock()
 		report(e != nil)
 		select {
 		case <-ctx.Done():

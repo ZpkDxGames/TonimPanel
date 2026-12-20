@@ -60,40 +60,52 @@ func cgroupPath(b []byte, id string) (string, bool) {
 	}
 	return "", false
 }
-func (m *cpuMeter) sample(id, generation string, pid int, now time.Time) *float64 {
+func (m *cpuMeter) sample(id, generation string, pid int, now time.Time) (cpu *float64, memory, limit *uint64) {
 	ticks, e := pidTicks(pid)
 	if e != nil || ticks == 0 {
 		*m = cpuMeter{}
-		return nil
+		return nil, memory, limit
 	}
 	before, e := boundedFile(unix.AT_FDCWD, "/proc/"+strconv.Itoa(pid)+"/cgroup", 8192)
 	if e != nil {
 		*m = cpuMeter{}
-		return nil
+		return nil, memory, limit
 	}
 	path, ok := cgroupPath(before, id)
 	if !ok {
 		*m = cpuMeter{}
-		return nil
+		return nil, memory, limit
 	}
 	dir, e := unix.Openat2(unix.AT_FDCWD, path, &unix.OpenHow{Flags: unix.O_RDONLY | unix.O_DIRECTORY | unix.O_CLOEXEC, Resolve: unix.RESOLVE_NO_SYMLINKS | unix.RESOLVE_NO_MAGICLINKS})
 	if e != nil {
 		*m = cpuMeter{}
-		return nil
+		return nil, memory, limit
 	}
 	defer unix.Close(dir)
 	var info unix.Stat_t
 	group, e := boundedFile(dir, "cgroup.procs", 8192)
 	if e != nil || unix.Fstat(dir, &info) != nil || !strings.Contains("\n"+string(group)+"\n", "\n"+strconv.Itoa(pid)+"\n") {
 		*m = cpuMeter{}
-		return nil
+		return nil, memory, limit
 	}
 	b, e := boundedFile(dir, "cpu.stat", 4096)
+	cur, me := boundedFile(dir, "memory.current", 128)
+	max, le := boundedFile(dir, "memory.max", 128)
 	again, err := pidTicks(pid)
 	after, pathErr := boundedFile(unix.AT_FDCWD, "/proc/"+strconv.Itoa(pid)+"/cgroup", 8192)
-	if e != nil || err != nil || pathErr != nil || again != ticks || !bytes.Equal(before, after) {
+	if err != nil || pathErr != nil || again != ticks || !bytes.Equal(before, after) {
 		*m = cpuMeter{}
-		return nil
+		return nil, memory, limit
+	}
+	if me == nil {
+		memory = measureBytes(cur, false)
+	}
+	if le == nil {
+		limit = measureBytes(max, true)
+	}
+	if e != nil {
+		*m = cpuMeter{}
+		return nil, memory, limit
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		k, v, ok := strings.Cut(line, " ")
@@ -109,14 +121,22 @@ func (m *cpuMeter) sample(id, generation string, pid int, now time.Time) *float6
 		delta := now.Sub(old.at)
 		if old.generation != generation || old.path != path || old.inode != m.inode || old.dev != m.dev || old.ticks != ticks ||
 			value < old.usage || delta < time.Second || delta > 10*time.Second {
-			return nil
+			return nil, memory, limit
 		}
 		percent := float64(value-old.usage) / (float64(delta) / float64(time.Microsecond)) * 100
 		if percent > 1e6 {
-			return nil
+			return nil, memory, limit
 		}
-		return &percent
+		return &percent, memory, limit
 	}
 	*m = cpuMeter{}
-	return nil
+	return nil, memory, limit
+}
+
+func measureBytes(raw []byte, positive bool) *uint64 {
+	v, e := strconv.ParseUint(strings.TrimSpace(string(raw)), 10, 64)
+	if e != nil || v > 9007199254740991 || (positive && v == 0) {
+		return nil
+	}
+	return &v
 }

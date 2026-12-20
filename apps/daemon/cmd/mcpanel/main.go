@@ -137,6 +137,10 @@ func run() error {
 				defer listener.Close()
 			} else {
 				handler.Pilot = reader
+				handler.BedrockInspector = pilot.InspectorObserve(feed)
+				if handler.BedrockInspector != nil && os.Getenv("PANEL_BEDROCK_ENABLE_LIST") == "1" {
+					handler.EnableBedrockList()
+				}
 			}
 		}
 		if port := os.Getenv("PANEL_ADAPTER_PORT"); port != "" {

@@ -230,6 +230,15 @@ func uniqueJSON(body []byte) bool {
 		if !ok {
 			return true
 		}
+		if delim == '[' {
+			for d.More() {
+				if !value(depth + 1) {
+					return false
+				}
+			}
+			last, e := d.Token()
+			return e == nil && last == json.Delim(']')
+		}
 		if delim != '{' {
 			return false
 		}

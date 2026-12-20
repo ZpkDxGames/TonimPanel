@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 	"tonimpanel/daemon/internal/contracts"
@@ -81,5 +82,79 @@ func TestPilotBoundary(t *testing.T) {
 	var after int64
 	if db.DB.QueryRow("SELECT idle FROM sessions").Scan(&after) != nil || after != end {
 		t.Fatal("passive reads changed idle expiry")
+	}
+}
+
+func TestBedrockOperatorBoundaries(t *testing.T) {
+	state := t.TempDir()
+	if e := os.Chmod(state, 0700); e != nil {
+		t.Fatal(e)
+	}
+	db, e := storage.Open(state)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.DB.Close()
+	p, e := New(db, "https://panel.example.com", false, true, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = db.DB.Exec("INSERT INTO owner VALUES(1,'lab',x'00',x'00',x'00',-1)"); e != nil {
+		t.Fatal(e)
+	}
+	sum := sha256.Sum256([]byte("pilot-owner"))
+	until := time.Now().Add(time.Minute).Unix()
+	if _, e = db.DB.Exec("INSERT INTO sessions(hash,owner_id,expires,idle) VALUES(?,1,?,?)", sum[:], until+60, until); e != nil {
+		t.Fatal(e)
+	}
+	req := func(method, path, site, body string, auth bool, expected int) string {
+		t.Helper()
+		q := httptest.NewRequest(method, path, strings.NewReader(body))
+		q.Header.Set("Content-Type", "application/json")
+		q.Header.Set("Sec-Fetch-Site", site)
+		q.Header.Set("Origin", "https://panel.example.com")
+		if auth {
+			q.AddCookie(&http.Cookie{Name: "mcpanel_session", Value: "pilot-owner"})
+		}
+		w := httptest.NewRecorder()
+		p.ServeHTTP(w, q)
+		if w.Code != expected || w.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s %d != %d", path, w.Code, expected)
+		}
+		return w.Body.String()
+	}
+	const c = "/api/bedrock/console"
+	const met = "/api/bedrock/telemetry"
+	const action = "/api/bedrock/commands"
+	list := `{"action":"list"}`
+	req("GET", c, "same-origin", "", false, 401)
+	req("GET", met, "cross-site", "", true, 403)
+	if think := req("GET", met, "same-origin", "", true, 200); !strings.Contains(think, `"memory_bytes":null`) {
+		t.Fatal(think)
+	}
+	req("POST", action, "same-origin", list, false, 401)
+	req("POST", action, "cross-site", list, true, 403)
+	req("POST", action, "same-origin", list, true, 503)
+	calls := 0
+	p.BedrockList.Submit = func(context.Context) bool { calls++; return true }
+	req("POST", action, "same-origin", `{"action":"time"}`, true, 503)
+	req("POST", action, "same-origin", `{"action":"say","message":"secret"}`, true, 400)
+	req("POST", action, "same-origin", `{"action":"list","action":"list"}`, true, 400)
+	req("POST", action, "same-origin", list+strings.Repeat(" ", 256), true, 400)
+	req("POST", action+"?instance=java", "same-origin", list, true, 400)
+	if calls != 0 {
+		t.Fatal("invalid input reached broker")
+	}
+	reply := req("POST", action, "same-origin", list, true, 202)
+	if calls != 1 || !strings.Contains(reply, `"accepted":true`) {
+		t.Fatal(reply)
+	}
+	var actionCount int
+	if e := db.DB.QueryRow("SELECT count(*) FROM audit_logs WHERE instance_id='tonimbedrock' AND action='bedrock.command.list' AND summary='List submitted to private Bedrock stdin' AND outcome='accepted'").Scan(&actionCount); e != nil || actionCount != 1 {
+		t.Fatal("missing or misclassified command audit", e, actionCount)
+	}
+	var idle int64
+	if e := db.DB.QueryRow("SELECT idle FROM sessions").Scan(&idle); e != nil || idle != until {
+		t.Fatal("unexpected session extension")
 	}
 }

@@ -42,6 +42,17 @@ func run(ctx context.Context) error {
 		if e != nil {
 			return e
 		}
+		if os.Getenv("PANEL_BEDROCK_ENABLE_LIST") == "1" {
+			uid, e := strconv.ParseUint(os.Getenv("PANEL_BEDROCK_READER_UID"), 10, 32)
+			if e != nil {
+				return e
+			}
+			listener, e := pilot.ListenList(uint32(uid), src.ListAvailable, src.List)
+			if e != nil {
+				return e
+			}
+			defer listener.Close()
+		}
 		reported := false
 		src.Run(ctx, func(unavailable bool) {
 			if unavailable && !reported {
@@ -64,6 +75,11 @@ func run(ctx context.Context) error {
 			return e
 		}
 		defer listener.Close()
+		inspector, e := src.PublishInspector("publish:" + os.Getenv("PANEL_BEDROCK_READER_UID"))
+		if e != nil {
+			return e
+		}
+		defer inspector.Close()
 		src.Run(ctx)
 		return nil
 	}
