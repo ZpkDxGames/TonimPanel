@@ -9,6 +9,7 @@ const templates = {
   lobby: 'House',
   velocity: 'Spark',
   paper: 'Paper',
+  layers: 'Layers',
   settings: 'Gear',
 };
 const key = 'tonim-v6-instance-options';
@@ -48,7 +49,7 @@ export function storeOptions(servers: Server[]) {
   );
 }
 export function ServerIcon({ server, size }: { server: Server; size: number }) {
-  const name = server.artwork ?? (/^(smp|tonimsmp)$/i.test(server.id) ? 'survival' : server.id);
+  const name = server.artwork ?? (server.bedrock ? 'layers' : /^(smp|tonimsmp)$/i.test(server.id) ? 'survival' : server.id);
   return name.startsWith('data:') ? (
     <img width={size} height={size} alt="" className="custom-server" src={name} />
   ) : (
@@ -65,7 +66,7 @@ export function InstanceOptions({
   apply: (patch: Partial<Server>) => void;
   dismiss: () => void;
 }) {
-  const [artwork, set] = useState(server.artwork ?? (/^(smp|tonimsmp)$/i.test(server.id) ? 'survival' : server.id)),
+  const [artwork, set] = useState(server.artwork ?? (server.bedrock ? 'layers' : /^(smp|tonimsmp)$/i.test(server.id) ? 'survival' : server.id)),
     [amount, edit] = useState(String(server.threshold ?? '')),
     [error, fail] = useState(''),
     [loading, busy] = useState(false);

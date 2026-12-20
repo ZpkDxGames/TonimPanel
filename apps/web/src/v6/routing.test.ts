@@ -3,6 +3,7 @@ import {routeFor} from './routing';
 describe('single v6 dashboard entry',()=>{
  it.each([
   ['/overview','','#overview'],['/login','','#overview'],['/activity','','#activity'],
+  ['/','#bedrock','#bedrock'],['/','#bedrock/console','#bedrock/console'],['/','#bedrock/files','#overview'],
   ['/chat','','#chat'],['/','#chat','#chat'],
   ['/preferences','','#preferences'],['/health','','#metrics'],['/history/','','#metrics'],
   ['/instances','','#fleet'],['/instances/new','','#create'],['/','#health','#metrics'],['/','#history','#activity'],['/instances/survival','','#server/survival'],

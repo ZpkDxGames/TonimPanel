@@ -280,6 +280,7 @@ type InstanceRuntime struct {
 	ID             string              `json:"instance_id"`
 	JavaVersion    *string             `json:"java_version"`
 	JVMLaunchFlags []string            `json:"jvm_launch_flags"`
+	BedrockStatus  *ProxyStatusReading `json:"bedrock_status"`
 	ProxyStatus    *ProxyStatusReading `json:"proxy_status"`
 }
 type ProxyStatusReading struct {

@@ -1,0 +1,45 @@
+# Isolated smoke test only. No boot target and no automatic restart.
+[Unit]
+Description=TonimPanel Bedrock pilot (private, separate state)
+ConditionPathExists=/etc/tonimpanel-bedrock-pilot/pilot-approved
+
+[Service]
+Type=simple
+User=tonim-bedrock
+Group=tonim-bedrock-feed
+RuntimeDirectory=tonimpanel-bedrock
+RuntimeDirectoryMode=0750
+StateDirectory=tonimpanel-bedrock-pilot
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/tonimpanel-bedrock-pilot
+EnvironmentFile=/etc/tonimpanel-bedrock-pilot/panel.env
+ExecStartPre=/usr/bin/test -n ${PANEL_BEDROCK_FEED}
+ExecStartPre=/usr/bin/test -n ${PANEL_BEDROCK_DIR}
+ExecStartPre=/usr/bin/test -n ${PANEL_BEDROCK_BOX64}
+ExecStartPre=/usr/bin/test -n ${PANEL_BEDROCK_VERSION}
+ExecStartPre=/usr/bin/test -n ${PANEL_BEDROCK_PORTS}
+ExecStartPre=/usr/bin/test -n ${PANEL_BEDROCK_SHA256}
+ExecStartPre=/usr/bin/test -n ${PANEL_BEDROCK_BOX64_SHA256}
+ExecStartPre=/usr/bin/install -d -m 0700 /var/lib/tonimpanel-bedrock-pilot/panel /var/lib/tonimpanel-bedrock-pilot/instances
+ExecStart=/opt/tonimpanel-bedrock-pilot/releases/pilot-feed/mcpanel serve
+Restart=no
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+InaccessiblePaths=-/srv/minecraft -/var/lib/mcpanel -/etc/mcpanel -/opt/mcpanel
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+KillMode=mixed
+TimeoutStopSec=95s
+SendSIGKILL=no
+CPUQuota=100%
+CPUWeight=25
+MemoryHigh=2G
+MemoryMax=3G
+TasksMax=128

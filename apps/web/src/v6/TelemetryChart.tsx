@@ -10,16 +10,18 @@ import {
   telemetryTicks,
   type ChartPoint,
 } from './orbit-chart-math';
-import { usePrefs } from './Overlays';
+import { usePrefs, type useGraph } from './Overlays';
 import { clock, fmt } from './model';
 
 export function TelemetryChart({
+  graph,
   points,
   series,
   label,
   unit,
   digits = 1,
 }: {
+  graph: ReturnType<typeof useGraph>;
   points: ChartPoint[];
   series: string;
   label: string;
@@ -80,13 +82,14 @@ export function TelemetryChart({
     move(null);
   }
   return (
-    <div className="plot" ref={box}>
+    <div className="plot" ref={box} {...graph.plot}>
       <svg
         width="100%"
         height="100%"
         // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: Focusable chart implements all slider key/value controls.
         role="slider"
         tabIndex={0}
+        aria-keyshortcuts="Shift+F10"
         aria-label={label + ' history'}
         aria-valuemin={first}
         aria-valuemax={last}

@@ -12,6 +12,8 @@ import (
 	"tonimpanel/daemon/internal/mcproto"
 )
 
+var BedrockVersion = regexp.MustCompile(`^[0-9]{1,4}(\.[0-9]{1,4}){2,3}$`)
+
 // Decode checks field presence and nullability before decoding into the wire type.
 func Decode(data []byte, target interface{}) error {
 	var value interface{}
@@ -27,6 +29,31 @@ func Decode(data []byte, target interface{}) error {
 		return err
 	}
 	switch v := target.(type) {
+	case *PilotStatus:
+		online, max := v.Players.Online, v.Players.Max
+		if v.ID != PilotID || !BedrockVersion.MatchString(v.Version) || v.Updates != "disabled" ||
+			(online == nil) != (max == nil) || (online == nil && v.RTT != nil) ||
+			(online != nil && (*max == 0 || *max > 65535 || *online > *max || v.Status != "online")) ||
+			(v.Status != "online" && v.Status != "degraded" && (v.CPU != nil || v.RSS != nil)) {
+			return errors.New("invalid Bedrock pilot status")
+		}
+	case *InstanceProfiles:
+		if v.Version == "" && len(v.Ports) > 0 || v.Version != "" && (v.Rejected || !BedrockVersion.MatchString(v.Version)) || len(v.Ports) > 64 {
+			return errors.New("invalid Bedrock profile")
+		}
+		for i, n := range v.Ports {
+			if n < 1024 || n > 65534 || i > 0 && n <= v.Ports[i-1]+1 {
+				return errors.New("invalid Bedrock port pair")
+			}
+		}
+	case *ApiInstanceCreate:
+		if (v.Edition == "bedrock") != (v.Software == "bds") || v.Edition == "bedrock" && (v.JarFile != "" || len(v.ExtraArgs) != 0 || v.MinRamMb != 0 || v.MaxRamMb != 0 || v.Exposure != "public" || v.Port < 1024 || v.Port > 65534 || !BedrockVersion.MatchString(v.Version)) {
+			return errors.New("invalid edition profile")
+		}
+	case *ApiInstanceSummary:
+		if (v.Edition == "bedrock") != (v.Software == "bds") {
+			return errors.New("invalid summary profile")
+		}
 	case *Sessions:
 		for _, a := range v.Sessions {
 			if len(a.ID) != 32 || strings.Trim(a.ID, "0123456789abcdef") != "" || len([]rune(a.Agent)) > 160 {
@@ -64,7 +91,7 @@ func Decode(data []byte, target interface{}) error {
 }
 
 var enums = map[string]string{
-	"software": "vanilla paper fabric neoforge velocity",
+	"software": "vanilla paper fabric neoforge velocity bds",
 	"edition":  "java bedrock", "status": "offline starting online degraded stopping restarting crashed",
 	"stream": "stdout stderr", "level": "DEBUG INFO WARN ERROR FATAL", "kind": "restart crash",
 	"range": "15m 1h 6h 24h 7d", "exposure": "private public", "runtime_driver": "local_process",

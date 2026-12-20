@@ -132,6 +132,18 @@ describe('authoritative instance supplements',()=>{
   const velocity={...java,id:'velocity',software:'velocity' as const};
   const base={frame:null,history:[],audit:[],logs:[],roster:null,instanceId:undefined,now,stale:false};
 
+  it('counts Bedrock once and shows only fresh UDP timing without JVM allocation',()=>{
+    const bds=ApiInstanceSummary.parse(fixture('api_instance_bedrock_summary'));
+    const runtime=InstanceRuntimeList.parse(fixture('api_instance_runtime'));
+    const sample=runtime.instances.find(item=>item.instance_id===bds.id);
+    const all=readInstances(liveSnapshot({...base,instances:[java,bds,velocity],runtime}));
+    expect(all.find(item=>item.bedrock)).toMatchObject({players:4,capacity:20,ping:.81,tps:null,allocated:null,javaVersion:null});
+    expect(totals(all).players).toBe((java.players.online??0)+4);
+    expect(totals(all).slots).toBe((java.players.max??0)+20);
+    expect(instanceModel(bds,now,sample,undefined,now+20_000).ping).toBeNull();
+    expect(instanceModel({...bds,status:'offline'},now,sample).ping).toBeNull();
+  });
+
   it('keeps advertised proxy slots distinct from game totals and expires its VPS RTT',()=>{
     const runtime=InstanceRuntimeList.parse(fixture('api_instance_runtime'));
     const v=runtime.instances.find(item=>item.instance_id==='velocity');

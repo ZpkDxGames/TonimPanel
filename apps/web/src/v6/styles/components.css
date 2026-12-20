@@ -472,7 +472,7 @@ strong {
   font-size: 17px;
   font-weight: 500;
 }
-.mini > svg {
+.mini > .graph-mini > svg {
   height: 38px;
   width: 100%;
 }
@@ -563,7 +563,7 @@ strong {
     display: grid;
     align-items: center;
   }
-  .mini > svg {
+  .mini > .graph-mini > svg {
     height: 21px;
     width: 100%;
   }
@@ -998,3 +998,12 @@ button:disabled {
   white-space: nowrap;
   border: 0;
 }
+
+/* Capacity uses semantic tints, independent of the instance accent and graph preferences. */
+[data-disk-usage] { --tone: var(--disk-fill); }
+[data-disk-usage='normal'] { --disk-fill: var(--good); --disk-ink: var(--good); }
+[data-disk-usage='elevated'] { --disk-fill: var(--usage-yellow); --disk-ink: var(--usage-yellow-ink); }
+:is([data-disk-usage='high'], [data-disk-usage='critical']) { --disk-fill: var(--usage-red); --disk-ink: var(--usage-critical-ink); }
+[data-disk-usage='unavailable'] { --disk-fill: var(--text-muted); --disk-ink: var(--text-secondary); }
+[data-disk-usage] :is(b, .disk-usage-status) { color: var(--disk-ink); }
+.disk-usage-status { display: block; color: var(--text-secondary); }

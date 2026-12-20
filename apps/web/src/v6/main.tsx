@@ -33,6 +33,7 @@ import { Operations } from './Operations';
 import { Tools } from './Tools';
 import { Overview } from './Overview';
 import { Fleet, Detail } from './Fleet';
+import { PilotDetail } from './Pilot';
 import { Metrics } from './Metrics';
 import { Activity } from './Activity';
 import { Chat } from './Chat';
@@ -41,6 +42,7 @@ import './styles/tokens.css';
 import './styles/shell.css';
 import './styles/components.css';
 import './styles/pages.css';
+import './styles/graph-menu.css';
 
 function Navigation({ page }: { page: string }) {
   const index = destinations.findIndex(([id]) => page === id);
@@ -116,7 +118,7 @@ function App({preview}:{preview?:DemoSource}) {
     if(demo)tick(current=>current?(typeof update==='function'?update(current):update):current);
   };
   const active =
-    page === 'server' || page === 'create' ? 'fleet' : destinations.some(([key]) => key === page) ? page : 'overview';
+    page === 'server' || page === 'create' || page === 'bedrock' ? 'fleet' : destinations.some(([key]) => key === page) ? page : 'overview';
   const theme = prefs.theme === 'system' ? (system ? 'light' : 'dark') : prefs.theme;
   const patch = (next: Partial<Prefs>) => set((p) => ({ ...p, ...next }));
   useLayoutEffect(() => {
@@ -210,7 +212,7 @@ function App({preview}:{preview?:DemoSource}) {
     <Preferences.Provider value={prefs}>
       <ToastProvider>
         <PromptProvider>
-          <ContextMenu>
+          <ContextMenu patch={patch}>
             <Operations data={data} update={setDemo} live={demo?undefined:live} onLocalOption={(id,patch)=>setLocalOptions(saveInstanceOptions(id,patch))}>
               <button type="button"
                 className="skip"
@@ -249,7 +251,9 @@ function App({preview}:{preview?:DemoSource}) {
                 <main id="content" tabIndex={-1} ref={main}>
                   {!demo&&live.phase!=='connected'&&<output className="panel" style={{padding:'12px',marginBottom:'12px',display:'block'}}>{live.error??(live.phase==='connecting'?'Connecting to the daemon…':'Live connection interrupted. Showing only the last reported readings.')} <button type="button" className="button" onClick={live.retry}>Retry connection</button></output>}
                   <div key={page + id} className="route">
-                    {page === 'server' ? (
+                    {page === 'bedrock' && data.authoritative ? (
+                      <PilotDetail consoleView={id === 'console'} />
+                    ) : page === 'server' ? (
                       <Detail key={id} {...workspace} id={id} tab={tab} />
                     ) : page === 'fleet' ? (
                       <Fleet {...workspace} />

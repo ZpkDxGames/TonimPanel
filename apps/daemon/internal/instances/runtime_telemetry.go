@@ -205,6 +205,14 @@ func (m *Manager) RuntimeTelemetry(now time.Time) contracts.InstanceRuntimeList 
 		item := contracts.InstanceRuntime{ID: cfg.ID, JVMLaunchFlags: []string{
 			fmt.Sprintf("-Xms%dM", cfg.MinRAMMB), fmt.Sprintf("-Xmx%dM", cfg.MaxRAMMB),
 		}}
+		if cfg.Edition == "bedrock" {
+			item.JVMLaunchFlags = []string{}
+			if p := en.statusProbe; en.child != nil && p.online != nil && now.Sub(p.at) < statusTTL {
+				item.BedrockStatus = &contracts.ProxyStatusReading{SampledAt: p.at.UTC().Format(time.RFC3339Nano), Online: p.online, Max: p.max, LoopbackPingMS: p.rtt}
+			}
+			out.Instances = append(out.Instances, item)
+			continue
+		}
 		for _, flag := range cfg.ExtraArgs {
 			switch flag {
 			case "-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:+AlwaysPreTouch":

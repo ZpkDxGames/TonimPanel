@@ -16,6 +16,7 @@ const storageEntryLimit = 125000
 const storageExpires = 5 * time.Minute
 
 type storageIdentity struct {
+	bedrock       bool
 	id, directory string
 	device, inode uint64
 }
@@ -67,7 +68,7 @@ func (m *Manager) storageTargets() []storageIdentity {
 	}
 	for _, e := range m.items {
 		c := e.config
-		out = append(out, storageIdentity{id: c.ID, directory: c.Directory, device: c.Device, inode: c.Inode})
+		out = append(out, storageIdentity{bedrock: c.Edition == "bedrock", id: c.ID, directory: c.Directory, device: c.Device, inode: c.Inode})
 	}
 	sort.Slice(out, func(i, k int) bool { return out[i].id < out[k].id })
 	return out
@@ -137,6 +138,9 @@ func (s *StorageSampler) measure(ctx context.Context, target storageIdentity) (f
 		return files.StorageSize{}, err
 	}
 	defer f.Close()
+	if target.bedrock {
+		return files.NewBedrock(f).MeasureStorage(ctx, storageEntryLimit)
+	}
 	return files.New(f, "").MeasureStorage(ctx, storageEntryLimit)
 }
 

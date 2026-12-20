@@ -12,11 +12,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"tonimpanel/daemon/internal/chat"
 	"tonimpanel/daemon/internal/instances"
 	"tonimpanel/daemon/internal/panel"
+	"tonimpanel/daemon/internal/pilot"
 	"tonimpanel/daemon/internal/storage"
 	"tonimpanel/daemon/internal/telemetry"
 	"tonimpanel/daemon/internal/webui"
@@ -96,7 +98,11 @@ func run() error {
 			}
 			defer layout.Close()
 			java := os.Getenv("PANEL_JAVA_PATH")
-			manager, err := instances.New(db.DB, layout, instances.LocalProcessDriver{JavaPath: java})
+			bds, profileErr := instances.LoadBedrock(os.Getenv("PANEL_BEDROCK_DIR"), root, dir, os.Getenv("PANEL_BEDROCK_VERSION"), os.Getenv("PANEL_BEDROCK_SHA256"), os.Getenv("PANEL_BEDROCK_PORTS"), os.Getenv("PANEL_BEDROCK_BOX64"), os.Getenv("PANEL_BEDROCK_BOX64_SHA256"))
+			if profileErr != nil {
+				fmt.Fprintln(os.Stderr, "Bedrock profile invalid. Bedrock creation and launch disabled.")
+			}
+			manager, err := instances.New(db.DB, layout, instances.LocalProcessDriver{JavaPath: java, Bedrock: bds, BedrockRejected: profileErr != nil})
 			if err != nil {
 				return err
 			}
@@ -114,6 +120,28 @@ func run() error {
 			defer handler.Storage.Close()
 			handler.CPUFootprint = instances.StartCPUFootprintSampler(manager)
 			defer handler.CPUFootprint.Close()
+		}
+		if feed := os.Getenv("PANEL_BEDROCK_FEED"); feed != "" {
+			var source pilot.Source
+			if handler.Instances != nil {
+				source = handler.Instances
+			}
+			reader, listener, feedErr := pilot.Configure(feed, source)
+			if feedErr != nil {
+				if strings.HasPrefix(feed, "publish:") {
+					return errors.New("private pilot feed unavailable")
+				}
+				fmt.Fprintln(os.Stderr, "Bedrock status feed unavailable. Check the private service configuration.")
+			} else if listener != nil {
+				handler.PilotPublisher = true
+				defer listener.Close()
+			} else {
+				handler.Pilot = reader
+				handler.BedrockInspector = pilot.InspectorObserve(feed)
+				if handler.BedrockInspector != nil && os.Getenv("PANEL_BEDROCK_ENABLE_LIST") == "1" {
+					handler.EnableBedrockList()
+				}
+			}
 		}
 		if port := os.Getenv("PANEL_ADAPTER_PORT"); port != "" {
 			if handler.Instances == nil {

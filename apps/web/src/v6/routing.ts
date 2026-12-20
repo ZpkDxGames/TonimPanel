@@ -25,6 +25,7 @@ function hashRoute(hash:string){
  return page==='server'&&instance&&detailRoutes.has(tab)?'server/'+instance+(tab==='overview'?'':'/'+tab):null;
 }
 export function routeFor(pathname:string,hash=''){
+ if (hash === '#bedrock' || hash === '#bedrock/console') return hash;
  const fromHash=hash.startsWith('#')?hashRoute(hash):null;
  if(fromHash)return '#'+fromHash;
  const normalized=pathname.replace(/\/+$/,'')||'/';

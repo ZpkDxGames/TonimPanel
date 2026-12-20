@@ -26,7 +26,7 @@ func TestStorageCacheIsReadOnlyAndExpires(t *testing.T) {
 	assertUnavailable(finished)
 	available := uint64(2000)
 	s.samples["mc"] = storageRecord{
-		target: storageIdentity{"mc", "/nonexistent", 2, 4},
+		target: storageIdentity{false, "mc", "/nonexistent", 2, 4},
 		at:     finished, size: files.StorageSize{Bytes: 1000, FilesystemAvailableBytes: &available, Worlds: []files.WorldSize{}},
 	}
 	row := s.View(finished.Add(time.Second)).Instances[0]

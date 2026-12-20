@@ -3,9 +3,40 @@
     {
       "instance_id": "velocity",
       "java_version": "25.0.1",
-      "jvm_launch_flags": ["-Xms512M", "-Xmx1024M", "-XX:+UseG1GC"],
-      "proxy_status": {"sampled_at":"2026-01-01T00:00:00Z","online":0,"max":50,"loopback_ping_ms":0.26}
+      "jvm_launch_flags": [
+        "-Xms512M",
+        "-Xmx1024M",
+        "-XX:+UseG1GC"
+      ],
+      "proxy_status": {
+        "sampled_at": "2026-01-01T00:00:00Z",
+        "online": 0,
+        "max": 50,
+        "loopback_ping_ms": 0.26
+      },
+      "bedrock_status": null
     },
-    {"instance_id":"survival-main","java_version":null,"jvm_launch_flags":["-Xms512M","-Xmx4096M"],"proxy_status":null}
+    {
+      "instance_id": "survival-main",
+      "java_version": null,
+      "jvm_launch_flags": [
+        "-Xms512M",
+        "-Xmx4096M"
+      ],
+      "proxy_status": null,
+      "bedrock_status": null
+    },
+    {
+      "instance_id": "bedrock-one",
+      "java_version": null,
+      "jvm_launch_flags": [],
+      "proxy_status": null,
+      "bedrock_status": {
+        "sampled_at": "2026-01-01T00:00:00Z",
+        "online": 4,
+        "max": 20,
+        "loopback_ping_ms": 0.81
+      }
+    }
   ]
 }

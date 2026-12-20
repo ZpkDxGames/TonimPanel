@@ -42,7 +42,7 @@ func password(secret string) string {
 	return hex.EncodeToString(sum[:])
 }
 func (m *Manager) provision(dir *os.File, c *Config) error {
-	if c.Software == "velocity" || !supportsManagement(c.Version) {
+	if c.Edition == "bedrock" || c.Software == "velocity" || !supportsManagement(c.Version) {
 		return nil
 	}
 	for attempt := 0; attempt < 32; attempt++ {
@@ -52,10 +52,7 @@ func (m *Manager) provision(dir *os.File, c *Config) error {
 		}
 		port := l.Addr().(*net.TCPAddr).Port
 		l.Close()
-		busy := port == c.Port
-		for _, en := range m.items {
-			busy = busy || en.config.Port == port || en.config.managementPort == port
-		}
+		busy := port == c.Port || m.portUsed(Config{Port: port})
 		if !busy {
 			c.managementPort = port
 			break

@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { request } from "../api/request";
-import { ApiInstanceCreate, ApiInstanceSummary, Sessions } from "../contracts";
+import { ApiInstanceCreate, ApiInstanceSummary, InstanceProfiles, Sessions } from "../contracts";
 import { Icon } from "./Icon";
 import { liveErrorMessage } from "./live";
 import { useOperations } from "./Operations";
-import { PageHeader, usePrompt } from "./UI";
+import { PageHeader, SegmentedControl, usePrompt } from "./UI";
 
 const localTime = (date: string) => new Date(date).toLocaleString();
 const instanceId = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -27,7 +27,8 @@ function GoogleAccount({ enabled }: { enabled: boolean }) {
 			const value: unknown = await request("/api/auth/options", { signal, cache: "no-store" });
 			return {
 				linked: !!value && typeof value === "object" && "google" in value && value.google === true,
-				linkable: !!value && typeof value === "object" && "google_link" in value && value.google_link === true,
+				linkable:
+					!!value && typeof value === "object" && "google_link" in value && value.google_link === true,
 			};
 		},
 		enabled,
@@ -39,14 +40,38 @@ function GoogleAccount({ enabled }: { enabled: boolean }) {
 	return (
 		<section className="panel google-account">
 			<h2>Google sign-in</h2>
-			{result === "google_link_failed" && <p role="alert">Google sign-in could not be linked. Check your TonimPanel credentials and use the configured Google account.</p>}
+			{result === "google_link_failed" && (
+				<p role="alert">
+					Google sign-in could not be linked. Check your TonimPanel credentials and use the configured Google
+					account.
+				</p>
+			)}
 			{linked && <output>Google sign-in connected. Local sign-in is unchanged.</output>}
 			{linkable && !linked && (
 				<form action="/api/auth/google/link" method="post" className="access-form">
-					<p>Confirm this owner account to continue to Google. Use your TonimPanel credentials, not your Google password.</p>
-					<label><span>TonimPanel password</span><input name="password" type="password" autoComplete="current-password" required /></label>
-					<label><span>Authenticator code</span><input name="totp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} aria-describedby="google-link-code-hint" required /></label>
-					<p id="google-link-code-hint">If you just signed in, wait for your authenticator to show a new code.</p>
+					<p>
+						Confirm this owner account to continue to Google. Use your TonimPanel credentials, not your Google
+						password.
+					</p>
+					<label>
+						<span>TonimPanel password</span>
+						<input name="password" type="password" autoComplete="current-password" required />
+					</label>
+					<label>
+						<span>Authenticator code</span>
+						<input
+							name="totp"
+							inputMode="numeric"
+							autoComplete="one-time-code"
+							pattern="[0-9]{6}"
+							maxLength={6}
+							aria-describedby="google-link-code-hint"
+							required
+						/>
+					</label>
+					<p id="google-link-code-hint">
+						If you just signed in, wait for your authenticator to show a new code.
+					</p>
 					<button type="submit">Continue to Google</button>
 				</form>
 			)}
@@ -63,9 +88,7 @@ export function OwnerSessions() {
 	const sessions = useQuery({
 		queryKey: ["v6", "owner-devices"],
 		queryFn: async ({ signal }) =>
-			Sessions.parse(
-				await request("/api/auth/sessions", { signal, cache: "no-store" }),
-			),
+			Sessions.parse(await request("/api/auth/sessions", { signal, cache: "no-store" })),
 		enabled: !!live?.owner,
 		refetchInterval: 60_000,
 		gcTime: 0,
@@ -87,12 +110,9 @@ export function OwnerSessions() {
 				return;
 			setBusy(true);
 			showNotice("");
-			await request(
-				id
-					? `/api/auth/sessions/${encodeURIComponent(id)}`
-					: "/api/auth/sessions/revoke-all",
-				{ method: id ? "DELETE" : "POST" },
-			);
+			await request(id ? `/api/auth/sessions/${encodeURIComponent(id)}` : "/api/auth/sessions/revoke-all", {
+				method: id ? "DELETE" : "POST",
+			});
 			if (current) {
 				location.reload();
 				return;
@@ -107,10 +127,7 @@ export function OwnerSessions() {
 	}
 	return (
 		<>
-			<PageHeader
-				title="Active sessions"
-				subtitle="Review devices signed in to TonimPanel"
-			>
+			<PageHeader title="Active sessions" subtitle="Review devices signed in to TonimPanel">
 				<a className="button" href="#overview">
 					<Icon name="back" size={15} /> Overview
 				</a>
@@ -140,49 +157,35 @@ export function OwnerSessions() {
 				) : (
 					<div className="worlds">
 						{sessions.data?.sessions.map((item) => (
-							<article
-								className="panel"
-								key={item.id}
-								style={{ padding: "var(--s-4,16px)" }}
-							>
+							<article className="panel" key={item.id} style={{ padding: "var(--s-4,16px)" }}>
 								<div className="row">
 									<h3>{item.current ? "This device" : "Other device"}</h3>
 									{item.current && <span className="badge good">Current</span>}
 								</div>
-								<p style={{ overflowWrap: "anywhere" }}>
-									{item.user_agent || "Unknown browser"}
-								</p>
+								<p style={{ overflowWrap: "anywhere" }}>{item.user_agent || "Unknown browser"}</p>
 								<dl className="facts">
 									<div>
 										<dt>Created</dt>
 										<dd>
-											<time dateTime={item.created_at}>
-												{localTime(item.created_at)}
-											</time>
+											<time dateTime={item.created_at}>{localTime(item.created_at)}</time>
 										</dd>
 									</div>
 									<div>
 										<dt>Last active</dt>
 										<dd>
-											<time dateTime={item.last_active_at}>
-												{localTime(item.last_active_at)}
-											</time>
+											<time dateTime={item.last_active_at}>{localTime(item.last_active_at)}</time>
 										</dd>
 									</div>
 									<div>
 										<dt>Idle expiry</dt>
 										<dd>
-											<time dateTime={item.idle_expires_at}>
-												{localTime(item.idle_expires_at)}
-											</time>
+											<time dateTime={item.idle_expires_at}>{localTime(item.idle_expires_at)}</time>
 										</dd>
 									</div>
 									<div>
 										<dt>Session expiry</dt>
 										<dd>
-											<time dateTime={item.expires_at}>
-												{localTime(item.expires_at)}
-											</time>
+											<time dateTime={item.expires_at}>{localTime(item.expires_at)}</time>
 										</dd>
 									</div>
 								</dl>
@@ -225,40 +228,48 @@ const profiles = [
 ] as const;
 export function CreateInstance() {
 	const { live } = useOperations();
+	const [edition, setEdition] = useState<"java" | "bedrock">("java");
+	const bedrock = edition === "bedrock";
+	const profile = useQuery({
+		queryKey: ["v6", "instance-profiles"],
+		enabled: bedrock && !!live?.owner,
+		gcTime: 0,
+		queryFn: async ({ signal }) =>
+			InstanceProfiles.parse(await request("/api/instance-profiles", { signal, cache: "no-store" })),
+	});
+	const ports = profile.data?.bedrock_ports ?? [];
+	const unavailable = bedrock && (!profile.data?.bedrock_version || profile.isError || !ports.length);
 	const [error, showError] = useState("");
 	const [busy, setBusy] = useState(false);
 	const pending = useRef(false);
 	async function create(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		if (pending.current || !live?.writeReady) return;
+		if (pending.current || unavailable || !live?.writeReady) return;
 		const values = new FormData(event.currentTarget);
 		const id = String(values.get("id") ?? "").trim();
 		const min = Number(values.get("min"));
 		const max = Number(values.get("max"));
 		const name = String(values.get("name") ?? "").trim();
-		if (
-			!instanceId.test(id) ||
-			!name ||
-			new TextEncoder().encode(name).length > 100 ||
-			min > max
-		) {
+		if (!instanceId.test(id) || !name || new TextEncoder().encode(name).length > 100 || min > max) {
 			showError(
-				"Use a valid ID and name, and a maximum memory at least as large as the minimum.",
+				bedrock
+					? "Use a valid ID and display name of up to 100 bytes."
+					: "Use a valid ID and name, and a maximum memory at least as large as the minimum.",
 			);
 			return;
 		}
 		const model = ApiInstanceCreate.safeParse({
 			id,
 			name,
-			edition: "java",
-			software: values.get("software"),
-			version: String(values.get("version") ?? "").trim(),
-			jar_file: "server.jar",
+			edition,
+			software: bedrock ? "bds" : values.get("software"),
+			version: bedrock ? profile.data?.bedrock_version : String(values.get("version") ?? "").trim(),
+			jar_file: bedrock ? "" : "server.jar",
 			min_ram_mb: min,
 			max_ram_mb: max,
 			extra_args: [],
 			port: Number(values.get("port")),
-			exposure: values.get("exposure"),
+			exposure: bedrock ? "public" : values.get("exposure"),
 			auto_restart: values.get("auto_restart") === "on",
 		});
 		if (!model.success) {
@@ -276,10 +287,15 @@ export function CreateInstance() {
 					body: JSON.stringify(model.data),
 				}),
 			);
-			live.retry();
-			location.hash = `server/${encodeURIComponent(created.id)}/files`;
+			await live.refreshInstances();
+			location.hash = `server/${encodeURIComponent(created.id)}${bedrock ? "" : "/files"}`;
 		} catch (e) {
-			showError(liveErrorMessage(e));
+			showError(
+				bedrock
+					? "Could not create this instance. Check the ID, runtime and both UDP ports. " + liveErrorMessage(e)
+					: liveErrorMessage(e),
+			);
+			if (bedrock) void profile.refetch();
 		} finally {
 			pending.current = false;
 			setBusy(false);
@@ -287,20 +303,71 @@ export function CreateInstance() {
 	}
 	return (
 		<>
-			<PageHeader
-				title="Create instance"
-				subtitle="Set up a new Java server or Velocity proxy"
-			>
+			<PageHeader title="Create instance" subtitle="Java Edition, Bedrock Edition or Velocity">
 				<a className="button" href="#fleet">
 					<Icon name="back" size={15} /> Fleet
 				</a>
 			</PageHeader>
 			<section className="panel" style={{ padding: "var(--s-4,16px)" }}>
-				<h2>Server configuration</h2>
-				<p>
-					This creates the instance directory and configuration. It does not
-					install a server JAR or start the instance.
-				</p>
+				<div className="row edition-choice">
+					<h2>Server configuration</h2>
+					<SegmentedControl<"java" | "bedrock">
+						label="Edition"
+						value={edition}
+						change={(value) => {
+							if (!busy) {
+								setEdition(value);
+								showError("");
+							}
+						}}
+						options={[
+							["java", "Java Edition"],
+							["bedrock", "Bedrock Edition"],
+						]}
+					/>
+				</div>
+				{bedrock ? (
+					<div className="edition-info">
+						<Icon name="layers" size={22} />
+						<div>
+							<h3>Bedrock Dedicated Server</h3>
+							{profile.isPending ? (
+								<output>Checking the VPS runtime…</output>
+							) : profile.isError ? (
+								<p role="alert">Could not read the VPS runtime profile. {liveErrorMessage(profile.error)}</p>
+							) : profile.data.bedrock_rejected ? (
+								<p role="alert">
+									Bedrock setup failed host checks. Check the runtime files, permissions, hashes and UDP port
+									configuration on the VPS. Java instances remain available.
+								</p>
+							) : !profile.data.bedrock_version ? (
+								<p>
+									Bedrock needs a verified server installation and reserved UDP ports on this host. Java
+									instances remain available.
+								</p>
+							) : !ports.length ? (
+								<p>All approved Bedrock port pairs are assigned. Reserve another pair on the VPS.</p>
+							) : (
+								<p>
+									Build {profile.data.bedrock_version} · The server starts with the allowlist enabled. Add
+									Xbox gamertags in Players.
+								</p>
+							)}
+						</div>
+						{unavailable && !profile.isPending && (
+							<button
+								type="button"
+								className="button"
+								disabled={profile.isFetching}
+								onClick={() => void profile.refetch()}
+							>
+								Check again
+							</button>
+						)}
+					</div>
+				) : (
+					<p>Create the instance directory and configuration. Upload the server JAR before starting it.</p>
+				)}
 				<form onSubmit={create} style={{ display: "grid", gap: "14px" }}>
 					<div className="worlds">
 						<label>
@@ -321,87 +388,88 @@ export function CreateInstance() {
 								/>
 							</span>
 						</label>
-						<label>
-							Server software{" "}
-							<span className="field">
-								<select name="software" defaultValue="paper">
-									{profiles.map(([key, label]) => (
-										<option value={key} key={key}>
-											{label}
-										</option>
-									))}
-								</select>
-							</span>
-						</label>
-						<label>
-							Version{" "}
-							<span className="field">
-								<input name="version" maxLength={64} required />
-							</span>
-						</label>
-						<label>
-							Minimum RAM (MiB){" "}
-							<span className="field">
-								<input
-									name="min"
-									type="number"
-									min={64}
-									max={65536}
-									defaultValue={512}
-									required
-								/>
-							</span>
-						</label>
-						<label>
-							Maximum RAM (MiB){" "}
-							<span className="field">
-								<input
-									name="max"
-									type="number"
-									min={64}
-									max={65536}
-									defaultValue={2048}
-									required
-								/>
-							</span>
-						</label>
-						<label>
-							Game port{" "}
-							<span className="field">
-								<input
-									name="port"
-									type="number"
-									min={1024}
-									max={65535}
-									defaultValue={25565}
-									required
-								/>
-							</span>
-						</label>
-						<label>
-							Binding{" "}
-							<span className="field">
-								<select name="exposure" defaultValue="private">
-									<option value="private">Private (loopback)</option>
-									<option value="public">Public</option>
-								</select>
-							</span>
-						</label>
+						{bedrock ? (
+							<label>
+								Game ports · UDP
+								<span className="field">
+									<select name="port" required disabled={unavailable}>
+										{!ports.length && <option value="">No available ports</option>}
+										{ports.map((port) => (
+											<option key={port} value={port}>
+												{port} (IPv4) · {port + 1} (IPv6)
+											</option>
+										))}
+									</select>
+								</span>
+							</label>
+						) : (
+							<>
+								<label>
+									Server software{" "}
+									<span className="field">
+										<select name="software" defaultValue="paper">
+											{profiles.map(([key, label]) => (
+												<option value={key} key={key}>
+													{label}
+												</option>
+											))}
+										</select>
+									</span>
+								</label>
+								<label>
+									Version{" "}
+									<span className="field">
+										<input name="version" maxLength={64} required />
+									</span>
+								</label>
+								<label>
+									Minimum RAM (MiB){" "}
+									<span className="field">
+										<input name="min" type="number" min={64} max={65536} defaultValue={512} required />
+									</span>
+								</label>
+								<label>
+									Maximum RAM (MiB){" "}
+									<span className="field">
+										<input name="max" type="number" min={64} max={65536} defaultValue={2048} required />
+									</span>
+								</label>
+								<label>
+									Game port{" "}
+									<span className="field">
+										<input name="port" type="number" min={1024} max={65535} defaultValue={25565} required />
+									</span>
+								</label>
+								<label>
+									Binding{" "}
+									<span className="field">
+										<select name="exposure" defaultValue="private">
+											<option value="private">Private (loopback)</option>
+											<option value="public">Public</option>
+										</select>
+									</span>
+								</label>
+							</>
+						)}
 					</div>
 					<label>
-						<input name="auto_restart" type="checkbox" /> Restart automatically
-						after a crash
+						<input name="auto_restart" type="checkbox" /> Restart automatically after a crash
 					</label>
-					{error && <p role="alert">{error}</p>}
-					{!live?.writeReady && (
-						<p>Connect to the live panel before creating an instance.</p>
+					{bedrock && !unavailable && (
+						<label className="edition-consent">
+							<input name="confirm_udp" required type="checkbox" /> I understand that starting this server
+							binds both UDP ports on all interfaces. Anyone allowed through the firewall can reach it. I have
+							reviewed the{" "}
+							<a className="link" href="https://www.minecraft.net/eula" target="_blank" rel="noreferrer">
+								Minecraft EULA
+							</a>
+							.
+						</label>
 					)}
+					{error && <p role="alert">{error}</p>}
+					{!live?.writeReady && <p>Connect to the live panel before creating an instance.</p>}
 					<div className="actions">
-						<button
-							className="primary"
-							type="submit"
-							disabled={busy || !live?.writeReady}
-						>
+						<button className="primary" type="submit" disabled={busy || unavailable || !live?.writeReady}>
 							{busy ? "Creating…" : "Create instance"}
 						</button>
 					</div>

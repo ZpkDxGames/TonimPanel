@@ -1,6 +1,7 @@
+import { OverviewPilot } from './Pilot';
 import { formatRate, usageBand } from "./telemetry";
 import { useEventMenu } from "./Operations";
-import { usePrefs } from "./Overlays";
+import { useGraph, usePrefs } from "./Overlays";
 import { resourceWarnings, states } from "./model";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
@@ -122,6 +123,8 @@ export function Overview({
 	const ramBand = usageBand(host.memory, host.ramGiB ?? 0);
 	const warning = data.events.find((e) => e.level === "warn");
 	const [name, unit, color, digits] = signals[series];
+	const graph = useGraph("host:" + series, series === "network" ? "Total network" : name, color, series === "cpu" || series === "memory");
+	const cpuGraph = useGraph("host:cpu", "Host CPU", "accent", true);
 	const cpuSpark = readings.slice(-24).map((p) => ({
 		at: p.at,
 		value: p.cpu,
@@ -182,6 +185,7 @@ export function Overview({
 					}
 					color="accent"
 				>
+					<button type="button" className="graph-mini" style={cpuGraph.style} {...cpuGraph.trigger}>
 					<svg
 						preserveAspectRatio="none"
 						viewBox="0 0 94 42"
@@ -189,6 +193,7 @@ export function Overview({
 					>
 						<path d={path} fill="none" className="stroke" />
 					</svg>
+					</button>
 				</KpiCard>
 				<KpiCard
 					icon="ram"
@@ -252,7 +257,7 @@ export function Overview({
 					}
 				>
 					<div className="row">
-						<h2>Host performance</h2>
+						<div className="graph-heading"><h2>Host performance</h2>{graph.button}</div>
 						<SegmentedControl
 							label="Host series"
 							options={[
@@ -272,13 +277,14 @@ export function Overview({
 						/>
 					</div>
 					<TelemetryChart
+						graph={graph}
 						key={series + range}
 						points={chartWindow(points)}
 						{...{ series, unit, digits }}
 						label={name}
 					/>
 					<div className="caption">
-						<i className="dot" />
+						<i className="dot" style={graph.style} />
 						{series === "network" ? (
 							<>
 								Total <b>{formatRate(host.network)}</b>
@@ -359,6 +365,7 @@ export function Overview({
 				{all.map((s) => (
 					<InstanceCard key={s.id} s={s} />
 				))}
+				<OverviewPilot enabled={!!data.authoritative && !all.some((s) => s.id === 'tonimbedrock')} />
 			</div>
 		</>
 	);

@@ -342,9 +342,6 @@ th {
 .gauges .readout:nth-child(2) {
   --tone: var(--lobby);
 }
-.gauges .readout:nth-child(3) {
-  --tone: var(--velocity);
-}
 .footprint {
   margin-top: 16px;
 }
@@ -1057,3 +1054,73 @@ td .player-name + small {
 /* Virtualized console rows use the same line layout with bounded DOM nodes. */
 .log .console-log-row{display:grid;grid-template-columns:5.6rem 3rem minmax(0,1fr);gap:.45rem;padding:.22rem .35rem;overflow-wrap:anywhere;}
 .log .console-virtual{padding:0;border:0;}
+
+/* Both editions use the same create form and instance shell. */
+.edition-choice { flex-wrap: wrap; margin-bottom: var(--gap); }
+.edition-choice .segments button, .bedrock-players button { min-height: 44px; }
+.edition-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--md);
+  background: var(--bg-recessed);
+  padding: var(--gap);
+  border: var(--line);
+  border-radius: var(--well);
+}
+.edition-info > div { flex: 1 1 220px; }
+.edition-info p { color: var(--text-secondary); margin-top: var(--xs); }
+.edition-consent .link { display: inline; }
+.edition-choice ~ form { margin-top: var(--gap); }
+.edition-choice ~ form .worlds > label { min-width: 0; }
+.edition-choice ~ form select { height: 34px; font: inherit; min-width: 0; width: 100%; background: var(--bg-recessed); color: var(--text-primary); border: none; }
+.bedrock-players { display: grid; gap: var(--gap); }
+.bedrock-players label { max-width: 360px; }
+.bedrock-players .actions { flex-wrap: wrap; }
+@container workspace (max-width: 560px) {
+  .edition-choice .segments { width: 100%; }
+  .edition-choice .segments button { white-space: normal; }
+  .edition-choice ~ form .worlds { grid-template-columns: minmax(0,1fr); }
+}
+
+.pilot-summary {
+  font: var(--label);
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+.pilot-card .bottom {
+  justify-content: space-between;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.pilot-card .cover { z-index: 1; }
+.pilot-card .identity, .pilot-inspector .identity { flex-wrap: wrap; }
+.pilot-card .stats { gap: 4px; grid-template-columns: 1fr 1.35fr 0.8fr; }
+.pilot-card .readout b, .pilot-inspector .health b { white-space: normal; overflow-wrap: anywhere; }
+.pilot-inspector .row { flex-wrap: wrap; gap: 8px; }
+.pilot-policy {
+  padding: var(--md);
+  border: var(--line);
+  border-radius: var(--well);
+  background: var(--bg-recessed);
+}
+.pilot-policy p, .pilot-inspector small, .pilot-inspector > p {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.pilot-policy p { margin-top: 8px; }
+.pilot-note p { font: var(--sub); margin-bottom: 4px; }
+
+.pilot-console {
+  max-height: 15rem;
+  overflow: auto;
+  padding: 10px 14px;
+  list-style: none;
+  border-radius: 8px;
+  border: var(--line);
+  background: var(--bg-recessed);
+  font: 12px/1.55 var(--mono);
+  overflow-wrap: anywhere;
+}
+.pilot-console time { color: var(--text-secondary); }

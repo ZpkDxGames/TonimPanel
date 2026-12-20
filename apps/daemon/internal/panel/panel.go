@@ -19,29 +19,34 @@ import (
 	"tonimpanel/daemon/internal/chat"
 	"tonimpanel/daemon/internal/contracts"
 	"tonimpanel/daemon/internal/instances"
+	"tonimpanel/daemon/internal/pilot"
 	"tonimpanel/daemon/internal/storage"
 	"tonimpanel/daemon/internal/telemetry"
 )
 
 type Panel struct {
-	Chat         *chat.Service
-	CPUFootprint *instances.CPUFootprintSampler
-	Instances    *instances.Manager
-	Storage      *instances.StorageSampler
-	JavaPath     string
-	Console      ConsoleSource
-	Hub          telemetry.Hub
-	Telemetry    *telemetry.Service
-	db           *storage.Store
-	origin       string
-	secure       bool
-	hostname     string
-	start        time.Time
-	mu           sync.Mutex
-	attempts     []time.Time
-	google       *googleAuth
-	googleAlias  string
-	static       http.Handler
+	Pilot            pilot.Reader
+	PilotPublisher   bool
+	BedrockInspector pilot.InspectorReader
+	BedrockList      capabilityCommand
+	Chat             *chat.Service
+	CPUFootprint     *instances.CPUFootprintSampler
+	Instances        *instances.Manager
+	Storage          *instances.StorageSampler
+	JavaPath         string
+	Console          ConsoleSource
+	Hub              telemetry.Hub
+	Telemetry        *telemetry.Service
+	db               *storage.Store
+	origin           string
+	secure           bool
+	hostname         string
+	start            time.Time
+	mu               sync.Mutex
+	attempts         []time.Time
+	google           *googleAuth
+	googleAlias      string
+	static           http.Handler
 }
 
 func New(db *storage.Store, origin string, local, secure bool, static http.Handler) (*Panel, error) {
@@ -156,7 +161,7 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch deadlinePath {
-	case googleAvatarPath, "/api/instances", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/shell/health", "/api/auth/activity", "/api/vps/telemetry/history", "/api/vps/telemetry/latest", "/api/vps/telemetry/cpu-trend", "/api/vps/instances/runtime", "/api/vps/instances/storage", "/api/vps/instances/cpu-footprint":
+	case "/api/bedrock/status", "/api/bedrock/console", "/api/bedrock/telemetry", "/api/bedrock/commands", "/api/instance-profiles", googleAvatarPath, "/api/instances", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/shell/health", "/api/auth/activity", "/api/vps/telemetry/history", "/api/vps/telemetry/latest", "/api/vps/telemetry/cpu-trend", "/api/vps/instances/runtime", "/api/vps/instances/storage", "/api/vps/instances/cpu-footprint":
 		ctl := http.NewResponseController(w)
 		ctl.SetReadDeadline(time.Now().Add(15 * time.Second))
 		ctl.SetWriteDeadline(time.Now().Add(20 * time.Second))
@@ -231,6 +236,29 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch {
+	case path == "/api/bedrock/console" && r.Method == http.MethodGet:
+		p.bedrockInspection(w, r, true)
+	case path == "/api/bedrock/telemetry" && r.Method == http.MethodGet:
+		p.bedrockInspection(w, r, false)
+	case path == "/api/bedrock/commands" && r.Method == http.MethodPost:
+		p.bedrockCommand(w, r)
+	case path == "/api/bedrock/status":
+		if r.Method != http.MethodGet || r.URL.RawQuery != "" || r.URL.RawPath != "" {
+			reject(w, 404)
+			return
+		}
+		if p.Pilot == nil {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		sample, err := p.Pilot(r.Context())
+		if err != nil {
+			reject(w, 503)
+			return
+		}
+		output(w, 200, sample)
+	case path == "/api/instance-profiles" && r.Method == "GET" && p.Instances != nil:
+		output(w, 200, p.Instances.Profiles())
 	case path == "/api/vps/instances/runtime" && r.Method == "GET" && p.Instances != nil:
 		output(w, 200, p.Instances.RuntimeTelemetry(now))
 	case path == "/api/vps/instances/cpu-footprint" && r.Method == http.MethodGet:

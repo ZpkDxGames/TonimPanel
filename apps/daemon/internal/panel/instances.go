@@ -43,7 +43,15 @@ func (p *Panel) instances(w http.ResponseWriter, r *http.Request) {
 		if !body(&v) {
 			return
 		}
-		err = m.Create(instances.Config{ID: v.Id, Name: v.Name, Edition: v.Edition, Software: v.Software, Version: v.Version, JavaPath: p.JavaPath, JarFile: v.JarFile, MinRAMMB: int(v.MinRamMb), MaxRAMMB: int(v.MaxRamMb), ExtraArgs: v.ExtraArgs, Port: int(v.Port), Exposure: v.Exposure, AutoRestart: v.AutoRestart})
+		if (p.Pilot != nil && v.Id == c.PilotID) || (p.PilotPublisher && (v.Id != c.PilotID || v.Edition != "bedrock")) {
+			reject(w, 409)
+			return
+		}
+		java := p.JavaPath
+		if v.Edition == "bedrock" {
+			java = ""
+		}
+		err = m.Create(instances.Config{ID: v.Id, Name: v.Name, Edition: v.Edition, Software: v.Software, Version: v.Version, JavaPath: java, JarFile: v.JarFile, MinRAMMB: int(v.MinRamMb), MaxRAMMB: int(v.MaxRamMb), ExtraArgs: v.ExtraArgs, Port: int(v.Port), Exposure: v.Exposure, AutoRestart: v.AutoRestart})
 		if err == nil {
 			s, _ := m.Summary(v.Id, host)
 			output(w, 201, s)
@@ -122,7 +130,7 @@ func (p *Panel) instances(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		if errors.Is(err, mcproto.ErrUnavailable) {
+		if errors.Is(err, instances.ErrBedrock) || errors.Is(err, mcproto.ErrUnavailable) {
 			reject(w, 503)
 		} else if errors.Is(err, sql.ErrNoRows) {
 			reject(w, 404)

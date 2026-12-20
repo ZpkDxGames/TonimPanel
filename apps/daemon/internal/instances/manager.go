@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -61,6 +62,7 @@ type entry struct {
 	recent                  []time.Time
 }
 type Manager struct {
+	stagingBedrock    bool
 	footprintRevision uint64
 	mu                sync.Mutex
 	db                *sql.DB
@@ -112,6 +114,9 @@ func bind(c Config) string {
 	return fmt.Sprintf("%s:%d", host, c.Port)
 }
 func properties(c Config) string {
+	if c.Edition == "bedrock" {
+		return bedrockBindings(c) + "server-name=Bedrock Server\nallow-list=true\ngamemode=survival\ndifficulty=easy\nmax-players=10\nview-distance=10\ntick-distance=4\nallow-cheats=false\n"
+	}
 	if c.Software == "velocity" {
 		return fmt.Sprintf("bind = %q\nonline-mode = true\nforwarding-secret-file = %q\n", bind(c), "forwarding.secret")
 	}
@@ -152,7 +157,11 @@ func verifyProperties(dir *os.File, c Config) error {
 		return nil
 	}
 	expected := map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(properties(c)), "\n") {
+	bindings := properties(c)
+	if c.Edition == "bedrock" {
+		bindings = bedrockBindings(c)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(bindings), "\n") {
 		key, _, _ := strings.Cut(line, "=")
 		expected[key] = line
 	}
@@ -171,6 +180,9 @@ func verifyProperties(dir *os.File, c Config) error {
 		if !ok || strings.TrimSpace(key) != key || strings.ContainsAny(key, "\\: \t") || strings.HasSuffix(line, "\\") {
 			return errors.New("ambiguous properties")
 		}
+		if c.Edition == "bedrock" && strings.ToLower(key) != key {
+			return errors.New("ambiguous Bedrock key")
+		}
 		if _, managed := expected[key]; !managed {
 			if key == "management-server-enabled" && line != "management-server-enabled=false" || key == "management-server-tls-keystore-password" && line != "management-server-tls-keystore-password=" {
 				return errors.New("unapproved management setting")
@@ -188,6 +200,29 @@ func verifyProperties(dir *os.File, c Config) error {
 	return nil
 }
 func (m *Manager) Create(c Config) error {
+	var stage string
+	if c.Edition == "bedrock" {
+		if err := c.validate(); err != nil {
+			return err
+		}
+		if m.layout == nil {
+			return ErrBedrock
+		}
+		m.mu.Lock()
+		if m.closed || m.stagingBedrock || m.items[c.ID] != nil || m.portUsed(c) {
+			m.mu.Unlock()
+			return ErrState
+		}
+		m.stagingBedrock = true
+		m.mu.Unlock()
+		defer func() { m.mu.Lock(); m.stagingBedrock = false; m.mu.Unlock() }()
+		var err error
+		stage, err = m.stageBedrock(c)
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(stage)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
@@ -199,24 +234,34 @@ func (m *Manager) Create(c Config) error {
 	if c.Directory != "" || c.Inode != 0 || c.Device != 0 {
 		return errors.New("directory is assigned by daemon")
 	}
-	if d, ok := m.driver.(LocalProcessDriver); ok {
+	if d, ok := m.driver.(LocalProcessDriver); ok && c.Edition == "java" {
 		f, e := d.executable(c)
 		if e != nil {
 			return e
 		}
 		f.Close()
 	}
-	for _, en := range m.items {
-		if en.config.ID == c.ID || en.config.Port == c.Port || en.config.managementPort == c.Port {
-			return errors.New("duplicate instance or port")
-		}
+	if m.items[c.ID] != nil || m.portUsed(c) {
+		return errors.New("duplicate instance or port")
 	}
 	tx, e := m.db.Begin()
 	if e != nil {
 		return e
 	}
 	defer tx.Rollback()
-	assigned, e := m.layout.create(c.ID)
+	var assigned Config
+	if stage != "" {
+		info, err := os.Stat(stage)
+		if err != nil {
+			return err
+		}
+		st := info.Sys().(*syscall.Stat_t)
+		root := int(m.layout.root.Fd())
+		e = unix.Renameat2(root, filepath.Base(stage), root, c.ID, unix.RENAME_NOREPLACE)
+		assigned = Config{Directory: filepath.Join(m.layout.path, c.ID), Device: uint64(st.Dev), Inode: st.Ino}
+	} else {
+		assigned, e = m.layout.create(c.ID)
+	}
 	if e != nil {
 		return e
 	}
@@ -231,6 +276,11 @@ func (m *Manager) Create(c Config) error {
 		if !saved {
 			if current, err := m.layout.directory(c); err == nil {
 				current.Close()
+				if c.Edition == "bedrock" {
+					root := int(m.layout.root.Fd())
+					unix.Renameat2(root, c.ID, root, filepath.Base(stage), unix.RENAME_NOREPLACE)
+					return
+				}
 				unix.Unlinkat(int(dir.Fd()), configFile(c), 0)
 				unix.Unlinkat(int(dir.Fd()), keyFile, 0)
 				unix.Unlinkat(int(m.layout.root.Fd()), c.ID, unix.AT_REMOVEDIR)
@@ -266,6 +316,11 @@ func (m *Manager) Create(c Config) error {
 	}
 	if c.enabled {
 		if _, e = tx.Exec("UPDATE instances SET mgmt_enabled=1,mgmt_port=?,mgmt_secret=?,mgmt_cert=? WHERE id=?", c.managementPort, c.secret, c.cert, c.ID); e != nil {
+			return e
+		}
+	}
+	if c.Edition == "bedrock" {
+		if _, e = tx.Exec("INSERT INTO audit_logs(timestamp,instance_id,action,summary,outcome) VALUES(?,?,?,?,?)", time.Now().UTC().Format(time.RFC3339Nano), c.ID, "instance.create", "Bedrock instance created", "success"); e != nil {
 			return e
 		}
 	}
@@ -638,6 +693,9 @@ func (m *Manager) observe(en *entry, child Child, logs *tail) {
 		}
 		port := en.config.Port
 		isProxy := en.config.Software == "velocity"
+		bds := en.config.Edition == "bedrock"
+		previous := en.statusProbe
+		wasReady := en.status == "online" || en.status == "degraded"
 		java := en.config.JavaPath
 		m.mu.Unlock()
 		metrics, e := meter.sample(child.PID(), now, hz)
@@ -645,7 +703,7 @@ func (m *Manager) observe(en *entry, child Child, logs *tail) {
 		ready := logs.ready
 		logs.mu.Unlock()
 		reachable := false
-		if ready {
+		if ready && !bds {
 			conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 200*time.Millisecond)
 			if err == nil {
 				reachable = true
@@ -653,6 +711,15 @@ func (m *Manager) observe(en *entry, child Child, logs *tail) {
 			}
 		}
 		var probed *proxyStatus
+		if bds {
+			if now.Sub(lastStatusProbe) >= 2*time.Second {
+				lastStatusProbe = now
+				previous = bedrockPing(port)
+				probed = &previous
+			}
+			reachable = previous.online != nil && time.Since(previous.at) < statusTTL
+			ready = reachable || wasReady
+		}
 		if reachable && isProxy && now.Sub(lastStatusProbe) >= statusInterval {
 			lastStatusProbe = now
 			if status, err := probeProxy(port); err == nil {
@@ -660,7 +727,7 @@ func (m *Manager) observe(en *entry, child Child, logs *tail) {
 			}
 		}
 		var javaVersion *string
-		checkJava := !checkedJava
+		checkJava := !bds && !checkedJava
 		if checkJava {
 			checkedJava = true
 			javaVersion = systemJavaVersion(java)

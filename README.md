@@ -1,6 +1,6 @@
 # TonimPanel v6
 
-**A self-hosted control panel for a Minecraft Java fleet and its Linux host.**
+**A self-hosted control panel for a Minecraft fleet and its Linux host.**
 
 TonimPanel gives one operator a place to watch host and game-server health, supervise instances, work in their consoles, and manage worlds and backups. It targets Ubuntu 24.04 on ARM64, including ARM VPS deployments. The dashboard ships inside the Go daemon: you do not need a separate frontend service or Node.js in production.
 
@@ -9,12 +9,12 @@ TonimPanel gives one operator a place to watch host and game-server health, supe
 | Workspace | What it shows or lets you do |
 | --- | --- |
 | **Overview & Metrics** | See fleet health, CPU and memory pressure, disk and network activity, and historical trends. One CPU capacity bar shows colored host usage and gray idle capacity from the same sample. Unavailable readings are labeled rather than shown as zero. |
-| **Fleet & Console** | Supervise supported Minecraft Java instances (Vanilla, Paper, Fabric, NeoForge) and Velocity proxies. Inspect crashes, control processes, and search a virtualized console that retains up to 10,000 lines. |
+| **Fleet & Console** | Supervise supported Minecraft Java instances (Vanilla, Paper, Fabric, NeoForge), Velocity proxies and optionally Bedrock Dedicated Server instances. Inspect crashes, control processes, and search a virtualized console that retains up to 10,000 lines. |
 | **Players, Files & Worlds** | Use player management on compatible Java servers through the native Minecraft Management Protocol. Work with instance settings, files and JARs; manage world snapshots and perform offline restores. |
 | **Activity & Account** | Review recorded events and signed-in sessions. Use a TonimPanel password and authenticator code, or optionally link the one approved owner account for sign-in hosted by Google. |
 | **Dashboard Chat · optional** | With a compatible PlexonChats Paper plugin, read eligible public messages and send chat or announcements to participating servers. Private and restricted channels are excluded. |
 
-Paper's optional telemetry adapter adds details such as TPS, MSPT, loaded chunks and world observations where supported. Velocity routes players rather than hosting worlds; its loopback probe measures VPS-to-proxy latency, not player ping. Bedrock is outside the supported v6 deployment described here.
+Paper's optional telemetry adapter adds details such as TPS, MSPT, loaded chunks and world observations where supported. Velocity routes players rather than hosting worlds; its loopback probe measures VPS-to-proxy latency, not player ping. This post-v6.0.0 candidate adds [Bedrock instances](docs/v6/BEDROCK_INSTANCES.md) to the same Fleet. Enable a verified host profile before creating one. Real Bedrock and ARM64 compatibility require a staging test on the target VPS.
 
 ## How it works
 
@@ -22,7 +22,7 @@ Paper's optional telemetry adapter adds details such as TPS, MSPT, loaded chunks
 Browser  ── HTTPS / WSS ──► Caddy ── loopback ──► mcpanel
                                                  ├─ embedded React UI + JSON API / WebSocket
                                                  ├─ SQLite state, audit records and telemetry
-                                                 ├─ local Java processes and instance files
+                                                 ├─ local Java and optional Bedrock processes, instance files
                                                  └─ optional loopback adapters / chat bridge
 ```
 

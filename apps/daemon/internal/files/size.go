@@ -75,8 +75,8 @@ func (j *PathJail) MeasureStorage(ctx context.Context, entryLimit int) (result S
 	}
 
 	totalSeen := make(map[fileIdentity]struct{})
-	var walk func(*os.File, int, *WorldSize, map[fileIdentity]struct{}) error
-	walk = func(node *os.File, depth int, world *WorldSize, seen map[fileIdentity]struct{}) error {
+	var walk func(*os.File, int, bool, *WorldSize, map[fileIdentity]struct{}) error
+	walk = func(node *os.File, depth int, worldRoot bool, world *WorldSize, seen map[fileIdentity]struct{}) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -153,21 +153,21 @@ func (j *PathJail) MeasureStorage(ctx context.Context, entryLimit int) (result S
 				}
 				checkErr := func() error {
 					defer child.Close()
-					if depth == 0 && j.worldCandidate(name) {
+					if worldRoot && j.worldCandidate(name) {
 						var info unix.Stat_t
 						if err := unix.Fstat(fd(child), &info); err != nil {
 							return err
 						}
 						if info.Mode&unix.S_IFMT == unix.S_IFDIR && hasWorldMarker(child, "", name) {
 							next := WorldSize{Name: name}
-							if err := walk(child, depth+1, &next, map[fileIdentity]struct{}{}); err != nil {
+							if err := walk(child, depth+1, false, &next, map[fileIdentity]struct{}{}); err != nil {
 								return err
 							}
 							result.Worlds = append(result.Worlds, next)
 							return nil
 						}
 					}
-					return walk(child, depth+1, world, seen)
+					return walk(child, depth+1, j.bedrock && depth == 0 && name == "worlds", world, seen)
 				}()
 				if checkErr != nil {
 					return checkErr
@@ -178,7 +178,7 @@ func (j *PathJail) MeasureStorage(ctx context.Context, entryLimit int) (result S
 			}
 		}
 	}
-	if err := walk(root, 0, nil, nil); err != nil {
+	if err := walk(root, 0, !j.bedrock, nil, nil); err != nil {
 		return StorageSize{}, err
 	}
 	sort.Slice(result.Worlds, func(i, k int) bool { return result.Worlds[i].Name < result.Worlds[k].Name })

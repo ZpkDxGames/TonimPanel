@@ -22,12 +22,24 @@ const TextLimit = 1 << 20
 const JarLimit = 256 << 20
 
 type PathJail struct {
-	root   *os.File
-	secret string
+	root    *os.File
+	secret  string
+	bedrock bool
 }
 
-func New(root *os.File, secret string) *PathJail { return &PathJail{root, secret} }
-func random() string                             { var b [16]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
+func New(root *os.File, secret string) *PathJail { return &PathJail{root: root, secret: secret} }
+func NewBedrock(root *os.File) *PathJail         { return &PathJail{root: root, bedrock: true} }
+func (j *PathJail) WorldRoot() (*PathJail, func(), error) {
+	if !j.bedrock {
+		return j, func() {}, nil
+	}
+	f, e := directory(j.root, "worlds")
+	if e != nil {
+		return nil, nil, e
+	}
+	return New(f, ""), func() { f.Close() }, nil
+}
+func random() string { var b [16]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
 func valid(name string) bool {
 	if name == "" || len(name) > 2048 || !utf8.ValidString(name) || strings.ContainsAny(name, "\\%\x00\r\n:") || strings.Contains(name, "..") {
 		return false
@@ -144,7 +156,7 @@ func textFile(name string) bool {
 	return false
 }
 func (j *PathJail) Write(name, value string) error {
-	if !j.safe(name) || !textFile(name) {
+	if j.bedrock && strings.HasPrefix(name, "worlds/") || !j.safe(name) || !textFile(name) {
 		return Denied
 	}
 	if len(value) > TextLimit || !utf8.ValidString(value) || strings.ContainsRune(value, 0) {
@@ -153,7 +165,7 @@ func (j *PathJail) Write(name, value string) error {
 	return save(j.root, name, []byte(value))
 }
 func (j *PathJail) Delete(name string, confirm bool) error {
-	if !confirm || !j.safe(name) || !textFile(name) {
+	if j.bedrock && strings.HasPrefix(name, "worlds/") || !confirm || !j.safe(name) || !textFile(name) {
 		return Denied
 	}
 	dir, e := directory(j.root, path.Dir(name))

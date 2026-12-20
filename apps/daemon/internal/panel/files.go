@@ -69,11 +69,30 @@ func (p *Panel) workspace(w http.ResponseWriter, r *http.Request, id, route stri
 		if ws.Proxy && (route == "settings" || route == "eula") {
 			return files.Denied
 		}
+		if ws.Bedrock {
+			switch route {
+			case "mods", "eula", "toggle", "upload":
+				return files.Denied
+			case "text":
+				if mutation != "" && !ws.Offline {
+					return files.Conflict
+				}
+			case "backups":
+				if action.Operation == "create" && !ws.Offline {
+					return files.Conflict
+				}
+			}
+		}
 		j := ws.Jail
 		var e error
 		name := q.Get("path")
 		switch r.Method + " " + route {
 		case "GET backups", "POST backups", "GET download":
+			j, closeRoot, err := j.WorldRoot()
+			if err != nil {
+				return err
+			}
+			defer closeRoot()
 			v, err := ws.Vault()
 			if err != nil {
 				return err

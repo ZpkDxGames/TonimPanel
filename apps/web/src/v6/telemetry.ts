@@ -7,6 +7,18 @@ export function usageBand(value: number | null, capacity = 100) {
   return 'normal';
 }
 
+export function diskUsageBand(value: number | null | undefined, capacity = 100) {
+  if (value == null || !Number.isFinite(value) || value < 0 || !Number.isFinite(capacity) || capacity <= 0) return 'unavailable';
+  return usageBand(value, capacity);
+}
+export const diskUsageLabel = {
+  normal: 'Normal',
+  elevated: 'Elevated',
+  high: 'High',
+  critical: 'Warning',
+  unavailable: 'Capacity status unavailable',
+} as const;
+
 // Source counters are MiB/s. Display decimal network rates in bits per second.
 const bitsPerMiB = 8 * 1024 * 1024;
 export function rateScale(mib: number) {

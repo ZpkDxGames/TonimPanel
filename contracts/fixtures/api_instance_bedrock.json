@@ -1,0 +1,14 @@
+{
+  "id": "bedrock-one",
+  "name": "Bedrock One",
+  "edition": "bedrock",
+  "software": "bds",
+  "version": "1.26.60.1",
+  "jar_file": "",
+  "min_ram_mb": 0,
+  "max_ram_mb": 0,
+  "extra_args": [],
+  "port": 19140,
+  "exposure": "public",
+  "auto_restart": false
+}
