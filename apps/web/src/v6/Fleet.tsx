@@ -1,7 +1,7 @@
 import { usePilotFeed } from './live';
 import { matchesPilot, PilotCard, PilotInspector } from './Pilot';
 import {useVirtualizer} from '@tanstack/react-virtual';
-import { usageBand } from './telemetry';
+import { diskUsageBand, diskUsageLabel, usageBand } from './telemetry';
 import { ServerIcon } from './InstanceOptions';
 import { Vault, Worlds } from './Vault';
 import { EventHistory } from './Activity';
@@ -55,7 +55,7 @@ function Health({ s }: { s: SampledInstance }) {
     memory: useGraph('instance:' + s.id + ':memory', s.bedrock ? 'Resident RAM' : 'RAM', 'lobby', !s.bedrock && !!s.allocated),
   };
   const limit = s.diskCapacity;
-  const diskBand = usageBand(s.disk, limit);
+  const diskBand = diskUsageBand(s.disk, limit);
   return (
     <>
       <div className="health">
@@ -106,16 +106,16 @@ function Health({ s }: { s: SampledInstance }) {
           );
         })}
       </div>
-      <div className="disk" style={tone(instanceRole(s))} data-usage={diskBand}>
+      <div className="disk" data-disk-usage={diskBand}>
         <div className="row">
           <strong>Disk usage</strong>
           <b>
             {Number.isFinite(s.disk)?fmt(s.disk,' GiB',2):'Not available'}
           </b>
         </div>
-        <Bar value={s.disk} limit={limit} />
+        {diskBand !== 'unavailable' && <Bar value={s.disk} limit={limit} />}
         <small>
-          {diskBand === 'critical' ? 'Warning · ' : ''}
+          {diskBand !== 'unavailable' && `${diskUsageLabel[diskBand]} · ` }
           {Number.isFinite(s.disk)&&Number.isFinite(limit)&&limit>0
             ? `${metric(s.disk / limit * 100, '%')} of ${s.threshold ? 'configured reference' : 'footprint + available space'}`
             : Number.isFinite(s.disk)?'Allocated instance files · capacity not available':'Instance disk use is not reported.'}

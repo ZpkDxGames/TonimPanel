@@ -16,7 +16,7 @@ import { Icon } from './Icon';
 import { clamp } from './orbit-chart-math';
 import { defaults, type Prefs } from './model';
 import { GraphMenu } from './GraphMenu';
-import { graphTone, type GraphTarget } from './graph-colors';
+import { fixedDiskGraph, graphToneFor, type GraphTarget } from './graph-colors';
 
 export const Preferences = createContext(defaults);
 export const usePrefs = () => useContext(Preferences);
@@ -309,7 +309,7 @@ export function useMenu() {
 export function useGraph(key: string, label: string, token: string, threshold: boolean) {
   const open = useContext(Context);
   const { graphColors } = usePrefs();
-  const style = { '--tone': graphTone(token, graphColors[key]) } as CSSProperties;
+  const style = { '--tone': graphToneFor(key, token, graphColors[key]) } as CSSProperties;
   function launch(e: ReactMouse<HTMLElement> | ReactKey<HTMLElement>) {
     if ('key' in e && e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
     e.preventDefault();
@@ -323,14 +323,15 @@ export function useGraph(key: string, label: string, token: string, threshold: b
       y: pointer ? e.clientY : rect.top + 22,
     });
   }
-  const events = {onContextMenu: launch, onKeyDown: launch};
+  const fixed = fixedDiskGraph(key);
+  const events = fixed ? {} : {onContextMenu: launch, onKeyDown: launch};
   const trigger = {
     ...events, onClick: launch, 'aria-label': 'Customize ' + label + ' graph',
     'aria-haspopup': 'dialog' as const, 'data-tip': 'Customize graph colors',
   };
   return {
     plot: {style, ...events}, style, trigger,
-    button: <button type="button" className="graph-edit" {...trigger}><Icon name="swatch" size={16} /></button>,
+    button: fixed ? null : <button type="button" className="graph-edit" {...trigger}><Icon name="swatch" size={16} /></button>,
   };
 }
 export function ContextMenu({ children, patch }: { children: ReactNode; patch: (next:Partial<Prefs>)=>void }) {

@@ -21,3 +21,9 @@ export function graphTone(token: string, pref = original) {
   const base = pref.color ?? 'var(--' + token + ')';
   return pref.dynamic ? 'var(--usage-fill, ' + base + ')' : base;
 }
+
+// Preserve stored choices for other graphs and older clients; Disk Used is always semantic.
+export const fixedDiskGraph = (key: string) => key === 'host:disk';
+export function graphToneFor(key: string, token: string, pref?: GraphColor) {
+  return fixedDiskGraph(key) ? 'var(--disk-fill)' : graphTone(token, pref);
+}

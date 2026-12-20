@@ -1,4 +1,4 @@
-import { formatRate, usageBand } from './telemetry';
+import { formatRate, type diskUsageBand, usageBand } from './telemetry';
 import { ServerIcon } from './InstanceOptions';
 import { PlayerSkin } from './PlayerSkin';
 import { useInstanceMenu, useEventMenu } from './Operations';
@@ -240,13 +240,15 @@ export function Readout({
   label,
   children,
   band,
+  diskBand,
 }: {
   label: string;
   children: ReactNode;
   band?: ReturnType<typeof usageBand>;
+  diskBand?: ReturnType<typeof diskUsageBand>;
 }) {
   return (
-    <div className="readout" data-tip={label} data-usage={band}>
+    <div className="readout" data-tip={label} data-usage={band} data-disk-usage={diskBand}>
       <small>{label}</small>
       <b>{children}</b>
     </div>

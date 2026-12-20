@@ -1,4 +1,4 @@
-import { formatRate, usageBand } from "./telemetry";
+import { diskUsageBand, diskUsageLabel, formatRate, usageBand } from "./telemetry";
 import { useQuery } from "@tanstack/react-query";
 import { request } from "../api/request";
 import { useOperations } from "./Operations";
@@ -185,10 +185,11 @@ function Trend({
 		{ title, unit, digits, hint } = meta[kind],
 		summary = stats(points);
 	const network = kind === "networkRx" || kind === "networkTx";
+	const disk = kind === "disk" ? diskUsageBand(summary.latest) : undefined;
 	const band =
 		kind === "memory"
 			? usageBand(summary.latest, ramGiB ?? 0)
-			: kind === "cpu" || kind === "disk"
+			: kind === "cpu"
 				? usageBand(summary.latest)
 				: undefined;
 	const graph = useGraph("host:" + kind, title, color, band !== undefined);
@@ -197,7 +198,8 @@ function Trend({
 	return (
 		<article
 			className="panel trend"
-			style={tone(color)}
+			style={disk ? undefined : tone(color)}
+			data-disk-usage={disk}
 			data-usage={band}
 			data-network={network}
 		>
@@ -209,6 +211,7 @@ function Trend({
 							? value(summary.latest)
 							: fmt(summary.latest, unit, digits)}
 					</b>
+					{disk && <small className="disk-usage-status">{diskUsageLabel[disk]} · Fixed capacity colors</small>}
 				</div>
 				{children}
 			</div>
@@ -282,6 +285,7 @@ export function Metrics({ data, all }: Workspace) {
 		diskUsage = now?.disk ?? null;
 	const ramGiB = telemetry?.ramGiB ?? null;
 	const diskGiB = telemetry?.diskGiB ?? null;
+	const rootDiskBand = diskUsageBand(diskUsage);
 	const windowLabel = window.label;
 	return (
 		<>
@@ -326,11 +330,11 @@ export function Metrics({ data, all }: Workspace) {
 						)}
 						<small>Capacity {fmt(ramGiB, " GiB", 1)}</small>
 					</Readout>
-					<Readout label="Root disk" band={usageBand(diskUsage)}>
-						{fmt(diskUsage, "%", 1)}
-						{diskUsage !== null && <Bar value={diskUsage} limit={100} />}
+					<Readout label="Root disk" diskBand={rootDiskBand}>
+						{rootDiskBand === 'unavailable' ? 'Not available' : fmt(diskUsage, "%", 1)}
+						{diskUsage !== null && rootDiskBand !== 'unavailable' && <Bar value={diskUsage} limit={100} />}
 						<small>
-							{fmt(telemetry?.freeDiskGiB ?? null, " GiB free", 1)} of{" "}
+							{diskUsageLabel[rootDiskBand]} · {fmt(telemetry?.freeDiskGiB ?? null, " GiB free", 1)} of{" "}
 							{fmt(diskGiB, " GiB", 1)}
 						</small>
 					</Readout>
