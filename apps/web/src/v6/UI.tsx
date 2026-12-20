@@ -251,7 +251,7 @@ export function Readout({
   );
 }
 export function InstanceStatus({ s }: { s: SampledInstance }) {
-  const warnings = resourceWarnings(s);
+  const warnings = s.state === 'offline' ? [] : resourceWarnings(s);
   return warnings.length ? (
     <output
       className="badge resource-warning"
@@ -264,11 +264,25 @@ export function InstanceStatus({ s }: { s: SampledInstance }) {
     <StatusPill state={s.state} />
   );
 }
+/** Keep missing telemetry as compact as the preview without removing its spoken meaning. */
+export function CompactMetric({value, unit = '', digits = 0}: {
+  value: number | null | undefined; unit?: string; digits?: number;
+}) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? fmt(value,unit,digits)
+    : <><span aria-hidden="true">—</span><span className="visually-hidden">Not available</span></>;
+}
+function instanceRole(s: SampledInstance) {
+  if (s.proxy) return 'velocity';
+  if (/^(smp|survival|tonimsmp)$/i.test(s.id)) return 'survival';
+  if (s.id === 'towny' || s.id === 'lobby') return s.id;
+  return 'accent';
+}
 export function Identity({ s }: { s: SampledInstance }) {
   return (
     <div className="identity">
       <span className="tile">
-        <ServerIcon server={s} size={19} />
+        <ServerIcon server={{...s, artwork:s.artwork ?? (instanceRole(s) === 'accent' ? 'server' : instanceRole(s))}} size={19} />
       </span>
       <div>
         <h3>{s.name}</h3>
@@ -286,10 +300,10 @@ export function RAM({ s }: { s: SampledInstance }) {
       <div className="row">
         <small>RAM</small>
         <b>
-          {fmt(s.memory, '', 1)} / {fmt(s.allocated, ' GiB', 1)}
+          <CompactMetric value={s.memory} digits={1}/> / <CompactMetric value={s.allocated} digits={1} unit=" GiB"/>
         </b>
       </div>
-      <Bar value={s.memory ?? 0} limit={s.allocated ?? 1} />
+      {s.memory != null && Number.isFinite(s.memory) && s.allocated != null && s.allocated > 0 ? <Bar value={s.memory} limit={s.allocated}/> : <div className="meter" aria-hidden="true"/>}
     </div>
   );
 }
@@ -305,7 +319,7 @@ export function InstanceCard({
   const href = '#server/' + s.id;
   const actions = useInstanceMenu(s);
   return (
-    <article {...actions} className="panel instance" style={tone(s.id)} data-selected={selected}>
+    <article {...actions} className="panel instance" style={tone(instanceRole(s))} data-selected={selected}>
       {select ? (
         <button type="button"
           className="cover"
@@ -327,16 +341,16 @@ export function InstanceCard({
       )}
       <Identity s={s} />
       <div className="stats">
-        <Readout label="Players">{s.proxy ? '—' : fmt(s.players) + '/' + fmt(s.capacity)}</Readout>
+        <Readout label="Players">{s.proxy ? <CompactMetric value={null}/> : <><CompactMetric value={s.players}/>/<CompactMetric value={s.capacity}/></>}</Readout>
         <Readout label={s.proxy ? 'Latency' : 'TPS · MSPT'}>
           {s.proxy ? (
-            <span className="warn">{fmt(s.ping, ' ms')}</span>
+            <span className={s.state === 'degraded' ? 'warn' : undefined}><CompactMetric value={s.ping} unit=" ms"/></span>
           ) : (
-            fmt(s.tps, '', 1) + ' · ' + fmt(s.mspt, 'ms')
+            <><CompactMetric value={s.tps} digits={1}/> · <CompactMetric value={s.mspt} unit="ms"/></>
           )}
         </Readout>
         <Readout label="CPU" band={usageBand(s.cpu)}>
-          {fmt(s.cpu, '%')}
+          <CompactMetric value={s.cpu} unit="%"/>
         </Readout>
       </div>
       <div className="bottom">

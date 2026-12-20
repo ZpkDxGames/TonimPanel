@@ -429,7 +429,7 @@ function Profile({ prefs, patch, signOut, owner }: Omit<Props, 'children' | 'dat
                   Sign-out failed. The VPS session may still be active.
                 </p>
               )}
-              {owner&&<a className="option" href="/preferences"><Icon name="shield" size={16}/>Manage active sessions</a>}
+              {owner&&<a className="option" href="#preferences"><Icon name="shield" size={16}/>Manage active sessions</a>}
               <button type="button" className="option" onClick={logout} disabled={ending}>
                 <Icon name="lock" size={17} />
                 {ending ? 'Signing out…' : 'Sign out'}

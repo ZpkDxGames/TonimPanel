@@ -1,12 +1,13 @@
 import { formatRate, usageBand } from "./telemetry";
 import { useEventMenu } from "./Operations";
 import { usePrefs } from "./Overlays";
-import { states } from "./model";
+import { resourceWarnings, states } from "./model";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
 import {
 	Traffic,
 	Bar,
+	CompactMetric,
 	EventRow,
 	InstanceCard,
 	PageHeader,
@@ -137,6 +138,9 @@ export function Overview({
 					(40 - p.value * 0.38),
 		)
 		.join(" ");
+	const stopped = all.filter((instance) => instance.state === "offline").length;
+ const attention = all.filter((instance) => instance.state === "degraded" || instance.state === "crashed" ||
+   (instance.state === "online" && resourceWarnings(instance).length > 0)).length;
 	const proxyWarning =
 		proxy?.state === "degraded" || proxy?.state === "crashed";
 	return (
@@ -150,7 +154,7 @@ export function Overview({
 				</span>
 				<span className="live">
 					<i className={`dot ${proxyWarning ? "warn" : ""}`} />
-					{proxy?.name ?? "Proxy"} {fmt(proxy?.ping ?? null, " ms")}
+					{proxy?.name ?? "Proxy"} <CompactMetric value={proxy?.ping} unit=" ms"/>
 				</span>
 				{proxy ? (
 					<a className="primary" href={eventTarget(proxy.id)}>
@@ -168,13 +172,13 @@ export function Overview({
 					icon="cpu"
 					band={cpuBand}
 					label="Host CPU"
-					value={fmt(host.cpu, "%")}
+					value={<CompactMetric value={host.cpu} unit="%"/>}
 					detail={
 						(host.vcpus === null
 							? "vCPUs unavailable"
 							: `${host.vcpus} vCPUs`) +
 						" · 1m load " +
-						fmt(host.load, "", 2)
+						(host.load === null ? "—" : fmt(host.load, "", 2))
 					}
 					color="accent"
 				>
@@ -190,7 +194,7 @@ export function Overview({
 					icon="ram"
 					band={ramBand}
 					label="Host RAM"
-					value={fmt(host.memory, " GiB", 1)}
+					value={<CompactMetric value={host.memory} unit=" GiB" digits={1}/>}
 					detail={
 						host.ramGiB === null
 							? "Capacity unavailable"
@@ -205,8 +209,8 @@ export function Overview({
 				<KpiCard
 					icon="users"
 					label="Players online"
-					value={fmt(players)}
-					detail={`${fmt(slots)} slots · ${worlds} game instances`}
+					value={<CompactMetric value={players}/>}
+					detail={`${slots === null ? "—" : fmt(slots)} slots · ${worlds} game instances`}
 					color="survival"
 				>
 					{players !== null && slots !== null && (
@@ -218,7 +222,7 @@ export function Overview({
 					label="Proxy latency"
 					value={
 						<strong className={proxyWarning ? "warn" : undefined}>
-							{fmt(proxy?.ping ?? null, " ms")}
+							<CompactMetric value={proxy?.ping} unit=" ms"/>
 						</strong>
 					}
 					detail={
@@ -285,9 +289,9 @@ export function Overview({
 							</>
 						) : (
 							<>
-								{name} <b>{fmt(current[series], unit, digits)}</b>
+								{name} <b><CompactMetric value={current[series]} unit={unit} digits={digits}/></b>
 								<span>
-									Avg <b>{fmt(summary.average, unit, digits)}</b>
+									Avg <b><CompactMetric value={summary.average} unit={unit} digits={digits}/></b>
 								</span>
 							</>
 						)}
@@ -339,9 +343,8 @@ export function Overview({
 						<div className="live">
 							<i className="dot good" />
 							{healthy} healthy
-							<i className="dot warn" />
-							{all.length - healthy}{" "}
-							{all.length - healthy === 1 ? "needs" : "need"} attention
+							{stopped > 0 && <span><i className="dot"/> {stopped} stopped</span>}
+                            {attention > 0 && <span className="warn"><i className="dot warn"/> {attention} {attention === 1 ? "needs" : "need"} attention</span>}
 						</div>
 					</div>
 				</section>

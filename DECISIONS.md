@@ -132,3 +132,12 @@ On one Ubuntu 24.04 ARM64 installation with the 7.0.0-oracle kernel, openat2 ret
   charts; data ingestion reuses shared contracts and the central stream.
 - Keep the legacy backup API and add an explicit, typed v6 view. Archive IDs
   remain immutable when a display label changes. No additional listener.
+
+## ADR: one v6 workspace for all browser entry paths
+
+Replace the compatibility frontend fork with URL aliases into the approved
+v6 shell. Reimplement server tools and sessions as native v6 routes using
+the existing HTTP APIs. Short missing-value glyphs retain an accessible
+explanation and do not change the data. Keep the previous release only in
+Git history and the protected deployment rollback directory, never as a
+second production frontend.

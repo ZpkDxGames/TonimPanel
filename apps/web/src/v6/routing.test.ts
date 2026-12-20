@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest';
+import {routeFor} from './routing';
+describe('single v6 dashboard entry',()=>{
+ it.each([
+  ['/overview','','#overview'],['/login','','#overview'],['/activity','','#activity'],
+  ['/preferences','','#preferences'],['/health','','#metrics'],['/history/','','#metrics'],
+  ['/instances','','#fleet'],['/instances/new','','#create'],['/','#health','#metrics'],['/','#history','#activity'],['/instances/survival','','#server/survival'],
+  ['/instances/creative-world/settings','','#server/creative-world/settings'],
+  ['/instances/lobby/gamerules','','#server/lobby/gamerules'],['/instances/lobby/files','','#server/lobby/files'],
+  ['/instances/lobby/mods/','','#server/lobby/mods'],['/console/lobby','','#server/lobby/console'],
+  ['/instances/lobby/worlds','','#server/lobby/worlds'],['/instances/lobby/backups','','#server/lobby/backups'],
+  ['/instances/lobby/console','#fleet','#fleet'],['/','#server/lobby/events','#server/lobby/events'],
+  ['/instances/%2e%2e/console','','#overview'],['/','#server/bad%2Fid','#overview'],
+ ])('maps %s without a legacy shell', (path, hash, expected)=>{
+  expect(routeFor(path,hash)).toBe(expected);
+ });
+});

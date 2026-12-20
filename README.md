@@ -41,3 +41,9 @@ See the [integration report](docs/v6/V6_INTEGRATION_REPORT.md),
 [verification](docs/v6/V6_VERIFICATION.md),
 [deployment checklist](docs/v6/V6_DEPLOYMENT_REPORT.md) and
 [rollback procedure](docs/v6/V6_ROLLBACK.md).
+
+All dashboard entry paths use the v6 workspace. Existing bookmarks are
+translated into the corresponding v6 route. The previous React shell and
+its styles are not built. The v6 entry retains the authenticated maintenance
+screens without reloading the application. A one-time retirement worker
+removes only old TonimPanel static caches from returning browsers.

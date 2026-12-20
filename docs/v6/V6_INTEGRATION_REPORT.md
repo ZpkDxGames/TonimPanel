@@ -37,3 +37,15 @@ No production configuration, credentials, database, live server domains, or real
 - A fresh browser accumulates live second-resolution history. The persisted
   fallback is completed minute rollups; it cannot reconstruct historical
   one-second network/disk rates or historical player counts.
+
+## Unified v6 follow-up
+
+The first deployed version selected a second React entry for paths such
+as `/instances`, `/activity` and `/preferences`. Those entries are now
+aliases into the same v6 application. The old shell, styles, fonts and
+dependencies are removed from source and production output. Settings,
+gamerules, JAR management, text files, owner sessions and instance
+creation now render inside the v6 navigation using the same authenticated
+Go API. Missing readings remain unavailable, shown as compact dashes
+instead of repeated prose in dense cards. Planned offline state is not
+a warning. No server or database code changes are required for this pass.

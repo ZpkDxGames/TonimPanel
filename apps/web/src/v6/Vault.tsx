@@ -178,7 +178,7 @@ export function Vault({ s, data }: Props) {
       )}
       {error ? (
         <p role="alert" className="danger">
-          {error}{data.authoritative&&<> <a className="link" href={'/instances/'+encodeURIComponent(s.id)+'/worlds'}>Open existing backup tools</a></>}
+          {error}{data.authoritative&&<> <a className="link" href={'#server/'+encodeURIComponent(s.id)+'/files'}>Open instance files</a></>}
         </p>
       ) : remote && !listing ? (
         <p>Reading VPS vault…</p>
@@ -262,7 +262,7 @@ export function Worlds({ s, data }: Props) {
       </div>
       {error ? (
         <div>
-          <p role="alert">{error} {data.authoritative&&<a className="link" href={'/instances/'+encodeURIComponent(s.id)+'/worlds'}>Open existing world tools</a>}</p>
+          <p role="alert">{error} {data.authoritative&&<a className="link" href={'#server/'+encodeURIComponent(s.id)+'/files'}>Open instance files</a>}</p>
           <button type="button" className="button" onClick={reload}>
             Retry
           </button>

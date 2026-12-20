@@ -12,8 +12,12 @@ const templates = {
   settings: 'Gear',
 };
 const key = 'tonim-v6-instance-options';
-export function loadOptions(snapshot: Snapshot): Snapshot {
-  const settings = restore(key);
+type InstanceOptionsMap = Record<string, Pick<Server,'threshold'|'artwork'> | undefined>;
+export function readInstanceOptions(): InstanceOptionsMap {
+  const stored: unknown = restore(key);
+  return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored as InstanceOptionsMap : {};
+}
+export function loadOptions(snapshot: Snapshot, settings = readInstanceOptions()): Snapshot {
   return {
     ...snapshot,
     servers: snapshot.servers.map((s) => {
@@ -21,7 +25,7 @@ export function loadOptions(snapshot: Snapshot): Snapshot {
         image = v?.artwork;
       return {
         ...s,
-        threshold: Number.isFinite(v?.threshold) && v.threshold > 0 ? v.threshold : undefined,
+        threshold: typeof v?.threshold === 'number' && Number.isFinite(v.threshold) && v.threshold > 0 ? v.threshold : undefined,
         artwork:
           typeof image === 'string' &&
           (Object.hasOwn(templates, image) || /^data:image\/(png|webp|jpeg);base64,/.test(image))
@@ -31,6 +35,12 @@ export function loadOptions(snapshot: Snapshot): Snapshot {
     }),
   };
 }
+export function saveInstanceOptions(id:string, patch:Pick<Server,'threshold'|'artwork'>){
+  const all=readInstanceOptions();
+  const next={...all,[id]:{...all[id],...patch}};
+  save(key,next);
+  return next;
+}
 export function storeOptions(servers: Server[]) {
   save(
     key,
@@ -38,7 +48,7 @@ export function storeOptions(servers: Server[]) {
   );
 }
 export function ServerIcon({ server, size }: { server: Server; size: number }) {
-  const name = server.artwork ?? server.id;
+  const name = server.artwork ?? (/^(smp|tonimsmp)$/i.test(server.id) ? 'survival' : server.id);
   return name.startsWith('data:') ? (
     <img width={size} height={size} alt="" className="custom-server" src={name} />
   ) : (
@@ -55,7 +65,7 @@ export function InstanceOptions({
   apply: (patch: Partial<Server>) => void;
   dismiss: () => void;
 }) {
-  const [artwork, set] = useState(server.artwork ?? server.id),
+  const [artwork, set] = useState(server.artwork ?? (/^(smp|tonimsmp)$/i.test(server.id) ? 'survival' : server.id)),
     [amount, edit] = useState(String(server.threshold ?? '')),
     [error, fail] = useState(''),
     [loading, busy] = useState(false);
@@ -102,8 +112,8 @@ export function InstanceOptions({
           {kind === 'disk' ? (
             <>
               <p>
-                {server.disk} GB used. At 91% of the reference size, this instance appears in
-                Attention. Leave blank to use shared host space. Writes are never restricted.
+                {Number.isFinite(server.disk) ? `${server.disk} GB used.` : 'Instance disk use is not currently collected.'}
+                {' '}The reference is a warning only. At 91% the instance appears in Attention when usage is reported. It never restricts writes.
               </p>
               <label>
                 Reference size (GB)
@@ -112,7 +122,7 @@ export function InstanceOptions({
                     data-first
                     inputMode="decimal"
                     value={amount}
-                    placeholder="Shared host space"
+                    placeholder="Default reference"
                     onChange={(e) => {
                       edit(e.target.value.replace(',', '.'));
                       fail('');

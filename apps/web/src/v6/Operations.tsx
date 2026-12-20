@@ -88,9 +88,11 @@ export function Operations({
   data,
   update,
   live,
+  onLocalOption,
   children,
 }: {
   data: Snapshot;
+  onLocalOption: (id:string, patch:Pick<Server,'threshold'|'artwork'>)=>void;
   update: Dispatch<SetStateAction<Snapshot>>;
   live?:ReturnType<typeof useLiveWorkspace>;
   children: ReactNode;
@@ -161,7 +163,14 @@ export function Operations({
   };
   async function power(s: SampledInstance, op: Power) {
     if(live){
-      if(op==='Delete'){location.assign('/instances/'+encodeURIComponent(s.id)+'/settings');return;}
+      if(op==='Delete'){
+        if(s.state!=='offline'||!live.writeReady){toast({title:'Stop the instance first',detail:'Only an offline instance can be retired from the live panel.',icon:'warning'});return;}
+        const answer=await ask({title:`Retire ${s.name}?`,detail:'This removes the instance from the panel and retires its directory on disk. Type the exact instance name to continue.',input:'Exact instance name',exactInput:true,accept:'Retire instance',danger:true});
+        if(answer===null)return;
+        if(answer!==s.name){toast({title:'Instance name does not match',detail:'Nothing was sent.',icon:'warning'});return;}
+        await submit(s.id+':power','Instance retired',async()=>{await live.deleteInstance(s.id,s.name);location.hash='fleet';});
+        return;
+      }
       if(busy(s)||!live.writeReady){toast({title:'Action unavailable',detail:'Wait for the instance and daemon to be ready.',icon:'warning'});return;}
       const action=op==='Kill task'?'kill':op==='Start'?'start':op==='Stop'?'stop':'restart';
       if(action!=='start'){
@@ -371,7 +380,7 @@ export function Operations({
     <Store.Provider
       value={{
         live,
-        configure:live?config=>location.assign('/instances/'+encodeURIComponent(config.server.id)+'/settings'):configure,
+        configure,
         playerActions,
         setBackups,
         history: plotWindow(history, data.updatedAt, windowSeconds),
@@ -390,7 +399,8 @@ export function Operations({
           config={config}
           dismiss={() => configure(null)}
           apply={(values) => {
-            update((d) => edit(d, config.server.id, values));
+            if(live) onLocalOption(config.server.id,values);
+            else update((d) => edit(d, config.server.id, values));
             configure(null);
           }}
         />
@@ -480,7 +490,7 @@ export function useInstanceMenu(s: SampledInstance) {
     {
       label: 'Delete instance',
       icon: 'trash',
-      disabled: busy(s),
+      disabled: ops.live ? s.state !== 'offline' || !ops.live.writeReady : busy(s),
       divider: true,
       danger: true,
       run: () => ops.power(s, 'Delete'),

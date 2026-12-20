@@ -7,10 +7,10 @@ import { PlayerSkin } from './PlayerSkin';
 import { useMenu, usePrefs } from './Overlays';
 import { useOperations, bootTime } from './Operations';
 import { TelemetryChart } from './TelemetryChart';
-import { address, busy, healthyInstance, running } from './model';
+import { address, busy, healthyInstance, resourceWarnings, running } from './model';
 import { uptimeText } from './vps-metrics-fixture';
 import type { Log } from './fixtures';
-import { useLayoutEffect, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { clock, fmt, totals, ago, type Workspace, type SampledInstance } from './model';
 import { CAPACITY, WINDOWS } from './vps-metrics-fixture';
@@ -29,6 +29,21 @@ import {
 } from './UI';
 import type { Snapshot } from './fixtures';
 
+const InstanceAdmin = lazy(async()=>({default:(await import('./Admin')).InstanceAdmin}));
+
+const metric=(value:number|null|undefined,unit='',digits=0)=>
+  typeof value==='number'&&Number.isFinite(value)?fmt(value,unit,digits):'—';
+
+function measuredSum(values:readonly (number|null|undefined)[]){
+ if(!values.length) return null;
+ let total=0;
+ for(const value of values){
+  if(typeof value!=='number'||!Number.isFinite(value))return null;
+  total+=value;
+ }
+ return total;
+}
+
 function Health({ s }: { s: SampledInstance }) {
   const { history, windowSeconds } = useOperations();
   const limit = s.diskCapacity;
@@ -37,10 +52,10 @@ function Health({ s }: { s: SampledInstance }) {
     <>
       <div className="health">
         <Readout label={s.proxy ? 'Latency' : 'Player slots'}>
-          {s.proxy ? fmt(s.ping, ' ms') : fmt(s.players) + ' / ' + fmt(s.capacity)}
+          {s.proxy ? metric(s.ping, ' ms') : `${metric(s.players)} / ${metric(s.capacity)}`}
         </Readout>
         <Readout label={s.proxy ? 'Software' : 'World TPS'}>
-          {s.proxy ? s.software : fmt(s.tps, '', 1)}
+          {s.proxy ? s.software : metric(s.tps, '', 1)}
         </Readout>
         {(['cpu', 'memory'] as const).map((kind) => {
           const points = history.map((h) => h.servers.find((r) => r.id === s.id)?.[kind] ?? null);
@@ -56,7 +71,7 @@ function Health({ s }: { s: SampledInstance }) {
               style={tone(kind === 'cpu' ? 'towny' : 'lobby')}
             >
               <Readout label={kind === 'cpu' ? 'Process CPU' : 'RAM'}>
-                {fmt(s[kind], kind === 'cpu' ? '%' : ' GiB', 1)}
+                {metric(s[kind], kind === 'cpu' ? '%' : ' GiB', 1)}
               </Readout>
               {points.length&&points.every(v=>v!==null)&&Number.isFinite(max)?<svg
                 role="img"
@@ -87,10 +102,10 @@ function Health({ s }: { s: SampledInstance }) {
         <Bar value={s.disk} limit={limit} />
         <small>
           {diskBand === 'critical' ? 'Warning · ' : ''}
-          {fmt((s.disk / (limit || 1)) * 100, '%')} of{' '}
-          {s.threshold ? 'reference size' : 'shared capacity'}
-          {' · '}
-          {fmt(s.freeDisk,' GB free on host',1)}
+          {Number.isFinite(s.disk)&&Number.isFinite(limit)&&limit>0
+            ? `${metric(s.disk / limit * 100, '%')} of ${s.threshold ? 'reference size' : 'shared capacity'}`
+            : 'Instance disk use is not collected.'}
+          {Number.isFinite(s.freeDisk) && ` · ${metric(s.freeDisk,' GB free on host',1)}`}
         </small>
       </div>
     </>
@@ -129,8 +144,17 @@ export function Fleet({ all, data }: Workspace) {
       observer.disconnect();
     };
   }, []);
-  const { healthy, ram, players, slots, tps } = totals(all);
-  const list = all.filter((s) => filter === 'all' || (filter === 'online') === healthyInstance(s));
+  const summary = totals(all);
+  const game = all.filter((server)=>!server.proxy);
+  const active = all.filter(running);
+  const ram = data.authoritative ? measuredSum(active.map((server)=>server.memory)) : summary.ram;
+  const players = data.authoritative ? measuredSum(game.filter(running).map((server)=>server.players)) : summary.players;
+  const slots = data.authoritative ? measuredSum(game.map((server)=>server.capacity)) : summary.slots;
+  const hostRam = data.authoritative ? data.hostData?.ramGiB ?? null : CAPACITY.ramGiB;
+  const ramShare = ram!==null&&hostRam!==null&&hostRam>0 ? ram/hostRam*100 : null;
+  const list = all.filter((server) => filter === 'all' ||
+    (filter === 'online' && healthyInstance(server)) ||
+    (filter === 'attention' && (server.state === 'degraded' || server.state === 'crashed' || resourceWarnings(server).length > 0)));
   const selected = list.find((s) => s.id === chosen) ?? list[0];
   const href = '#server/' + selected?.id;
   const inspector = selected && (
@@ -173,18 +197,19 @@ export function Fleet({ all, data }: Workspace) {
         <a className="button" href="#metrics">
           Host metrics <Icon name="arrow" size={15} />
         </a>
+        {data.authoritative && <a className="button" href="#create">Create instance <Icon name="arrow" size={15}/></a>}
       </PageHeader>
       <div className="panel strip">
         <Readout label="Players online">
-          {players} / {slots}
+          {metric(players)} / {metric(slots)}
         </Readout>
         <Readout label="Fleet RAM share">
-          {fmt(ram, ' GiB', 1)} · {fmt((ram / CAPACITY.ramGiB) * 100, '%')}
+          {metric(ram, ' GiB', 1)} · {metric(ramShare, '%')}
         </Readout>
         <Readout label="Health">
-          {healthy} / {all.length} healthy
+          {summary.healthy} / {all.length} healthy
         </Readout>
-        <Readout label="Average TPS">{fmt(tps, '', 1)}</Readout>
+        <Readout label="Average TPS">{metric(summary.tps, '', 1)}</Readout>
       </div>
       <div className="split">
         <section>
@@ -545,11 +570,11 @@ function Cockpit({ s, data }: ServerView) {
             <Icon name="activity" size={16} />
             {s.proxy ? 'Latency' : 'World TPS'}
           </div>
-          <b className={!active ? '' : s.proxy || (s.tps ?? 0) < 19 ? 'warn' : 'healthy'}>
-            {s.proxy ? fmt(s.ping, ' ms') : fmt(s.tps, '', 1)}
-            {!s.proxy && <small> / 20.0</small>}
+          <b className={!active || s.proxy || s.tps==null ? '' : s.tps < 19 ? 'warn' : 'healthy'}>
+            {s.proxy ? metric(s.ping, ' ms') : metric(s.tps, '', 1)}
+            {!s.proxy && s.tps!=null && <small> / 20.0</small>}
           </b>
-          <small>{s.proxy ? 'Velocity proxy' : fmt(s.mspt, ' ms per tick', 1)}</small>
+          <small>{s.proxy ? 'Velocity proxy' : metric(s.mspt, ' ms per tick', 1)}</small>
         </article>
         <article className="panel kpi" data-tip="Current player occupancy">
           <div className="kpi-name">
@@ -557,13 +582,13 @@ function Cockpit({ s, data }: ServerView) {
             Players
           </div>
           <b>
-            {fmt(s.players)}
+            {metric(s.players)}
             {s.capacity && <small> / {s.capacity}</small>}
           </b>
           {s.capacity ? (
             <Bar value={s.players ?? Number.NaN} limit={s.capacity} />
           ) : (
-            <small>See world counts</small>
+            <small>Player capacity unavailable</small>
           )}
         </article>
         <article
@@ -584,12 +609,12 @@ function Cockpit({ s, data }: ServerView) {
                     ? 'High usage'
                     : memoryBand === 'elevated'
                       ? 'Elevated'
-                      : 'GC stable'}
+                      : s.memory == null || !Number.isFinite(s.memory) ? 'Not collected' : data.authoritative ? 'Within limit' : 'GC stable'}
             </small>
           </div>
           <b>
-            {fmt(s.memory, '', 1)}
-            <small> / {fmt(s.allocated, ' GiB', 1)}</small>
+            {metric(s.memory, '', 1)}
+            <small> / {metric(s.allocated, ' GiB', 1)}</small>
           </b>
           <Bar value={s.memory ?? Number.NaN} limit={s.allocated ?? Number.NaN} />
         </article>
@@ -598,8 +623,8 @@ function Cockpit({ s, data }: ServerView) {
             <Icon name="clock" size={16} />
             Uptime
           </div>
-          <b>{active ? (data.authoritative?(s.uptimeSeconds==null?'Not available':uptimeText(s.uptimeSeconds*1000)):uptimeText(Math.max(0,data.updatedAt-bootTime(s)))) : '—'}</b>
-          <small>Ping {fmt(s.ping, ' ms')}</small>
+          <b>{active ? (data.authoritative?(s.uptimeSeconds==null?'—':uptimeText(s.uptimeSeconds*1000)):uptimeText(Math.max(0,data.updatedAt-bootTime(s)))) : '—'}</b>
+          <small>Ping {metric(s.ping, ' ms')}</small>
         </article>
       </div>
       <div className="cockpit-grid">
@@ -640,7 +665,7 @@ function Cockpit({ s, data }: ServerView) {
           <div className="caption">
             <i className="dot" />
             {title}
-            <b>{fmt(s[series], unit, digits)}</b>
+            <b>{metric(s[series], unit, digits)}</b>
             <small>
               {prefs.cadence === 'paused' ? 'Paused' : prefs.cadence + ' refresh'} ·{' '}
               <time>{clock(data.updatedAt)}</time>
@@ -707,7 +732,10 @@ export function Detail({ data, all, id, tab }: Workspace & { id?: string; tab?: 
         </a>
       </PageHeader>
     );
-  const tabs = ['Overview', 'Console', 'Players', 'Worlds', 'Backups', 'Events'];
+  const serverTabs = ['Overview', 'Console', 'Players', 'Worlds', 'Backups', 'Events'];
+  const adminTabs = ['Settings','Gamerules','Mods','Files'];
+  const admin = adminTabs.find((section)=>section.toLowerCase()===tab);
+  const tabs = data.authoritative ? [...serverTabs, ...(s.proxy ? ['Files','Mods'] : adminTabs)] : serverTabs;
   const current = tabs.find((t) => t.toLowerCase() === tab) ?? 'Overview';
   const href = '#server/' + id + '/';
   return (
@@ -733,7 +761,9 @@ export function Detail({ data, all, id, tab }: Workspace & { id?: string; tab?: 
           </a>
         ))}
       </nav>
-      {current === 'Overview' ? (
+      {admin && data.authoritative ? (
+        <Suspense fallback={<output>Loading instance tools…</output>}><InstanceAdmin id={s.id} section={admin.toLowerCase()}/></Suspense>
+      ) : current === 'Overview' ? (
         <Cockpit data={data} s={s} />
       ) : current === 'Console' ? (
         <Console data={data} s={s} />

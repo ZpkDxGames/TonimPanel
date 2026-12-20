@@ -1,10 +1,11 @@
 /// <reference types="vite/client" />
-import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { lazy,Suspense,useState,useEffect,useLayoutEffect,useMemo,useRef } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useLiveWorkspace } from './live';
+import {readWorkspaceRoute} from './routing';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { loadOptions } from './InstanceOptions';
+import { loadOptions, readInstanceOptions, saveInstanceOptions } from './InstanceOptions';
 import type { Series,Snapshot } from './fixtures';
 import {
   interval,
@@ -79,12 +80,14 @@ function Navigation({ page }: { page: string }) {
     </nav>
   );
 }
+const OwnerSessions=lazy(()=>import('./WorkspaceTools').then(module=>({default:module.OwnerSessions})));
+const CreateInstance=lazy(()=>import('./WorkspaceTools').then(module=>({default:module.CreateInstance})));
 const queryClient = new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}});
 const light = matchMedia('(prefers-color-scheme:light)');
 type DemoSource={initial:Snapshot;advance:(snapshot:Snapshot)=>Snapshot};
 function App({preview}:{preview?:DemoSource}) {
   const demo=!!preview;
-  const [hash, route] = useState(location.hash),
+  const [hash, route] = useState(readWorkspaceRoute),
     [prefs, set] = useState(readPrefs),
     [system, setSystem] = useState(light.matches);
   const [out, sign] = useState(() => demo && restore(sessionKey, true) === true);
@@ -93,6 +96,7 @@ function App({preview}:{preview?:DemoSource}) {
     [range, resize] = useState(60);
   const main = useRef<HTMLElement>(null);
   const previousHash = useRef(hash);
+  const currentHash=useRef(hash);
   // Move focus as part of the route commit. A delayed frame can steal it from a new search.
   useLayoutEffect(() => {
     if (hash === previousHash.current) return;
@@ -102,12 +106,14 @@ function App({preview}:{preview?:DemoSource}) {
   }, [hash]);
   const [page='', id='', tab=''] = hash.slice(1).split('/');
   const live=useLiveWorkspace({instanceId:page==='server'?id:undefined,enabled:!demo,cadence:prefs.cadence});
-  const data=demo?demoData:live.snapshot;
+  const [localOptions, setLocalOptions]=useState(readInstanceOptions);
+  const liveData=useMemo(()=>loadOptions(live.snapshot,localOptions),[live.snapshot,localOptions]);
+  const data=demo?demoData:liveData;
   const setDemo:React.Dispatch<React.SetStateAction<NonNullable<typeof demoData>>> = update=>{
     if(demo)tick(current=>current?(typeof update==='function'?update(current):update):current);
   };
   const active =
-    page === 'server' ? 'fleet' : destinations.some(([key]) => key === page) ? page : 'overview';
+    page === 'server' || page === 'create' ? 'fleet' : destinations.some(([key]) => key === page) ? page : 'overview';
   const theme = prefs.theme === 'system' ? (system ? 'light' : 'dark') : prefs.theme;
   const patch = (next: Partial<Prefs>) => set((p) => ({ ...p, ...next }));
   useLayoutEffect(() => {
@@ -124,7 +130,10 @@ function App({preview}:{preview?:DemoSource}) {
   useEffect(() => {
     const media = () => setSystem(light.matches);
     const update = () => {
-      const commit = () => flushSync(() => route(location.hash));
+      const next=readWorkspaceRoute();
+      if(next===currentHash.current)return;
+      currentHash.current=next;
+      const commit=()=>{if(currentHash.current===next)flushSync(()=>route(next));};
       if (
         document.startViewTransition &&
         document.documentElement.dataset.motion !== 'off' &&
@@ -141,9 +150,11 @@ function App({preview}:{preview?:DemoSource}) {
     };
     light.addEventListener('change', media);
     window.addEventListener('hashchange', update);
+    window.addEventListener('popstate', update);
     return () => {
       light.removeEventListener('change', media);
       window.removeEventListener('hashchange', update);
+      window.removeEventListener('popstate', update);
     };
   }, []);
   useEffect(() => {
@@ -197,7 +208,7 @@ function App({preview}:{preview?:DemoSource}) {
       <ToastProvider>
         <PromptProvider>
           <ContextMenu>
-            <Operations data={data} update={setDemo} live={demo?undefined:live}>
+            <Operations data={data} update={setDemo} live={demo?undefined:live} onLocalOption={(id,patch)=>setLocalOptions(saveInstanceOptions(id,patch))}>
               <button type="button"
                 className="skip"
                 onClick={(e) => {
@@ -234,7 +245,6 @@ function App({preview}:{preview?:DemoSource}) {
               <div className="frame">
                 <main id="content" tabIndex={-1} ref={main}>
                   {!demo&&live.phase!=='connected'&&<output className="panel" style={{padding:'12px',marginBottom:'12px',display:'block'}}>{live.error??(live.phase==='connecting'?'Connecting to the daemon…':'Live connection interrupted. Showing only the last reported readings.')} <button type="button" className="button" onClick={live.retry}>Retry connection</button></output>}
-                  {!demo&&<p style={{margin:'0 0 10px'}}><a className="link" href="/instances">Advanced instance settings and file tools</a></p>}
                   <div key={page + id} className="route">
                     {page === 'server' ? (
                       <Detail key={id} {...workspace} id={id} tab={tab} />
@@ -244,6 +254,10 @@ function App({preview}:{preview?:DemoSource}) {
                       <Metrics {...workspace} />
                     ) : page === 'activity' ? (
                       <Activity {...workspace} />
+                    ) : page === 'preferences' ? (
+                      demo ? <p>This preview has no signed-in sessions.</p> : <Suspense fallback={<output className="panel">Loading sessions…</output>}><OwnerSessions /></Suspense>
+                    ) : page === 'create' ? (
+                      demo ? <p>Creating instances is available only on a connected TonimPanel.</p> : <Suspense fallback={<output className="panel">Loading instance setup…</output>}><CreateInstance /></Suspense>
                     ) : (
                       <Overview {...workspace} {...{ range, resize, series, change }} />
                     )}

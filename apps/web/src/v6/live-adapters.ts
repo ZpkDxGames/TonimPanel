@@ -147,12 +147,18 @@ export function backupModels(id: string, inventory: BackupInventory | null): Bac
 
 export function auditModel(raw: Audit): Event {
   const action = raw.action.replace(/[._]+/g, ' ').trim();
+  const title = raw.action === 'auth.login'
+    ? raw.outcome === 'success' ? 'Owner signed in' : 'Owner sign-in rejected'
+    : raw.action === 'auth.logout' ? 'Owner signed out'
+    : raw.action === 'auth.revoke' ? 'Owner session revocation'
+    : action ? action[0]?.toUpperCase() + action.slice(1) : 'Panel operation';
+
   return {
     id: `audit:${raw.id}:${raw.timestamp}`,
     category: /backup/.test(raw.action) ? 'Backups' : /player/.test(raw.action) ? 'Players' : 'Operations',
     urgency: raw.outcome === 'failure' ? 'High' : 'Low',
     level: raw.outcome === 'failure' ? 'warn' : raw.outcome === 'success' ? 'good' : 'info',
-    title: action ? action[0]?.toUpperCase() + action.slice(1) : 'Panel operation',
+    title,
     message: raw.summary,
     at: Date.parse(raw.timestamp),
     serverId: raw.instance_id || 'vps',
