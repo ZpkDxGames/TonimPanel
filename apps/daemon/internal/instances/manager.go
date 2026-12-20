@@ -274,6 +274,12 @@ func (m *Manager) audit(id, action, summary, outcome string) error {
 	return e
 }
 func (m *Manager) Action(id, action string, confirm bool, countdown int) error {
+	return m.ActionConfirmed(id, action, confirm, countdown, nil)
+}
+
+// ActionConfirmed checks optional typed confirmation inside the supervisor lock.
+// Older clients still use the existing explicit confirmation flag.
+func (m *Manager) ActionConfirmed(id, action string, confirm bool, countdown int, confirmName *string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	en := m.items[id]
@@ -302,7 +308,7 @@ func (m *Manager) Action(id, action string, confirm bool, countdown int) error {
 	case en.child == nil:
 		err = ErrState
 	case action == "kill":
-		if !confirm {
+		if !confirm || confirmName != nil && *confirmName != en.config.Name {
 			err = errors.New("explicit kill confirmation required")
 		} else {
 			err = en.child.Signal(syscall.SIGKILL)

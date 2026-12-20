@@ -101,7 +101,7 @@ func (p *Panel) instances(w http.ResponseWriter, r *http.Request) {
 		if !body(&v) {
 			return
 		}
-		err = m.Action(id, v.Action, v.Confirm, int(v.CountdownSeconds))
+		err = m.ActionConfirmed(id, v.Action, v.Confirm, int(v.CountdownSeconds), v.ConfirmName)
 	case len(parts) == 2 && parts[1] == "command" && r.Method == "POST":
 		var v c.ApiInstanceCommand
 		if !body(&v) {

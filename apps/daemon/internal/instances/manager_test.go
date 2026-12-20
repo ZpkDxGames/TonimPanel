@@ -149,6 +149,11 @@ func TestSupervision(t *testing.T) {
 	if e := m.Action(c.ID, "kill", false, 0); e == nil {
 		t.Fatal("unconfirmed kill")
 	}
+	wrongName := "the wrong instance"
+	if e := m.ActionConfirmed(c.ID, "kill", true, 0, &wrongName); e == nil {
+		t.Fatal("mismatched typed kill confirmation accepted")
+	}
+
 	if e := m.Command(c.ID, "token fixture-sensitive-value"); e != nil {
 		t.Fatal(e)
 	}
