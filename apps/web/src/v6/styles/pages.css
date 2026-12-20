@@ -342,9 +342,6 @@ th {
 .gauges .readout:nth-child(2) {
   --tone: var(--lobby);
 }
-.gauges .readout:nth-child(3) {
-  --tone: var(--velocity);
-}
 .footprint {
   margin-top: 16px;
 }
