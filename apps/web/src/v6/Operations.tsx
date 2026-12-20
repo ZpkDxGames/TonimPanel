@@ -167,7 +167,7 @@ export function Operations({
       if(action!=='start'){
         const consent=await ask({title:(action==='kill'?'Force kill':op)+' '+s.name+'?',
           detail:action==='kill'?'This bypasses graceful shutdown and may lose unsaved world data. Enter the exact instance name to confirm.':'This changes the live Minecraft process.',
-          accept:action==='kill'?'Force kill':op,danger:true,...(action==='kill'?{input:'Exact instance name'}:{})});
+          accept:action==='kill'?'Force kill':op,danger:true,...(action==='kill'?{input:'Exact instance name',exactInput:true}:{})});
         if(!consent)return;
         if(action==='kill'&&consent!==s.name){
           toast({title:'Instance name does not match',detail:'Force kill was canceled; nothing was sent.',icon:'warning'});return;

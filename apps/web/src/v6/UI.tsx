@@ -393,6 +393,7 @@ type PromptOptions = {
   detail: string;
   accept: string;
   input?: string;
+  exactInput?: boolean;
   initial?: string;
   danger?: boolean;
 };
@@ -416,7 +417,7 @@ function PromptDialog({
           className="prompt-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!request.input || text.trim()) finish(request.input ? text.trim() : 'yes');
+            if (!request.input || text.trim()) finish(request.input ? (request.exactInput?text:text.trim()) : 'yes');
           }}
         >
           <p>{request.detail}</p>
@@ -427,7 +428,7 @@ function PromptDialog({
                 <input
                   data-first
                   value={text}
-                  maxLength={60}
+                  maxLength={100}
                   onChange={(e) => set(e.target.value)}
                   onFocus={(e) => e.currentTarget.select()}
                 />
@@ -443,7 +444,7 @@ function PromptDialog({
             >
               Cancel
             </button>
-            <button type="button"
+            <button type="submit"
               className={request.danger ? 'button danger' : 'primary'}
               disabled={!!request.input && !text.trim()}
             >

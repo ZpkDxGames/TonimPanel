@@ -161,7 +161,7 @@ export function InstanceOptions({
             <button type="button" className="button" onClick={close}>
               Cancel
             </button>
-            <button type="button" className="primary" disabled={loading || !!error}>
+            <button type="submit" className="primary" disabled={loading || !!error}>
               Save
             </button>
           </div>
