@@ -1,3 +1,4 @@
+import { BedrockRuntime } from './BedrockRuntime';
 import { Icon } from './Icon';
 import { CompactMetric, Readout, StatusPill, tone } from './UI';
 import type { usePilotFeed } from './live';
@@ -51,7 +52,7 @@ export function PilotInspector({feed}: Props) {
     <PilotIdentity feed={feed}/>
     {s ? <div className="health">
       <Metrics feed={feed}/>
-      <Readout label="Resident RAM"><CompactMetric value={s.rss_bytes == null ? null : s.rss_bytes / 2**30} digits={2} unit=" GiB"/></Readout>
+      <Readout label="Observed process RSS"><CompactMetric value={s.rss_bytes == null ? null : s.rss_bytes / 2**30} digits={2} unit=" GiB"/></Readout>
     </div> : <p>{feed.stale ? 'The last reading expired. Refresh to check the pilot.' :
       'The private worker did not return a valid reading. Its game state is unknown.'}</p>}
     <div className="pilot-policy">
@@ -59,6 +60,7 @@ export function PilotInspector({feed}: Props) {
       <p>{s ? 'The pilot runs a pinned build. No update checks or installations are scheduled.' :
         'Update status requires a fresh report from the worker.'}</p>
     </div>
+    <BedrockRuntime/>
     <div className="pilot-note">
       <p>Private pilot · Read only</p>
       <small>Managed separately on this host. Excluded from managed totals.</small>
