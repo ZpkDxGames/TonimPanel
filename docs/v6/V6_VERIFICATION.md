@@ -49,3 +49,15 @@ backup creation, listing, verification, rename, clone and clone deletion.
 It also exercises settings persistence, all four workspace routes at five
 widths in both themes with reduced motion, auth expiry, reconnect and
 current-device session management. The strict policy does not allow eval.
+
+## Unified v6 follow-up verification
+
+The unified build runs 74 Vitest checks, including 22 route mappings.
+The production assets contain only the v6 shell, its bundled typography,
+and lazy v6 tool components. Direct routes and saved bookmark URLs use
+the same root; browser history, theme and navigation state remain intact.
+The regression harness covers real instance creation and native
+administration entry points, compact missing values, browser-only icon
+and threshold preferences, and retirement of old static worker caches
+without disturbing unrelated caches. It continues to exercise secure
+auth, console, backup and deployment checks using disposable data only.

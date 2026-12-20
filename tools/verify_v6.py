@@ -25,6 +25,7 @@ import threading
 import time
 import zipfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pexpect
 from playwright.sync_api import TimeoutError as BrowserTimeout, expect, sync_playwright
@@ -46,6 +47,12 @@ def run(lab, logout_only):
     backend_port = port()
     outage = threading.Event()
     frames = []
+    active_streams = set()
+    streams_lock = threading.Lock()
+
+    def active_stream_count():
+        with streams_lock:
+            return len(active_streams)
 
     class Proxy(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -58,6 +65,8 @@ def run(lab, logout_only):
                     return
                 try:
                     with socket.create_connection(("127.0.0.1", backend_port)) as upstream:
+                        with streams_lock:
+                            active_streams.add(self.connection)
                         upstream.sendall((f"GET {self.path} HTTP/1.1\r\n" +
                                           "".join(f"{k}: {v}\r\n" for k, v in self.headers.items()) +
                                           "\r\n").encode("latin1"))
@@ -71,6 +80,9 @@ def run(lab, logout_only):
                         self.connection.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
+                finally:
+                    with streams_lock:
+                        active_streams.discard(self.connection)
                 return
             try:
                 with_backend = http.client.HTTPConnection("127.0.0.1", backend_port, timeout=15)
@@ -102,8 +114,13 @@ def run(lab, logout_only):
     origin = f"https://127.0.0.1:{proxy.server_port}"
     cert, key = lab / "cert", lab / "key"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                    "-subj", "/CN=localhost", "-keyout", key, "-out", cert],
-                   check=True, capture_output=True)
+                    "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+                    "-keyout", key, "-out", cert], check=True, capture_output=True)
+    # Chromium loads service workers outside the page's certificate override.
+    # Trust only this run's freshly generated loopback key in the test browser.
+    pem = subprocess.check_output(["openssl", "x509", "-in", cert, "-pubkey", "-noout"])
+    der = subprocess.check_output(["openssl", "pkey", "-pubin", "-outform", "DER"], input=pem)
+    loopback_pin = base64.b64encode(hashlib.sha256(der).digest()).decode("ascii")
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(cert, key)
     proxy.socket = context.wrap_socket(proxy.socket, server_side=True)
@@ -143,9 +160,11 @@ def run(lab, logout_only):
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(
                 executable_path=os.getenv("CHROMIUM_EXECUTABLE") or shutil.which("chromium"),
-                args=["--no-sandbox", "--disable-dev-shm-usage"])
+                args=["--no-sandbox", "--disable-dev-shm-usage",
+                      "--ignore-certificate-errors-spki-list=" + loopback_pin])
             ctx = browser.new_context(ignore_https_errors=True, reduced_motion="reduce")
             external, js_errors, csp, sockets = [], [], [], []
+            legacy_assets = []
 
             def route(request):
                 if request.request.url.startswith(origin + "/"):
@@ -161,6 +180,8 @@ def run(lab, logout_only):
               console.error('V6_CSP:' + JSON.stringify([e.violatedDirective, e.blockedURI, e.sourceFile, e.lineNumber]));
             });""")
             page.on("pageerror", lambda e: js_errors.append(str(e)))
+            page.on("request", lambda request: legacy_assets.append(urlsplit(request.url).path)
+                    if "/assets/legacy-entry-" in request.url else None)
             page.on("console", lambda msg: csp.append(msg.text) if msg.text.startswith("V6_CSP:") else None)
 
             def socket_opened(ws):
@@ -225,10 +246,22 @@ def run(lab, logout_only):
 
             # Provision and populate only an isolated fixture, never a live instance.
             fixture = "v6-disposable"
-            create = dict(id=fixture, name="Disposable v6 Java", edition="java", software="paper",
-                          version="test", jar_file="server.jar", min_ram_mb=64, max_ram_mb=256,
-                          extra_args=[], port=port(), exposure="private", auto_restart=False)
-            has_status(api("/api/instances", "POST", create), 201)
+            assert page.goto(origin + "/instances/new").ok
+            expect(page.get_by_role("heading", name="Create instance", exact=True)).to_be_visible()
+            assert urlsplit(page.url).fragment == "create"
+            for label, value in {
+                "Display name": "Disposable v6 Java", "Instance ID": fixture, "Version": "test",
+                "Minimum RAM (MiB)": "64", "Maximum RAM (MiB)": "256", "Game port": str(port()),
+            }.items():
+                page.get_by_label(label, exact=True).fill(value)
+            submit = page.get_by_role("button", name="Create instance", exact=True)
+            expect(submit).to_be_enabled()
+            with page.expect_response(lambda r: r.url == origin + "/api/instances" and
+                                      r.request.method == "POST") as response:
+                submit.click()
+            assert response.value.status == 201, response.value.status
+            page.wait_for_function("(id) => location.hash === '#server/' + id + '/files'", arg=fixture)
+            report("Create instance alias and real v6 create form provisioned a disposable fixture")
             folder = instances / fixture
             assert folder.is_dir()
             subprocess.run([java, "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", str(lab),
@@ -248,13 +281,69 @@ def run(lab, logout_only):
 
             sockets.clear()
             frames.clear()
-            page.goto(origin + "/#fleet")
+            page.goto(origin + "/instances")
             page.get_by_text("Disposable v6 Java", exact=True).first.wait_for()
             assert not page.get_by_text("Survival", exact=True).count()
             page.wait_for_timeout(3000)
             assert frames, "the embedded UI did not receive a real host telemetry frame"
-            assert len(sockets) == 1, f"expected one shared socket after reload, saw {len(sockets)} since login"
+            open_sockets = active_stream_count()
+            assert open_sockets == 1, f"expected one active shared socket after load, saw {open_sockets}"
             report("authoritative Fleet discovered fixture ID; real host stream received")
+
+            # The overview card's full-tile link remains keyboard/language accessible,
+            # while the visual card must not render its screen-reader label.
+            page.goto(origin + "/overview")
+            offline = page.locator("article.instance").filter(has=page.get_by_role(
+                "heading", name="Disposable v6 Java", exact=True)).first
+            expect(offline).to_be_visible()
+            cover = offline.get_by_role("link", name="View Disposable v6 Java", exact=True)
+            expect(cover).to_have_attribute("href", f"#server/{fixture}")
+            assert cover.evaluate("""a => [...a.querySelectorAll('*')].every(el => {
+              if (!el.textContent.trim()) return true;
+              const s = getComputedStyle(el), b = el.getBoundingClientRect();
+              return s.visibility === 'hidden' || s.display === 'none' ||
+                (b.width <= 1 && b.height <= 1 && (s.clip !== 'auto' || s.clipPath !== 'none'));
+            }) && [...a.childNodes].every(n => n.nodeType !== Node.TEXT_NODE || !n.textContent.trim())"""),                 "View ... leaked onto an offline instance card"
+            visible_values = offline.evaluate("""el => Object.fromEntries(
+              [...el.querySelectorAll('.readout, .memory')].map(metric => {
+                const value=metric.querySelector('b').cloneNode(true);
+                for(const hidden of value.querySelectorAll('.visually-hidden')) hidden.remove();
+                return [metric.querySelector('small').textContent, value.textContent.trim()];
+              }))""")
+            assert visible_values["CPU"] == "—", visible_values
+            assert visible_values["Players"].startswith("—"), visible_values
+            assert visible_values["TPS · MSPT"] == "— · —", visible_values
+            assert visible_values["RAM"].startswith("— / ") and visible_values["RAM"].endswith("GiB"), visible_values
+            report("offline card uses compact unknown-value dashes and a nonvisual accessible View link")
+
+            option_writes = []
+            def track_options(request):
+                if request.method != "GET" and "/api/instances" in request.url:
+                    option_writes.append(request.url)
+            page.on("request", track_options)
+            cover.scroll_into_view_if_needed()
+            cover.press("Shift+F10")
+            page.get_by_role("menuitem", name="Change icon", exact=False).press("Enter")
+            icon = page.get_by_role("dialog", name="Disposable v6 Java icon", exact=True)
+            icon.get_by_role("button", name="Gear", exact=True).click()
+            icon.get_by_role("button", name="Save", exact=True).click()
+            icon.wait_for(state="hidden")
+            cover.scroll_into_view_if_needed()
+            cover.press("Shift+F10")
+            page.get_by_role("menuitem", name="Disk warning", exact=False).press("Enter")
+            threshold = page.get_by_role("dialog", name="Disposable v6 Java disk warning", exact=True)
+            threshold.get_by_label("Reference size (GB)", exact=True).fill("42")
+            threshold.get_by_role("button", name="Save", exact=True).click()
+            threshold.wait_for(state="hidden")
+            page.reload()
+            cover.wait_for()
+            page.wait_for_function("""(id) => {
+              const option = JSON.parse(localStorage.getItem('tonim-v6-instance-options') || '{}')[id];
+              return option?.artwork === 'settings' && option?.threshold === 42;
+            }""", arg=fixture)
+            assert not option_writes, "local card customization made server writes"
+            page.remove_listener("request", track_options)
+            report("live card Change icon and Disk warning persist locally with no instance writes")
 
             action = dict(action="start", confirm=True, confirm_name=None, countdown_seconds=0, reason="QA")
             has_status(api("/api/instances/" + fixture + "/action", "POST", action), 204)
@@ -372,20 +461,105 @@ def run(lab, logout_only):
                         assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
             report("four live routes, five widths, dark/light and reduced motion; no page overflow")
 
+            def assert_shell(expected_hash):
+                page.wait_for_function("""expected =>
+                  location.pathname === '/' && location.hash === expected &&
+                  document.querySelectorAll('.bar.glass > .inner').length === 1 &&
+                  document.querySelectorAll('main#content > .route').length === 1""",
+                  arg=expected_hash)
+                assert not legacy_assets, legacy_assets
+
+            # Real direct loads must canonicalize into the same v6 shell, not
+            # merely show an HTML 200 or a fallback panel of the old app.
+            page.set_viewport_size({"width": 1024, "height": 900})
+            base = f"/instances/{fixture}"
+            tops = {"/": ("#overview", "Overview"), "/overview": ("#overview", "Overview"),
+                    "/instances": ("#fleet", "Fleet"), "/activity": ("#activity", "Activity"),
+                    "/history": ("#metrics", "Metrics")}
+            for entry, (route_hash, title) in tops.items():
+                assert page.goto(origin + entry).ok
+                assert_shell(route_hash)
+                expect(page.get_by_role("heading", name=title, exact=True, level=1)).to_be_visible()
+            sections = {"console": ("Console", "Console"), "settings": ("Settings", "Server settings"),
+                        "worlds": ("Worlds", "Worlds"), "files": ("Files", "Files"),
+                        "mods": ("Mods", "Mods & plugins"), "gamerules": ("Gamerules", "Gamerules")}
+            for tab, (nav_name, title) in sections.items():
+                assert page.goto(origin + base + "/" + tab).ok
+                assert_shell(f"#server/{fixture}/{tab}")
+                expect(page.get_by_role("navigation", name="Instance sections")
+                       .get_by_role("link", name=nav_name, exact=False)).to_have_attribute("aria-current", "page")
+                expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
+                if tab == "console":
+                    expect(page.get_by_label("Console command", exact=True)).to_be_disabled()
+                elif tab == "settings":
+                    expect(page.get_by_label("motd", exact=True)).to_be_visible()
+                elif tab == "worlds":
+                    expect(page.get_by_role("heading", name="world", exact=True)).to_be_visible()
+                elif tab == "files":
+                    expect(page.get_by_role("list", name="Directory contents")
+                           .get_by_text("server.jar", exact=True)).to_be_visible()
+                elif tab == "mods":
+                    expect(page.get_by_label("Upload JAR", exact=True)).to_be_visible()
+                elif tab == "gamerules":
+                    expect(page.get_by_text("The native management connection is unavailable.", exact=True)).to_be_visible()
+            page.reload()
+            assert_shell(f"#server/{fixture}/gamerules")
+            expect(page.get_by_role("heading", name="Gamerules", exact=True)).to_be_visible()
+            assert page.goto(origin + "/preferences").ok
+            assert_shell("#preferences")
+            expect(page.get_by_role("heading", name="This device", exact=True)).to_be_visible()
+            page.evaluate("() => { document.documentElement.dataset.qaDocument = 'v6-one-shell'; }")
+            top_nav = page.get_by_role("navigation", name="Workspace")
+            top_nav.get_by_role("link", name="Activity", exact=True).click()
+            assert_shell("#activity")
+            page.go_back()
+            assert_shell("#preferences")
+            expect(page.get_by_role("heading", name="This device", exact=True)).to_be_visible()
+            assert page.evaluate("""() => document.documentElement.dataset.theme === 'light'
+              && document.documentElement.dataset.qaDocument === 'v6-one-shell'""")
+            report("12 direct route entries use one v6 shell, no legacy bundles; route, theme, back and reload are stable")
+
+            # A direct document load starts a fresh transport. Let it reach live
+            # first, or a still-connecting banner could masquerade as the outage.
+            retry = page.get_by_text("Retry connection", exact=True)
+            retry.wait_for(state="hidden", timeout=15000)
+            def await_fresh_stream_after(previous_stamp):
+                deadline = time.monotonic() + 8
+                while (not frames or frames[-1]["timestamp"] == previous_stamp) and time.monotonic() < deadline:
+                    page.wait_for_timeout(100)
+                assert frames and frames[-1]["timestamp"] != previous_stamp, "host telemetry did not resume"
+                return frames[-1]["timestamp"]
+
+            before = await_fresh_stream_after(frames[-1]["timestamp"] if frames else None)
             old = len(sockets)
             outage.set()
-            page.get_by_text("Retry connection", exact=True).wait_for(timeout=10000)
+            retry.wait_for(timeout=10000)
             outage.clear()
-            page.get_by_text("Retry connection", exact=True).wait_for(state="hidden", timeout=20000)
+            retry.wait_for(state="hidden", timeout=20000)
+            await_fresh_stream_after(before)
             assert len(sockets) > old
-            report("live WebSocket disconnect is visible and recovers")
+            assert active_stream_count() == 1
+            report("live WebSocket disconnect is visible and recovers into one active transport")
             page.get_by_role("button", name="Profile and settings, lab-owner", exact=True).click()
             page.get_by_role("link", name="Manage active sessions", exact=False).click()
             page.get_by_role("heading", name="This device", exact=True).wait_for()
-            assert page.url.endswith("/preferences")
-            report("schema-6 active sessions link, current device visible in legacy Preferences")
+            assert_shell("#preferences")
+            report("schema-6 active sessions link, current device visible in v6 Preferences")
             page.goto(origin + "/#overview")
             page.get_by_role("navigation", name="Workspace").wait_for()
+            # The installed v4 worker may survive deployment. The served v6
+            # retirement worker must target old panel caches, not other data.
+            assert page.evaluate("""async () => {
+              await caches.open('tonim-static-7');
+              await caches.open('v6-qa-unrelated');
+              return (await caches.keys()).includes('tonim-static-7');
+            }""")
+            page.evaluate("async () => { await navigator.serviceWorker.register('/sw.js'); }")
+            page.wait_for_function("""async () =>
+              !(await navigator.serviceWorker.getRegistration()) &&
+              !(await caches.keys()).includes('tonim-static-7') &&
+              (await caches.keys()).includes('v6-qa-unrelated')""")
+            report("retirement worker unregisters and deletes only the old TonimPanel cache")
             # Delete only the disposable session. Exercise normal server rejection and UI recovery.
             with sqlite3.connect(lab / "state" / "panel.db") as db:
                 db.execute("DELETE FROM sessions")
