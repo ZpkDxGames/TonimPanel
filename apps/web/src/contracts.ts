@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// The production proxy forbids eval. Zod validates without its optional JIT.
+z.config({ jitless: true });
+
 const timestamp = z
 	.string()
 	.datetime()
