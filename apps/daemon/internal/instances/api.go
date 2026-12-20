@@ -24,7 +24,7 @@ func (m *Manager) summary(id, host string) (c.ApiInstanceSummary, error) {
 	s := en.config
 	v.Id, v.Name, v.Edition, v.Software, v.Version = id, s.Name, s.Edition, s.Software, s.Version
 	v.Status = en.status
-	if en.child != nil && time.Since(en.heartbeat) < 10*time.Second {
+	if s.Edition == "java" && en.child != nil && time.Since(en.heartbeat) < 10*time.Second {
 		d := en.deep
 		v.Capabilities.DeepMetricsAdapter = true
 		v.GameMetrics = c.ApiInstanceSummaryGameMetrics{Tps: &d.TPS, MsptAvg: &d.Avg, P95: &d.P95, Chunks: &d.Chunks, Entities: &d.Entities}
@@ -34,6 +34,13 @@ func (m *Manager) summary(id, host string) (c.ApiInstanceSummary, error) {
 		count := uint64(len(state.Online))
 		v.Players.Online = &count
 		v.Players.Max = &state.Max
+	}
+	if s.Edition == "bedrock" {
+		v.Players.Online, v.Players.Max = en.bedrockCounts()
+		if !m.profile().supports(s) {
+			reason := "Bedrock runtime unavailable"
+			v.StatusReason = &reason
+		}
 	}
 	v.RuntimeDriver = "local_process"
 	v.Exposure = s.Exposure
@@ -163,7 +170,14 @@ func (m *Manager) Totals() *c.WsVpsTelemetryPayloadInstancesSummary {
 		// Only backend worlds count here. Proxy players overlap and a proxy
 		// without management must not invalidate the Paper/Fabric total.
 		if en.child != nil && en.config.Software != "velocity" && v.TotalPlayers != nil {
-			if state := en.management(); state.Connected {
+			if en.config.Edition == "bedrock" {
+				count, _ := en.bedrockCounts()
+				if count == nil {
+					v.TotalPlayers = nil
+				} else {
+					*v.TotalPlayers += *count
+				}
+			} else if state := en.management(); state.Connected {
 				*v.TotalPlayers += uint64(len(state.Online))
 			} else {
 				v.TotalPlayers = nil

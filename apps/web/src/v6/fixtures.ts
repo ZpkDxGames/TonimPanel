@@ -10,6 +10,8 @@ export type Sample = {
   players: number | null;
 };
 export type Server = {
+  bedrock?: boolean;
+  runtimeIssue?: string | null;
   disk: number;
   threshold?: number;
   artwork?: string;

@@ -125,11 +125,16 @@ export function hostRows(history: readonly Frame[], rollup: Rollup | null): Host
 
 export function instanceModel(raw: Instance, updatedAt: number, runtime?: InstanceRuntime, storage?:InstanceStorage, now=updatedAt): Server {
   const proxy=raw.software.toLowerCase()==='velocity';
+  const bedrock=raw.edition==="bedrock";
+  const sample=runtime?.bedrock_status;
+  const localRTT=bedrock && raw.status==="online" && sample && freshAt(sample.sampled_at,now)!==null ? sample.loopback_ping_ms : null;
   const reading=proxyReading(raw,runtime,now);
   return {
     id: raw.id,
     name: raw.name,
-    software: raw.software.charAt(0).toUpperCase() + raw.software.slice(1),
+    bedrock,
+    runtimeIssue:bedrock?raw.status_reason:null,
+    software: bedrock ? "Bedrock" : raw.software.charAt(0).toUpperCase() + raw.software.slice(1),
     version: raw.version,
     state: raw.status,
     address: raw.address,
@@ -141,11 +146,11 @@ export function instanceModel(raw: Instance, updatedAt: number, runtime?: Instan
     capacity: proxy ? reading?.max??null : raw.players.max,
     cpu: raw.resources.cpu_percent,
     memory: gib(raw.resources.ram_used_bytes),
-    allocated: gib(raw.resources.ram_allocated_bytes),
+    allocated: bedrock ? null : gib(raw.resources.ram_allocated_bytes),
     tps: raw.game_metrics.tps,
     mspt: raw.game_metrics.mspt_avg,
     loadedChunks: raw.game_metrics.loaded_chunks,
-    ping: reading?.ping??null,
+    ping: bedrock ? localRTT : reading?.ping??null,
     proxySampleAt:reading?.at??null,
     javaVersion:runtime?.java_version??null,
     jvmLaunchFlags:runtime?.jvm_launch_flags.filter(safeLaunchFlag)??[],

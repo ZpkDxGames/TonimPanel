@@ -41,6 +41,18 @@ export function Vault({ s, data }: Props) {
   const [working, lock] = useState(false);
   const canWrite=!!ops.live?.writeReady;
   const canCreate=canWrite&&s.state==='offline';
+  async function restoreBedrock(archive:Backup){
+    if(working||!canCreate||!ops.live||!s.bedrock)return;
+    const name=await ask({title:'Restore Bedrock world?',detail:`Replace ${archive.world} with ${archive.label||archive.name}. Changes made since this snapshot will be lost.`,accept:'Restore world',input:`Type ${s.name} to confirm`,exactInput:true,danger:true});
+    if(!name)return;
+    if(name!==s.name){toast({title:'Name does not match',detail:'Nothing was restored.',icon:'warning'});return;}
+    lock(true);
+    try{
+      await ops.live.restoreBedrock(s.id,archive.name,name);
+      toast({title:'World restored',detail:archive.world??archive.name,icon:'check'});
+    }catch{toast({title:'Restore failed',detail:'Check the archive and instance state.',icon:'warning'});}
+    finally{lock(false);reload();}
+  }
   async function verify(archive:Backup){
     if(working||!canWrite||!remote)return;
     lock(true);
@@ -228,6 +240,7 @@ export function Vault({ s, data }: Props) {
             </dl>
             <div className="actions">
               {remote&&<button type="button" className="button" onClick={()=>verify(b)} disabled={working||!canWrite}><Icon name="check" size={15}/>Verify</button>}
+              {s.bedrock && remote && <button type="button" className="button danger" disabled={working||!canCreate} onClick={()=>void restoreBedrock(b)}>Restore</button>}
               {(['clone', 'rename', 'delete'] as const).map((op, i) => (
                 <button type="button"
                   disabled={working||!!remote&&!canWrite}
@@ -262,6 +275,7 @@ export function Worlds({ s, data }: Props) {
         <h2>Worlds</h2>
         <small>{remote ? 'VPS · ' + remote : 'Simulated dimensions'}</small>
       </div>
+      {s.bedrock&&<p>Bedrock worlds live in the worlds directory. Stop the instance before creating or restoring a LevelDB snapshot.</p>}
       {remote&&!s.worldRuntime&&s.software.toLowerCase()==='paper'&&<p>Live world details are not reported yet.</p>}
       {error&&!names.length ? (
         <div>
@@ -274,7 +288,7 @@ export function Worlds({ s, data }: Props) {
         <p>Reading world directories…</p>
       ) : !names.length ? (
         <p className="panel">
-          {s.proxy ? 'Velocity routes connections and hosts no worlds.' : 'No worlds detected.'}
+          {s.proxy ? 'Velocity routes connections and hosts no worlds.' : s.bedrock ? 'Start Bedrock once to generate its world.' : 'No worlds detected.'}
         </p>
       ) : (
         <div className="worlds">
@@ -282,7 +296,7 @@ export function Worlds({ s, data }: Props) {
             const loaded = active && i !== 3;
             const details=worldRuntime.get(name);
             const partial=details?.partial?' (partial)':'';
-            const runtimeLabel=details?'Loaded':s.worldRuntime?.complete?'Unloaded':'Not reported';
+            const runtimeLabel=s.bedrock?'LevelDB':details?'Loaded':s.worldRuntime?.complete?'Unloaded':'Not reported';
             const players = data.players.filter((p) => p.serverId === s.id && p.world === name).length;
             const count =
               i === 0
@@ -311,8 +325,10 @@ export function Worlds({ s, data }: Props) {
                         <dt>Allocated world files</dt>
                         <dd>{fmt(s.worldSizes?.find(world=>world.name===name)?.sizeGiB,' GiB',2)}</dd>
                       </div>
+                      {s.bedrock ? <div><dt>World folder</dt><dd>worlds/{name}</dd></div> : <>
                       <div><dt>Players</dt><dd>{fmt(details?.players)}{details?.players!=null&&partial}</dd></div>
                       <div><dt>Chunks loaded</dt><dd>{fmt(details?.loadedChunks)}{details?.loadedChunks!=null&&partial}</dd></div>
+                      </>}
                     </>
                   ) : (
                     <>

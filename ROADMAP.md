@@ -101,6 +101,6 @@ Execute slices strictly in order on scoped feature branches (`slice-1-foundation
 ### Verification Gate
 - Clean build from scratch, all Go + TS + fixture + security test suites green, full `SKILL.md` pre-flight checklist passed.
 
-## Deferred — Bedrock Edition runtime
+## Bedrock instances — staging candidate after v6.0.0
 
-Slice 3 supervises Java Edition instances only. The instance schema retains both edition values. The official Bedrock Dedicated Server has no native Linux ARM64 build for Oracle Ampere. Assess emulation feasibility and design the Bedrock runtime separately under ADR-010. Expose Bedrock controls only when a working runtime supports them.
+The unified create flow, local supervisor, UDP discovery, console, settings, files and offline world vault passed disposable process checks. See ADR-019 and [Bedrock staging](docs/v6/BEDROCK_INSTANCES.md). Pending release gates include a real licensed build on the target ARM64 host, actual game joins, two simultaneous worlds, resource checks and restore validation before production activation.

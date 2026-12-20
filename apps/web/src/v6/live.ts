@@ -244,12 +244,12 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
     queryFn:({signal})=>api(InstanceStorageList,'/api/vps/instances/storage',{signal}),
     enabled:signedIn,refetchInterval:30_000,staleTime:15_000,
   },liveClient);
+  const realInstance = instancesQuery.data?.find((entry) => entry.id === rawId);
   const rosterQuery = useQuery({
     queryKey: [...scope, 'players', rawId],
     queryFn: ({ signal }) => api(Roster, instancePath(rawId ?? '', '/players'), { signal }),
-    enabled: signedIn && !!rawId, refetchInterval: 5_000, staleTime: 3_000,
+    enabled: signedIn && !!rawId && realInstance?.edition === "java", refetchInterval: 5_000, staleTime: 3_000,
   }, liveClient);
-  const realInstance = instancesQuery.data?.find((entry) => entry.id === rawId);
   const worldRuntimeQuery=useQuery({
     queryKey:[...scope,'instance-runtime-details',rawId],
     queryFn:({signal})=>api(InstanceWorldRuntime,instancePath(rawId??'','/runtime-details'),{signal}),
@@ -362,6 +362,9 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
     inventory,
     roster,
     live: { instances, frame, roster, inventory, history: frames, stale, rows, droppedConsole: consoleState?.dropped ?? 0 },
+    async refreshInstances() {
+      await liveClient.invalidateQueries({queryKey:[...scope,'instances']});
+    },
     retry() {
       void session.refetch();
       void liveClient.invalidateQueries({ queryKey: scope });
@@ -399,6 +402,9 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
     },
     backupAction(id: string, data: z.infer<typeof V6BackupAction>) {
       return mutate('backup:' + id, instancePath(id, '/backups?view=v6'), 'POST', V6BackupAction.parse(data));
+    },
+    restoreBedrock(id:string,archive:string,confirmName:string) {
+      return mutate('backup:'+id,instancePath(id,'/backups'),'POST',{operation:'restore',name:archive,confirm_name:confirmName});
     },
     deleteInstance(id: string, confirmName: string) {
       return mutate('power:' + id, instancePath(id), 'DELETE', ApiInstanceDelete.parse({ confirm_name: confirmName }));

@@ -88,3 +88,11 @@ addresses, credentials in JSON, history or gameplay mutations.
 passive read and matches `api_instance_runtime_details`. Its short-lived
 player entries are filtered against the native online roster. An
 incomplete world list is not proof that a missing world is unloaded.
+
+## Unified instance editions
+
+The authenticated, passive GET /api/instance-profiles returns api_instance_profiles. An empty version and empty list mean no verified profile. An installed version with an empty list means the configured pairs are assigned. A listed base port still requires a successful bind check during creation and launch. Paths, executable digests and interpreter details stay private.
+
+POST /api/instances accepts api_instance_bedrock alongside the existing Java forms. Bedrock uses edition bedrock, software bds, the configured version, a reserved public UDP base port, empty jar_file and extra_args, and both JVM memory values set to zero. The existing summary envelope includes advertised counts or null. Zero allocated bytes means no JVM allocation for this edition. See api_instance_bedrock_summary. A missing profile sets status_reason and preserves the inventory.
+
+The runtime companion includes nullable bedrock_status, sampled on IPv4 loopback. Its timing is distinct from proxy_status and client latency. The embedded SPA and daemon must be deployed together. Each edition keeps the existing action, command, files, settings, backup and stream contracts. The restore request uses the standard backup action and requires the exact instance display name. The v6 label/organization variant remains unchanged.

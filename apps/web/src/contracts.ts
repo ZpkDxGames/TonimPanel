@@ -123,7 +123,7 @@ export const ApiInstanceSummary = z
 		id: z.string(),
 		name: z.string(),
 		edition: z.enum(["java", "bedrock"]),
-		software: z.enum(["vanilla", "paper", "fabric", "neoforge", "velocity"]),
+		software: z.enum(["vanilla", "paper", "fabric", "neoforge", "velocity", "bds"]),
 		version: z.string(),
 		runtime_driver: z.enum(["local_process"]),
 		status: z.enum([
@@ -144,8 +144,8 @@ export const ApiInstanceSummary = z
 		capabilities: ApiInstanceSummaryCapabilities,
 		game_metrics: ApiInstanceSummaryGameMetrics,
 		last_crash: CrashRecord.nullable(),
-	})
-	.strict();
+  })
+  .strict().refine(v => (v.edition === "bedrock") === (v.software === "bds"));
 
 export const ApiShellHealth = z
 	.object({
@@ -304,7 +304,7 @@ export const ApiInstanceCreate = z
 		id: z.string(),
 		name: z.string(),
 		edition: z.enum(["java", "bedrock"]),
-		software: z.enum(["vanilla", "paper", "fabric", "neoforge", "velocity"]),
+		software: z.enum(["vanilla", "paper", "fabric", "neoforge", "velocity", "bds"]),
 		version: z.string(),
 		jar_file: z.string(),
 		min_ram_mb: z.number().int().nonnegative().safe(),
@@ -314,7 +314,13 @@ export const ApiInstanceCreate = z
 		exposure: z.enum(["private", "public"]),
 		auto_restart: z.boolean(),
 	})
-	.strict();
+ .strict().refine(v => v.edition === "java" ? v.software !== "bds" :
+   v.software === "bds" && v.jar_file === "" && !v.extra_args.length && !v.min_ram_mb && !v.max_ram_mb &&
+   v.exposure === "public" && v.port >= 1024 && v.port <= 65534 && /^\d{1,4}(\.\d{1,4}){2,3}$/.test(v.version));
+export const InstanceProfiles = z.object({
+  bedrock_version:z.string().max(19),
+  bedrock_ports:z.array(z.number().int().min(1024).max(65534)).max(64),
+}).strict();
 export const ApiInstanceList = z
 	.object({
 		instances: z.array(ApiInstanceSummary),
@@ -497,7 +503,11 @@ export const InstanceRuntimeList = z
 						.regex(/^[0-9][0-9A-Za-z._+-]{0,63}$/)
 						.nullable(),
 					jvm_launch_flags: z.array(z.string()),
-					proxy_status: z
+					bedrock_status: z.object({
+          sampled_at:timestamp, online:z.number().int().nonnegative().max(65535),
+          max:z.number().int().positive().max(65535), loopback_ping_ms:z.number().nonnegative()
+         }).strict().nullable().optional(),
+         proxy_status: z
 						.object({
 							sampled_at: timestamp,
 							online: z.number().int().nonnegative().max(1_000_000).nullable(),
@@ -645,6 +655,9 @@ export const fixtures = {
 	api_gamerule_change: Change,
 	api_instance_velocity: ApiInstanceCreate,
 	api_instance_create: ApiInstanceCreate,
+ api_instance_bedrock: ApiInstanceCreate,
+ api_instance_bedrock_summary: ApiInstanceSummary,
+ api_instance_profiles: InstanceProfiles,
 	api_instance_list: ApiInstanceList,
 	api_instance_command: ApiInstanceCommand,
 	api_instance_update: ApiInstanceUpdate,

@@ -285,12 +285,12 @@ export function Identity({ s }: { s: SampledInstance }) {
   return (
     <div className="identity">
       <span className="tile">
-        <ServerIcon server={{...s, artwork:s.artwork ?? (instanceRole(s) === 'accent' ? 'server' : instanceRole(s))}} size={19} />
+        <ServerIcon server={{...s, artwork:s.artwork ?? (s.bedrock ? 'layers' : instanceRole(s) === 'accent' ? 'server' : instanceRole(s))}} size={19} />
       </span>
       <div>
         <h3>{s.name}</h3>
         <small>
-          {s.software} {s.version}
+          {s.software} {s.version}{s.bedrock && " · UDP"}
         </small>
       </div>
       <InstanceStatus s={s} />
@@ -303,10 +303,10 @@ export function RAM({ s }: { s: SampledInstance }) {
       <div className="row">
         <small>RAM</small>
         <b>
-          <CompactMetric value={s.memory} digits={1}/> / <CompactMetric value={s.allocated} digits={1} unit=" GiB"/>
+          <CompactMetric value={s.memory} digits={1} unit={s.bedrock?" GiB":""}/>{!s.bedrock && <> / <CompactMetric value={s.allocated} digits={1} unit=" GiB"/></>}
         </b>
       </div>
-      {s.memory != null && Number.isFinite(s.memory) && s.allocated != null && s.allocated > 0 ? <Bar value={s.memory} limit={s.allocated}/> : <div className="meter" aria-hidden="true"/>}
+      {s.bedrock ? <small>Resident memory</small> : s.memory != null && Number.isFinite(s.memory) && s.allocated != null && s.allocated > 0 ? <Bar value={s.memory} limit={s.allocated}/> : <div className="meter" aria-hidden="true"/>}
     </div>
   );
 }
@@ -344,9 +344,9 @@ export function InstanceCard({
       )}
       <Identity s={s} />
       <div className="stats">
-        <Readout label={s.proxy?'Advertised slots':'Players'}><CompactMetric value={s.players}/>/<CompactMetric value={s.capacity}/></Readout>
-        <Readout label={s.proxy ? 'VPS-to-proxy RTT' : 'TPS · MSPT'}>
-          {s.proxy ? (
+        <Readout label={s.proxy||s.bedrock?'Advertised slots':'Players'}><CompactMetric value={s.players}/>/<CompactMetric value={s.capacity}/></Readout>
+        <Readout label={s.bedrock ? 'Local UDP RTT' : s.proxy ? 'VPS-to-proxy RTT' : 'TPS · MSPT'}>
+          {s.proxy || s.bedrock ? (
             <span className={s.state === 'degraded' ? 'warn' : undefined}><CompactMetric value={s.ping} digits={2} unit=" ms"/></span>
           ) : (
             <><CompactMetric value={s.tps} digits={1}/> · <CompactMetric value={s.mspt} unit="ms"/></>

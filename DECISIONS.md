@@ -141,3 +141,9 @@ the existing HTTP APIs. Short missing-value glyphs retain an accessible
 explanation and do not change the data. Keep the previous release only in
 Git history and the protected deployment rollback directory, never as a
 second production frontend.
+
+## ADR-019 — One instance manager for Java and Bedrock
+
+This post-v6.0.0 candidate supersedes ADR-010 for implementation. Production activation remains pending host verification. Keep the edition on the existing schema-6 row, one process per instance and one permission boundary. Select a host-pinned BDS build through LocalProcessDriver. On ARM64 the proposed route passes a pinned executable descriptor to a pinned Box64 process. Never expose a Docker socket, arbitrary launch strings, paths or package downloads in the UI.
+
+Each Bedrock instance owns its UDP pair, directory, console, restart history and world vault. A valid local discovery reply establishes readiness. Reserve Java Management Protocol, Paper telemetry and JVM fields for Java. The default is disabled. Switching global runtime versions requires a separate controlled upgrade for existing pinned instances. The service still runs trusted game processes under its own account. Directory checks and separate consoles do not provide tenant isolation.

@@ -9,7 +9,7 @@ import { useOperations } from './Operations';
 import { usePrompt } from './UI';
 import './styles/admin.css';
 
-type AdminProps = { base: string; writeReady: boolean; publicServer: boolean; reportExpired: () => void };
+type AdminProps = { bedrock?:boolean; offline?:boolean; base: string; writeReady: boolean; publicServer: boolean; reportExpired: () => void };
 
 const textLimit = 1024 * 1024;
 const jarLimit = 256 * textLimit;
@@ -68,11 +68,16 @@ function AdminSection({ title, detail, children }: { title: string; detail: stri
   return <section className="panel v6-admin"><header><h2>{title}</h2><p>{detail}</p></header>{children}</section>;
 }
 
-const booleans = ['online-mode', 'pvp', 'white-list', 'allow-flight'];
+const booleans = ['allow-list','allow-cheats','online-mode', 'pvp', 'white-list', 'allow-flight'];
 const propertyGroups: readonly (readonly [string, ...string[]])[] = [
   ['Server', 'online-mode', 'motd', 'max-players', 'white-list'],
   ['World', 'view-distance', 'simulation-distance', 'spawn-protection'],
   ['Gameplay', 'gamemode', 'difficulty', 'pvp', 'allow-flight'],
+];
+const bdsPropertyGroups:typeof propertyGroups=[
+ ['Server','server-name','allow-list','max-players'],
+ ['World','view-distance','tick-distance'],
+ ['Gameplay','gamemode','difficulty','allow-cheats'],
 ];
 function propertyChoices(key: string): string[] | null {
   if (key === 'gamemode') return ['survival', 'creative', 'adventure', 'spectator'];
@@ -98,6 +103,9 @@ function Settings(props: AdminProps) {
   ) ?? [];
   const save = async () => {
     if (!data || !changes.length) return;
+    if(props.bedrock && changes.some(item=>item.key==='allow-list'&&item.value==='false')){
+     if(!await ask({title:'Open the allowlist?',detail:'Any authenticated player who can reach this server may join after restart.',accept:'Disable allowlist',danger:true}))return;
+    }
     if (publicServer && changes.some((item) => item.key === 'online-mode' && item.value === 'false')) {
       if (!await ask({ title: 'Disable player authentication?', detail: 'This is a public server. Turning off online mode allows unauthenticated players to impersonate names.', accept: 'Apply authentication change', danger: true })) return;
     }
@@ -112,7 +120,7 @@ function Settings(props: AdminProps) {
     {job.status}
     {q.isError || !data ? <LoadState loading={q.isPending} error={q.error} retry={() => { void q.refetch(); }} label="settings" /> : <>
       {data.restart_required && <p className="warn">Restart required to apply these settings to the running process.</p>}
-      {data.eula ? <p>EULA accepted.</p> : <div className="actions">
+      {props.bedrock ? <p>Bedrock Edition · The server requires Xbox authentication. World and UDP bindings are managed by TonimPanel.</p> : data.eula ? <p>EULA accepted.</p> : <div className="actions">
         <label><input type="checkbox" checked={accepted} onChange={(e) => accept(e.target.checked)} /> I accept the <a className="link" href="https://www.minecraft.net/eula" target="_blank" rel="noreferrer">Minecraft EULA</a></label>
         <button type="button" className="button" disabled={!accepted || job.busy || !writeReady} onClick={() => {
           void job.run(async () => {
@@ -123,10 +131,10 @@ function Settings(props: AdminProps) {
       </div>}
       {data.locked.length > 0 && <p>Locked: {data.locked.join(', ')}</p>}
       <form className="v6-admin-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        {propertyGroups.map(([title, ...keys]) => <fieldset className="v6-admin-grid" key={title} disabled={job.busy || !writeReady}>
+        {(props.bedrock?bdsPropertyGroups:propertyGroups).map(([title, ...keys]) => <fieldset className="v6-admin-grid" key={title} disabled={job.busy || !writeReady}>
           <legend>{title}</legend>
           {keys.filter((key) => key in stored).map((key) => {
-            const choices = propertyChoices(key);
+            const choices = props.bedrock && key==='gamemode' ? ['survival','creative','adventure'] : propertyChoices(key);
             const value = edits[key] ?? stored[key] ?? '';
             function change(next: string) {
               if (draftRevision === null && data) setDraftRevision(data.revision);
@@ -136,11 +144,11 @@ function Settings(props: AdminProps) {
               {choices ? <select id={`setting-${key}`} value={value} disabled={data.locked.includes(key)} onChange={(event) => change(event.target.value)}>
                 {!choices.includes(value) && <option value={value}>{value || 'Not configured'}</option>}
                 {choices.map((option) => <option key={option}>{option}</option>)}
-              </select> : key === 'motd' ? <input id={`setting-${key}`} maxLength={256} value={value} disabled={data.locked.includes(key)} onChange={(event) => {
+              </select> : key === 'motd' || key==='server-name' ? <input id={`setting-${key}`} maxLength={props.bedrock?100:256} value={value} disabled={data.locked.includes(key)} onChange={(event) => {
                 const next = event.target.value;
                 event.target.setCustomValidity(next.trim() !== next || next.includes('\\') || new TextEncoder().encode(next).length > 256 ? 'Use up to 256 bytes without backslashes or outer spaces.' : '');
                 change(next);
-              }} /> : <input id={`setting-${key}`} type="number" min={key === 'spawn-protection' ? 0 : key === 'max-players' ? 1 : 3} max={key.endsWith('distance') ? 32 : 10000} value={value} disabled={data.locked.includes(key)} onChange={(event) => change(event.target.value)} required />}
+              }} /> : <input id={`setting-${key}`} type="number" min={key==='tick-distance'?4:props.bedrock&&key==='view-distance'?5:key === 'spawn-protection' ? 0 : key === 'max-players' ? 1 : 3} max={key==='tick-distance'?12:key.endsWith('distance') ? 32 : 10000} value={value} disabled={data.locked.includes(key)} onChange={(event) => change(event.target.value)} required />}
             </label>;
           })}
         </fieldset>)}
@@ -253,12 +261,13 @@ function Mods(props: AdminProps) {
 }
 
 function Files(props: AdminProps) {
-  const { base, writeReady } = props;
+  const { base } = props;
   const ask = usePrompt();
   const job = useJob(props);
   const [folder, cd] = useState('');
   const [file, open] = useState<{ path: string; value: string; original: string | null } | null>(null);
   const q = useQuery({ queryKey: ['v6-admin', base, 'files', folder], queryFn: ({ signal }) => load(`${base}/files${pathParam(folder)}`, FileListing, signal), refetchOnWindowFocus: false });
+  const writeReady=props.writeReady && (!props.bedrock || (props.offline && folder.split('/')[0]!=='worlds'));
   const filePath = (name: string) => folder ? `${folder}/${name}` : name;
   const dirty = file !== null && (file.original === null || file.original !== file.value);
   async function leave() {
@@ -284,7 +293,7 @@ function Files(props: AdminProps) {
       await q.refetch();
     }, 'Text file saved.');
   }
-  return <AdminSection title="Files" detail="Browse the instance directory and edit permitted UTF-8 files. Protected paths remain unavailable.">
+  return <AdminSection title="Files" detail={props.bedrock?'Stop Bedrock before editing text files. Worlds are read-only here. Use Backups for consistent offline snapshots.':'Browse the instance directory and edit permitted UTF-8 files. Protected paths remain unavailable.'}>
     {job.status}
     <div className="actions"><code className="v6-admin-path">/{folder}</code>{folder && <button type="button" className="button" disabled={job.busy} onClick={async () => {
       if (await leave()) { open(null); cd(folder.split('/').slice(0, -1).join('/')); }
@@ -302,7 +311,7 @@ function Files(props: AdminProps) {
               if (result.path !== next) throw new RequestError(409);
               open({ path: result.path, value: result.content, original: result.content });
             }, 'Text file opened.', true);
-          }}>{entry.directory ? 'Open folder' : 'Edit file'}</button> : <small>{bytes(entry.size)} · Read-only</small>}
+          }}>{entry.directory ? 'Open folder' : writeReady ? 'Edit file' : 'View file'}</button> : <small>{bytes(entry.size)} · Read-only</small>}
         </li>)}
       </ul>
       {!q.data.entries.length && <p>This directory is empty.</p>}
@@ -349,7 +358,7 @@ export function InstanceAdmin({ id, section }: { id: string; section: string }) 
   if (!live || !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(id))
     return <AdminSection title="Server administration" detail="Administration requires a real authenticated instance." />;
   const instance = live.live.instances.find((item) => item.id === id);
-  const props: AdminProps = { base: `/api/instances/${encodeURIComponent(id)}`, writeReady: live.writeReady, publicServer: instance?.exposure === 'public', reportExpired: live.retry };
+  const props: AdminProps = { bedrock:instance?.edition==='bedrock',offline:instance?.status==='offline', base: `/api/instances/${encodeURIComponent(id)}`, writeReady: live.writeReady, publicServer: instance?.exposure === 'public', reportExpired: live.retry };
   if (section === 'settings') return instance?.software === 'velocity'
     ? <AdminSection title="Server settings" detail="Velocity uses proxy configuration rather than server.properties. Browse its supported files in Files." />
     : <Settings key={id} {...props} />;

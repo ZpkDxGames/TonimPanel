@@ -49,7 +49,7 @@ func Enroll(db *sql.DB, dir, id string) error {
 	if e != nil || ce != nil {
 		return ErrState
 	}
-	res, e := db.Exec("UPDATE instances SET adapter_hash=? WHERE id=?", digest[:], id)
+	res, e := db.Exec("UPDATE instances SET adapter_hash=? WHERE id=? AND edition='java'", digest[:], id)
 	if e != nil {
 		return ErrState
 	}
@@ -64,7 +64,7 @@ func (m *Manager) push(v contracts.AdapterMetrics, token string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	en := m.items[v.ID]
-	if en == nil || en.child == nil || m.closed {
+	if en == nil || en.config.Edition == "bedrock" || en.child == nil || m.closed {
 		return false
 	}
 	var want []byte

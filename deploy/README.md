@@ -15,3 +15,7 @@ Primary references: [Ubuntu Noble updates arm64 package](https://packages.ubuntu
 On one Ubuntu 24.04 ARM64 installation running 7.0.0-oracle, `openat2` returned `ENOSYS` under systemd with `RestrictSUIDSGID=true`. This template omits that setting for the observed configuration. Other kernels and service configurations may behave differently. Keep the unprivileged mcpanel service, `NoNewPrivileges=true`, `ProtectSystem=strict` and `UMask=0077`. Verify instance creation and file access under the actual service before exposing the panel. Never disable the path jail.
 
 The daemon supplies `X-Content-Type-Options: nosniff`. Caddy uses the [default-only header operation](https://caddyserver.com/docs/caddyfile/directives/header) to avoid duplicates. Validate the edited Caddyfile and confirm a single nosniff header on a proxied response.
+
+### Optional Bedrock profile
+
+The post-v6.0.0 candidate uses the same service and instance root. See the [staging and rollback guide](../docs/v6/BEDROCK_INSTANCES.md) before enabling a Bedrock build. The installer does not install or license game software, open UDP ports or migrate existing servers.

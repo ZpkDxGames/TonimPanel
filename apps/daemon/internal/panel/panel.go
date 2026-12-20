@@ -156,7 +156,7 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch deadlinePath {
-	case googleAvatarPath, "/api/instances", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/shell/health", "/api/auth/activity", "/api/vps/telemetry/history", "/api/vps/telemetry/latest", "/api/vps/telemetry/cpu-trend", "/api/vps/instances/runtime", "/api/vps/instances/storage", "/api/vps/instances/cpu-footprint":
+	case "/api/instance-profiles", googleAvatarPath, "/api/instances", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/shell/health", "/api/auth/activity", "/api/vps/telemetry/history", "/api/vps/telemetry/latest", "/api/vps/telemetry/cpu-trend", "/api/vps/instances/runtime", "/api/vps/instances/storage", "/api/vps/instances/cpu-footprint":
 		ctl := http.NewResponseController(w)
 		ctl.SetReadDeadline(time.Now().Add(15 * time.Second))
 		ctl.SetWriteDeadline(time.Now().Add(20 * time.Second))
@@ -231,6 +231,8 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch {
+	case path == "/api/instance-profiles" && r.Method == "GET" && p.Instances != nil:
+		output(w, 200, p.Instances.Profiles())
 	case path == "/api/vps/instances/runtime" && r.Method == "GET" && p.Instances != nil:
 		output(w, 200, p.Instances.RuntimeTelemetry(now))
 	case path == "/api/vps/instances/cpu-footprint" && r.Method == http.MethodGet:

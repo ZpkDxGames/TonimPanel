@@ -24,7 +24,9 @@ import {
   InstanceCard,
   SegmentedControl,
   Modal,
+  usePrompt,
   Identity,
+  instanceRole,
   tone,
 } from './UI';
 import type { Snapshot } from './fixtures';
@@ -54,23 +56,26 @@ function Health({ s }: { s: SampledInstance }) {
         <Readout label={s.proxy ? 'VPS-to-proxy RTT' : 'Player slots'}>
           {s.proxy ? metric(s.ping, ' ms',2) : `${metric(s.players)} / ${metric(s.capacity)}`}
         </Readout>
-        <Readout label={s.proxy ? 'Proxy-advertised slots' : 'World TPS'}>
-          {s.proxy ? `${metric(s.players)} / ${metric(s.capacity)}` : metric(s.tps, '', 1)}
+        <Readout label={s.bedrock ? 'Local UDP RTT' : s.proxy ? 'Proxy-advertised slots' : 'World TPS'}>
+          {s.bedrock ? metric(s.ping," ms",2) : s.proxy ? `${metric(s.players)} / ${metric(s.capacity)}` : metric(s.tps, '', 1)}
         </Readout>
         {(['cpu', 'memory'] as const).map((kind) => {
           const points = history.map((h) => h.servers.find((r) => r.id === s.id)?.[kind] ?? null);
-          const max = kind === 'cpu' ? 100 : (s.allocated ?? Number.NaN);
+          const resident = kind === 'memory' && s.bedrock;
+          const max = kind === 'cpu' ? 100 : resident
+            ? points.reduce<number>((peak,point)=>Math.max(peak,point??0),.001)
+            : (s.allocated ?? Number.NaN);
           const path = points
             .map((v, i) => (i * 200) / Math.max(1, points.length - 1) + ',' + (57 - (54 * (v??0)) / max))
             .join(' ');
           return (
             <div
               className="resource"
-              data-usage={usageBand(s[kind], max)}
+              data-usage={resident ? undefined : usageBand(s[kind], max)}
               key={kind}
               style={tone(kind === 'cpu' ? 'towny' : 'lobby')}
             >
-              <Readout label={kind === 'cpu' ? 'Process CPU' : 'RAM'}>
+              <Readout label={kind === 'cpu' ? 'Process CPU' : resident ? 'Resident RAM' : 'RAM'}>
                 {metric(s[kind], kind === 'cpu' ? '%' : ' GiB', 1)}
               </Readout>
               {points.length&&points.every(v=>v!==null)&&Number.isFinite(max)?<svg
@@ -92,7 +97,7 @@ function Health({ s }: { s: SampledInstance }) {
           );
         })}
       </div>
-      <div className="disk" style={tone(s.id)} data-usage={diskBand}>
+      <div className="disk" style={tone(instanceRole(s))} data-usage={diskBand}>
         <div className="row">
           <strong>Disk usage</strong>
           <b>
@@ -158,7 +163,7 @@ export function Fleet({ all, data }: Workspace) {
   const selected = list.find((s) => s.id === chosen) ?? list[0];
   const href = '#server/' + selected?.id;
   const inspector = selected && (
-    <section className="inspector" style={tone(selected.id)}>
+    <section className="inspector" style={tone(instanceRole(selected))}>
       <Identity s={selected} />
       <Health s={selected} />
       <Recent data={data} id={selected.id} />
@@ -174,7 +179,7 @@ export function Fleet({ all, data }: Workspace) {
         <button type="button"
           className="button"
           data-tip={data.authoritative?'Restart the live instance':'Restart the simulated process'}
-          disabled={!running(selected)}
+          disabled={!running(selected) || !!selected.runtimeIssue}
           onClick={() => {
             show(false);
             ops.power(selected, 'Restart');
@@ -188,7 +193,7 @@ export function Fleet({ all, data }: Workspace) {
   );
   return (
     <div ref={layout}>
-      <PageHeader title="Fleet" subtitle="Minecraft & Velocity instances">
+      <PageHeader title="Fleet" subtitle="Java, Bedrock & Velocity instances">
         <span className="live">
           <i className="dot good" />
           {prefs.cadence === 'paused' ? 'Paused' : 'Updating'} ·{' '}
@@ -258,6 +263,30 @@ export function Fleet({ all, data }: Workspace) {
       )}
     </div>
   );
+}
+function BedrockPlayers({s}:{s:SampledInstance}) {
+  const ops=useOperations();
+  const ask=usePrompt();
+  const [name,edit]=useState('');
+  const ready=!!ops.live?.writeReady && running(s);
+  const target=name.trim();
+  const valid=/^[A-Za-z0-9_][A-Za-z0-9_ ]{0,15}$/.test(target);
+  async function submit(action:string){
+    if(!ready||!valid)return;
+    const accepted=await ask({title:`${action} · ${target}?`,detail:`Send this command to ${s.name}. Check the console for the server response.`,accept:action,danger:true});
+    if(accepted)ops.command(s,`${action.toLowerCase()} "${target}"`);
+  }
+  return <section className="panel bedrock-players">
+    <div className="row"><h2>Players</h2><span className={ready?"live":undefined}>{metric(s.players)} / {metric(s.capacity)} advertised</span></div>
+    <p>Run list to see connected gamertags in the console. Enter a gamertag below to manage access.</p>
+    <div className="actions">
+      <button type="button" className="button" disabled={!ready} onClick={()=>{ops.command(s,'list'); location.hash='#server/'+s.id+'/console';}}>List players</button>
+      <a className="link" href={'#server/'+s.id+'/console'}>Open console</a>
+    </div>
+    <label>Xbox gamertag<span className="field"><input value={name} maxLength={16} onChange={e=>edit(e.target.value)} placeholder="Gamertag"/></span></label>
+    <div className="actions">{['Allowlist add','Allowlist remove','Kick','Op','Deop'].map(action=><button className="button" type="button" key={action} disabled={!ready||!valid} onClick={()=>void submit(action)}>{action}</button>)}</div>
+    {!ready ? <p>Start the server and connect to the daemon to send commands.</p> : target&&!valid ? <p>Use a simple gamertag here. Other names require the console.</p> : <p>The console shows whether each command succeeded.</p>}
+  </section>
 }
 function Players({ s, data }: ServerView) {
   const ops = useOperations(),
@@ -475,7 +504,7 @@ function Console({ data, s, mini = false }: ServerView & { mini?: boolean }) {
         </div>
       </form>
       <div className="presets">
-        {(s.proxy ? ['status', 'list', 'help'] : ['tps', 'save-all', 'list']).map((c) => (
+        {(s.bedrock ? ['list', 'allowlist list', 'help'] : s.proxy ? ['status', 'list', 'help'] : ['tps', 'save-all', 'list']).map((c) => (
           <button type="button" key={c} className="button" disabled={!ready} onClick={() => send(c)}>
             {c}
           </button>
@@ -490,7 +519,7 @@ function PowerBar({ s }: { s: SampledInstance }) {
     active = running(s);
   return (
     <div className="powerbar">
-      <div className="identity" style={tone(s.id)}>
+      <div className="identity" style={tone(instanceRole(s))}>
         <span className="tile">
           <ServerIcon server={s} size={24} />
         </span>
@@ -502,13 +531,13 @@ function PowerBar({ s }: { s: SampledInstance }) {
         data-tip="Copy server address"
         onClick={() => ops.copy(address(s), 'Address')}
       >
-        <span>{address(s)}</span>
+        <span>{address(s)}{s.bedrock?' · UDP':''}</span>
         <Icon name="copy" size={15} />
       </button>
       <div className="actions">
         <button type="button"
           className="button"
-          disabled={busy(s)}
+          disabled={busy(s)||(!active&&!!s.runtimeIssue)}
           onClick={() => ops.power(s, active ? 'Stop' : 'Start')}
           data-tip={active ? 'Stop this process' : 'Start this process'}
         >
@@ -517,7 +546,7 @@ function PowerBar({ s }: { s: SampledInstance }) {
         </button>
         <button type="button"
           className="button"
-          disabled={!active}
+          disabled={!active||!!s.runtimeIssue}
           onClick={() => ops.power(s, 'Restart')}
           data-tip="Restart this process"
         >
@@ -541,7 +570,9 @@ function PowerBar({ s }: { s: SampledInstance }) {
 }
 type Metric = 'tps' | 'cpu' | 'memory' | 'ping';
 function Cockpit({ s, data }: ServerView) {
-  const [series, choose] = useState<Metric>(s.proxy ? 'ping' : 'tps');
+  const localPing = s.bedrock || s.proxy;
+  const rttLabel = s.bedrock ? 'Local UDP RTT' : 'VPS-to-proxy RTT';
+  const [series, choose] = useState<Metric>(localPing ? 'ping' : 'tps');
   const prefs = usePrefs(),
     active = running(s);
   const { history, windowSeconds, setWindow } = useOperations();
@@ -554,7 +585,7 @@ function Cockpit({ s, data }: ServerView) {
       tps: ['Tick rate', ' TPS', 1],
       cpu: ['Process CPU', '%', 1],
       memory: ['Memory', ' GiB', 2],
-      ping: ['VPS-to-proxy RTT', ' ms', 2],
+      ping: [rttLabel, ' ms', 2],
     } as const
   )[series];
   const backup = data.backups.find((b) => b.serverId === s.id);
@@ -564,17 +595,17 @@ function Cockpit({ s, data }: ServerView) {
       <div className="kpis cockpit-kpis">
         <article
           className="panel kpi"
-          data-tip={s.proxy ? 'RTT measured from the VPS to Velocity; not player latency' : 'World ticks per second · target 20'}
+          data-tip={s.bedrock ? 'Local Bedrock discovery round trip on the VPS' : s.proxy ? 'RTT measured from the VPS to Velocity; not player latency' : 'World ticks per second · target 20'}
         >
           <div className="kpi-name">
             <Icon name="activity" size={16} />
-            {s.proxy ? 'VPS-to-proxy RTT' : 'World TPS'}
+            {localPing ? rttLabel : 'World TPS'}
           </div>
           <b className={!active || s.proxy || s.tps==null ? '' : s.tps < 19 ? 'warn' : 'healthy'}>
-            {s.proxy ? metric(s.ping, ' ms',2) : metric(s.tps, '', 1)}
+            {localPing ? metric(s.ping, ' ms',2) : metric(s.tps, '', 1)}
             {!s.proxy && s.tps!=null && <small> / 20.0</small>}
           </b>
-          <small>{s.proxy ? 'Loopback status probe' : metric(s.mspt, ' ms per tick', 1)}</small>
+          <small>{localPing ? 'Loopback status probe' : metric(s.mspt, ' ms per tick', 1)}</small>
         </article>
         <article className="panel kpi" data-tip="Current player occupancy">
           <div className="kpi-name">
@@ -583,7 +614,7 @@ function Cockpit({ s, data }: ServerView) {
           </div>
           <b>
             {metric(s.players)}
-            {s.capacity && <small> / {s.capacity}</small>}
+            {s.capacity!=null && <small> / {s.capacity}</small>}
           </b>
           {s.capacity ? (
             <Bar value={s.players ?? Number.NaN} limit={s.capacity} />
@@ -595,7 +626,7 @@ function Cockpit({ s, data }: ServerView) {
           className="panel kpi"
           data-usage={memoryBand}
           style={tone('lobby')}
-          data-tip="GC pressure estimate based on allocated memory"
+          data-tip={s.bedrock?"Resident process memory on the VPS":"GC pressure estimate based on allocated memory"}
         >
           <div className="kpi-name">
             <Icon name="ram" size={16} />
@@ -603,7 +634,7 @@ function Cockpit({ s, data }: ServerView) {
             <small>
               {!active
                 ? 'Idle'
-                : memoryBand === 'critical'
+                : s.bedrock ? 'Resident' : memoryBand === 'critical'
                   ? 'Warning'
                   : memoryBand === 'high'
                     ? 'High usage'
@@ -614,9 +645,9 @@ function Cockpit({ s, data }: ServerView) {
           </div>
           <b>
             {metric(s.memory, '', 1)}
-            <small> / {metric(s.allocated, ' GiB', 1)}</small>
+            <small>{s.bedrock ? ' GiB' : ' / '+metric(s.allocated,' GiB',1)}</small>
           </b>
-          <Bar value={s.memory ?? Number.NaN} limit={s.allocated ?? Number.NaN} />
+          {!s.bedrock && <Bar value={s.memory ?? Number.NaN} limit={s.allocated ?? Number.NaN} />}
         </article>
         <article className="panel kpi" data-tip="Elapsed time since the process started">
           <div className="kpi-name">
@@ -630,7 +661,7 @@ function Cockpit({ s, data }: ServerView) {
       <div className="cockpit-grid">
         <section
           className="panel performance"
-          style={tone(s.id)}
+          style={tone(instanceRole(s))}
           data-usage={
             series === 'cpu' ? usageBand(s.cpu) : series === 'memory' ? memoryBand : undefined
           }
@@ -646,7 +677,7 @@ function Cockpit({ s, data }: ServerView) {
             <SegmentedControl<Metric>
               label="Instance series"
               options={[
-                [s.proxy ? 'ping' : 'tps', s.proxy ? 'Proxy RTT' : 'TPS'],
+                [localPing ? 'ping' : 'tps', s.bedrock ? 'UDP RTT' : s.proxy ? 'Proxy RTT' : 'TPS'],
                 ['cpu', 'CPU %'],
                 ['memory', 'Memory'],
               ]}
@@ -679,8 +710,8 @@ function Cockpit({ s, data }: ServerView) {
             {[
               ['Software', s.software + ' ' + s.version],
               ['Runtime driver', data.authoritative?(s.runtime??'Not available'):'Local process'],
-              ['Java version',data.authoritative?(s.javaVersion??'Not available'):'25'],
-              ['JVM launch flags', data.authoritative?(s.jvmLaunchFlags?.join(' · ')||'Not available'):'-Xmx' + Math.round((s.allocated ?? 0) * 1024) + 'M · G1GC'],
+              ...(s.bedrock ? [['Edition','Bedrock Dedicated Server'],['Network','UDP · IPv4 and IPv6']] : [['Java version',data.authoritative?(s.javaVersion??'Not available'):'25'],
+              ['JVM launch flags', data.authoritative?(s.jvmLaunchFlags?.join(' · ')||'Not available'):'-Xmx' + Math.round((s.allocated ?? 0) * 1024) + 'M · G1GC']]),
               ['Node binding', address(s)],
               [
                 'Latest backup',
@@ -734,7 +765,7 @@ export function Detail({ data, all, id, tab }: Workspace & { id?: string; tab?: 
       </PageHeader>
     );
   const serverTabs = ['Overview', 'Console', 'Players', 'Worlds', 'Backups', 'Events'];
-  const adminTabs = ['Settings','Gamerules','Mods','Files'];
+  const adminTabs = s.bedrock ? ['Settings','Files'] : ['Settings','Gamerules','Mods','Files'];
   const admin = adminTabs.find((section)=>section.toLowerCase()===tab);
   const tabs = data.authoritative ? [...serverTabs, ...(s.proxy ? ['Files','Mods'] : adminTabs)] : serverTabs;
   const current = tabs.find((t) => t.toLowerCase() === tab) ?? 'Overview';
@@ -751,6 +782,7 @@ export function Detail({ data, all, id, tab }: Workspace & { id?: string; tab?: 
         </span>
       </div>
       <PowerBar s={s} />
+      {s.runtimeIssue && <p className="warning" role="alert">{s.runtimeIssue}. Check the installed build and approved UDP pair on the VPS.</p>}
       <nav className="sections" aria-label="Instance sections">
         {tabs.map((t) => (
           <a
@@ -763,15 +795,15 @@ export function Detail({ data, all, id, tab }: Workspace & { id?: string; tab?: 
         ))}
       </nav>
       {admin && data.authoritative ? (
-        <Suspense fallback={<output>Loading instance tools…</output>}><InstanceAdmin id={s.id} section={admin.toLowerCase()}/></Suspense>
+        <Suspense fallback={<output>Loading instance tools…</output>}><InstanceAdmin key={s.id} id={s.id} section={admin.toLowerCase()}/></Suspense>
       ) : current === 'Overview' ? (
-        <Cockpit data={data} s={s} />
+        <Cockpit key={id} data={data} s={s} />
       ) : current === 'Console' ? (
         <Console data={data} s={s} />
       ) : current === 'Events' ? (
         <EventHistory data={data} all={all} source={id} />
       ) : current === 'Players' ? (
-        <Players s={s} data={data} />
+        s.bedrock ? <BedrockPlayers key={s.id} s={s}/> : <Players s={s} data={data} />
       ) : current === 'Worlds' ? (
         <Worlds s={s} data={data} />
       ) : (

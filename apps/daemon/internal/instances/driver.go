@@ -32,6 +32,12 @@ type Config struct {
 var jarName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.jar$`)
 
 func (c Config) validate() error {
+	if c.Edition == "bedrock" {
+		if c.Software != "bds" || !contracts.InstanceID.MatchString(c.ID) || strings.TrimSpace(c.Name) == "" || len(c.Name) > 100 || !bdsVersion.MatchString(c.Version) || c.JavaPath != "" || c.JarFile != "" || c.MinRAMMB != 0 || c.MaxRAMMB != 0 || len(c.ExtraArgs) != 0 || c.Port < 1024 || c.Port > 65534 || c.Exposure != "public" || c.enabled {
+			return errors.New("invalid Bedrock configuration")
+		}
+		return nil
+	}
 	switch c.Software {
 	case "velocity", "vanilla", "paper", "fabric", "neoforge":
 	default:
@@ -129,7 +135,10 @@ type Child interface {
 type RuntimeDriver interface {
 	Launch(context.Context, Config, *os.File, io.Writer, io.Writer) (Child, error)
 }
-type LocalProcessDriver struct{ JavaPath string }
+type LocalProcessDriver struct {
+	JavaPath string
+	Bedrock  *BedrockProfile
+}
 type process struct {
 	cmd   *exec.Cmd
 	stdin *os.File
@@ -179,6 +188,9 @@ func (d LocalProcessDriver) Launch(ctx context.Context, c Config, dir *os.File, 
 	if err := c.validate(); err != nil {
 		return nil, err
 	}
+	if c.Edition == "bedrock" {
+		return d.launchBedrock(ctx, c, dir, stdout, stderr)
+	}
 	java, e := d.executable(c)
 	if e != nil {
 		return nil, e
@@ -200,14 +212,18 @@ func (d LocalProcessDriver) Launch(ctx context.Context, c Config, dir *os.File, 
 		args = append(args, "--nogui", "--port", fmt.Sprint(c.Port))
 	}
 	cmd := exec.CommandContext(ctx, "/proc/self/fd/3", args...)
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
-	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
 	cmd.ExtraFiles = []*os.File{java}
-	cmd.Dir = fmt.Sprintf("/proc/self/fd/%d", dir.Fd())
 	cmd.Env = []string{"LANG=C.UTF-8", "PATH=/usr/bin:/bin"}
 	if c.enabled {
 		cmd.Env = append(cmd.Env, "MINECRAFT_MANAGEMENT_TLS_KEYSTORE_PASSWORD="+password(c.secret))
 	}
+	return startProcess(cmd, dir, stdout, stderr)
+}
+func startProcess(cmd *exec.Cmd, dir *os.File, stdout, stderr io.Writer) (Child, error) {
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
+
+	cmd.Dir = fmt.Sprintf("/proc/self/fd/%d", dir.Fd())
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	reader, writer, e := os.Pipe()

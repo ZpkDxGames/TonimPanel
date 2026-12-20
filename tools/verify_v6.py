@@ -41,7 +41,7 @@ def report(name):
     print("PASS", name, flush=True)
 
 
-def run(lab, logout_only, telemetry_only=False, chat_only=False):
+def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=False):
     binary = Path(os.getenv("QA_BINARY", "apps/daemon/mcpanel")).resolve()
     assert binary.is_file(), "build the native daemon with the embedded production frontend"
     backend_port = port()
@@ -133,6 +133,9 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False):
     env.update(PANEL_DATA_DIR=str(lab / "state"), PANEL_INSTANCES_DIR=str(instances),
                PANEL_LISTEN_ADDR=f"127.0.0.1:{backend_port}", PANEL_PUBLIC_ORIGIN=origin,
                PANEL_JAVA_PATH=str(Path(java).resolve()), PANEL_COOKIE_SECURE="true")
+    if bedrock_only:
+        from verify_bedrock import prepare_bedrock
+        pairs = prepare_bedrock(lab, env)
     adapter_port = port() if telemetry_only else None
     if adapter_port is not None:
         env["PANEL_ADAPTER_PORT"] = str(adapter_port)
@@ -227,6 +230,8 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False):
             page.goto(origin + "/?demo=1")
             page.get_by_label("Username").wait_for()
             assert not avatar_loads, "signed-out shell must not request the owner's avatar"
+            if bedrock_only:
+                assert api("/api/instance-profiles")["status"] == 401
             assert api("/api/auth/me")["status"] == 401
             assert api("/api/auth/avatar")["status"] == 401
             if chat_only:
@@ -282,6 +287,12 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False):
             assert page.goto(origin + "/instances/new").ok
             expect(page.get_by_role("heading", name="Create instance", exact=True)).to_be_visible()
             assert urlsplit(page.url).fragment == "create"
+            if not bedrock_only:
+                page.get_by_role("radio", name="Bedrock Edition").click()
+                page.get_by_text("Bedrock needs a verified server installation", exact=False).wait_for()
+                expect(page.get_by_role("button", name="Create instance", exact=True)).to_be_disabled()
+                page.get_by_role("radio", name="Java Edition").click()
+                report("absent Bedrock runtime leaves Java available and Bedrock creation disabled")
             for label, value in {
                 "Display name": "Disposable v6 Java", "Instance ID": fixture, "Version": "test",
                 "Minimum RAM (MiB)": "64", "Maximum RAM (MiB)": "256", "Game port": str(port()),
@@ -314,6 +325,14 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False):
                   const r = await fetch('/api/instances/' + id);
                   return r.ok && (await r.json()).status === status;
                 }""", arg=[fixture, target], timeout=15000)
+
+            if bedrock_only:
+                from verify_bedrock import check_bedrock
+                check_bedrock(page, origin, instances, pairs, api, fixture)
+                assert not external and not js_errors and not csp, (external, js_errors, csp)
+                report("no off-origin requests, page exceptions or CSP violations")
+                browser.close()
+                return
 
             if adapter_port is not None:
                 from verify_v6_telemetry import check_telemetry
@@ -630,6 +649,7 @@ if __name__ == "__main__":
     modes.add_argument("--logout-only", action="store_true", help="check explicit logout on a fresh isolated session")
     modes.add_argument("--telemetry-only", action="store_true", help="check real local telemetry, charts and disposable adapter integration")
     modes.add_argument("--chat-only", action="store_true", help="check production chat through local HTTPS and disposable bridge peers")
+    modes.add_argument("--bedrock-only", action="store_true", help="run two isolated Bedrock process fixtures with Java")
     parsed = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="tonimpanel-v6-qa-") as temp:
-        run(Path(temp), parsed.logout_only, parsed.telemetry_only, parsed.chat_only)
+        run(Path(temp), parsed.logout_only, parsed.telemetry_only, parsed.chat_only, parsed.bedrock_only)

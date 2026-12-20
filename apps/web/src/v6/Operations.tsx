@@ -171,11 +171,12 @@ export function Operations({
         await submit(s.id+':power','Instance retired',async()=>{await live.deleteInstance(s.id,s.name);location.hash='fleet';});
         return;
       }
+      if(s.runtimeIssue&&(op==='Start'||op==='Restart')){toast({title:'Runtime unavailable',detail:'Check the Bedrock release and UDP ports on the VPS.',icon:'warning'});return;}
       if(busy(s)||!live.writeReady){toast({title:'Action unavailable',detail:'Wait for the instance and daemon to be ready.',icon:'warning'});return;}
       const action=op==='Kill task'?'kill':op==='Start'?'start':op==='Stop'?'stop':'restart';
       if(action!=='start'){
         const consent=await ask({title:(action==='kill'?'Force kill':op)+' '+s.name+'?',
-          detail:action==='kill'?'This bypasses graceful shutdown and may lose unsaved world data. Enter the exact instance name to confirm.':'This changes the live Minecraft process.',
+          detail:action==='kill'?'This bypasses graceful shutdown and may lose unsaved world data. Enter the exact instance name to confirm.':s.bedrock?`This changes the live Bedrock process. ${s.players==null?'Player count unavailable.':s.players+' players advertised.'}`:'This changes the live Minecraft process.',
           accept:action==='kill'?'Force kill':op,danger:true,...(action==='kill'?{input:'Exact instance name',exactInput:true}:{})});
         if(!consent)return;
         if(action==='kill'&&consent!==s.name){

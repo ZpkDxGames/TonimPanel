@@ -1,0 +1,7 @@
+{
+  "bedrock_version": "1.26.60.1",
+  "bedrock_ports": [
+    19140,
+    19142
+  ]
+}

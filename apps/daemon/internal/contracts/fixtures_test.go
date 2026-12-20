@@ -11,6 +11,9 @@ import (
 
 func TestFixtures(t *testing.T) {
 	for name, target := range map[string]interface{}{
+		"api_instance_bedrock":         &ApiInstanceCreate{},
+		"api_instance_bedrock_summary": &ApiInstanceSummary{},
+		"api_instance_profiles":        &InstanceProfiles{},
 		"api_cpu_footprint":            &CPUFootprint{},
 		"api_adapter_details":          &AdapterDetails{},
 		"api_instance_runtime_details": &InstanceWorldRuntime{},

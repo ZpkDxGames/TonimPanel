@@ -10,11 +10,11 @@ import (
 )
 
 type Workspace struct {
-	Jail           *files.PathJail
-	Folder, Name   string
-	Restart        bool
-	Offline, Proxy bool
-	vault          func() (*os.File, error)
+	Jail                    *files.PathJail
+	Folder, Name            string
+	Restart                 bool
+	Offline, Proxy, Bedrock bool
+	vault                   func() (*os.File, error)
 }
 
 func (w Workspace) Vault() (*os.File, error) { return w.vault() }
@@ -41,7 +41,10 @@ func (m *Manager) Access(id, action string, fn func(Workspace) error) (err error
 	en.busy = true
 	offline := en.child == nil && en.status == "offline"
 	en.blockStart = offline
-	w := Workspace{Proxy: cfg.Software == "velocity", Jail: files.New(dir, cfg.secret), Name: cfg.Name, Folder: files.Folder(cfg.Software), Restart: en.dirty, Offline: offline}
+	w := Workspace{Bedrock: cfg.Edition == "bedrock", Proxy: cfg.Software == "velocity", Jail: files.New(dir, cfg.secret), Name: cfg.Name, Folder: files.Folder(cfg.Software), Restart: en.dirty, Offline: offline}
+	if w.Bedrock {
+		w.Jail = files.NewBedrock(dir)
+	}
 	w.vault = func() (*os.File, error) {
 		name := fmt.Sprintf(".backups-%s-%d-%d", id, cfg.Device, cfg.Inode)
 		root := int(m.layout.root.Fd())
