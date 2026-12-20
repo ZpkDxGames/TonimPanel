@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 	c "tonimpanel/daemon/internal/contracts"
 	"tonimpanel/daemon/internal/instances"
 	"tonimpanel/daemon/internal/mcproto"
@@ -61,6 +62,14 @@ func (p *Panel) instances(w http.ResponseWriter, r *http.Request) {
 			output(w, 200, s)
 			return
 		}
+	case len(parts) == 2 && r.Method == "GET" && parts[1] == "runtime-details":
+		details, e := m.WorldRuntime(id, time.Now())
+		if e != nil {
+			reject(w, 404)
+			return
+		}
+		output(w, 200, details)
+		return
 	case len(parts) == 2 && r.Method == "GET" && (parts[1] == "players" || parts[1] == "gamerules"):
 		state, e := m.Management(id)
 		err = e
@@ -101,7 +110,7 @@ func (p *Panel) instances(w http.ResponseWriter, r *http.Request) {
 		if !body(&v) {
 			return
 		}
-		err = m.Action(id, v.Action, v.Confirm, int(v.CountdownSeconds))
+		err = m.ActionConfirmed(id, v.Action, v.Confirm, int(v.CountdownSeconds), v.ConfirmName)
 	case len(parts) == 2 && parts[1] == "command" && r.Method == "POST":
 		var v c.ApiInstanceCommand
 		if !body(&v) {

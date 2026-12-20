@@ -1,0 +1,412 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { request } from "../api/request";
+import { ApiInstanceCreate, ApiInstanceSummary, Sessions } from "../contracts";
+import { Icon } from "./Icon";
+import { liveErrorMessage } from "./live";
+import { useOperations } from "./Operations";
+import { PageHeader, usePrompt } from "./UI";
+
+const localTime = (date: string) => new Date(date).toLocaleString();
+const instanceId = /^[a-z0-9][a-z0-9_-]{0,62}$/;
+
+function GoogleAccount({ enabled }: { enabled: boolean }) {
+	const [result] = useState(() => {
+		const marker = new URLSearchParams(location.search).get("auth");
+		return marker === "google_linked" || marker === "google_link_failed" ? marker : null;
+	});
+	useEffect(() => {
+		if (!result) return;
+		const url = new URL(location.href);
+		url.searchParams.delete("auth");
+		history.replaceState(history.state, "", url);
+	}, [result]);
+	const options = useQuery({
+		queryKey: ["v6", "google-account-options"],
+		queryFn: async ({ signal }) => {
+			const value: unknown = await request("/api/auth/options", { signal, cache: "no-store" });
+			return {
+				linked: !!value && typeof value === "object" && "google" in value && value.google === true,
+				linkable: !!value && typeof value === "object" && "google_link" in value && value.google_link === true,
+			};
+		},
+		enabled,
+		gcTime: 0,
+	});
+	const linked = options.data?.linked === true;
+	const linkable = options.data?.linkable === true;
+	if (!enabled || (!result && !linked && !linkable)) return null;
+	return (
+		<section className="panel google-account">
+			<h2>Google sign-in</h2>
+			{result === "google_link_failed" && <p role="alert">Google sign-in could not be linked. Check your TonimPanel credentials and use the configured Google account.</p>}
+			{linked && <output>Google sign-in connected. Local sign-in is unchanged.</output>}
+			{linkable && !linked && (
+				<form action="/api/auth/google/link" method="post" className="access-form">
+					<p>Confirm this owner account to continue to Google. Use your TonimPanel credentials, not your Google password.</p>
+					<label><span>TonimPanel password</span><input name="password" type="password" autoComplete="current-password" required /></label>
+					<label><span>Authenticator code</span><input name="totp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} aria-describedby="google-link-code-hint" required /></label>
+					<p id="google-link-code-hint">If you just signed in, wait for your authenticator to show a new code.</p>
+					<button type="submit">Continue to Google</button>
+				</form>
+			)}
+		</section>
+	);
+}
+
+export function OwnerSessions() {
+	const { live } = useOperations();
+	const ask = usePrompt();
+	const [notice, showNotice] = useState("");
+	const [busy, setBusy] = useState(false);
+	const pending = useRef(false);
+	const sessions = useQuery({
+		queryKey: ["v6", "owner-devices"],
+		queryFn: async ({ signal }) =>
+			Sessions.parse(
+				await request("/api/auth/sessions", { signal, cache: "no-store" }),
+			),
+		enabled: !!live?.owner,
+		refetchInterval: 60_000,
+		gcTime: 0,
+	});
+	async function revoke(id: string | null, current: boolean) {
+		if (pending.current || !live?.owner) return;
+		pending.current = true;
+		try {
+			if (
+				!(await ask({
+					title: id ? "Revoke this session?" : "Revoke all sessions?",
+					detail: current
+						? "The affected browser will need to sign in again."
+						: "This will sign out the selected device.",
+					accept: "Confirm revocation",
+					danger: true,
+				}))
+			)
+				return;
+			setBusy(true);
+			showNotice("");
+			await request(
+				id
+					? `/api/auth/sessions/${encodeURIComponent(id)}`
+					: "/api/auth/sessions/revoke-all",
+				{ method: id ? "DELETE" : "POST" },
+			);
+			if (current) {
+				location.reload();
+				return;
+			}
+			await sessions.refetch();
+		} catch (e) {
+			showNotice(liveErrorMessage(e));
+		} finally {
+			pending.current = false;
+			setBusy(false);
+		}
+	}
+	return (
+		<>
+			<PageHeader
+				title="Active sessions"
+				subtitle="Review devices signed in to TonimPanel"
+			>
+				<a className="button" href="#overview">
+					<Icon name="back" size={15} /> Overview
+				</a>
+				<button
+					className="button"
+					type="button"
+					onClick={() => void sessions.refetch()}
+					disabled={!live?.owner || sessions.isFetching}
+				>
+					Refresh
+				</button>
+			</PageHeader>
+			<GoogleAccount enabled={!!live?.owner} />
+			<section className="panel" style={{ padding: "var(--s-4,16px)" }}>
+				<div className="row">
+					<h2>Signed-in devices</h2>
+					<small>Manage the panel session, not your Minecraft account.</small>
+				</div>
+				{!live?.owner ? (
+					<p>Session management is available on the live panel.</p>
+				) : sessions.isPending ? (
+					<output>Loading sessions…</output>
+				) : sessions.isError ? (
+					<p role="alert">{liveErrorMessage(sessions.error)}</p>
+				) : sessions.data?.sessions.length === 0 ? (
+					<p>No sessions were returned.</p>
+				) : (
+					<div className="worlds">
+						{sessions.data?.sessions.map((item) => (
+							<article
+								className="panel"
+								key={item.id}
+								style={{ padding: "var(--s-4,16px)" }}
+							>
+								<div className="row">
+									<h3>{item.current ? "This device" : "Other device"}</h3>
+									{item.current && <span className="badge good">Current</span>}
+								</div>
+								<p style={{ overflowWrap: "anywhere" }}>
+									{item.user_agent || "Unknown browser"}
+								</p>
+								<dl className="facts">
+									<div>
+										<dt>Created</dt>
+										<dd>
+											<time dateTime={item.created_at}>
+												{localTime(item.created_at)}
+											</time>
+										</dd>
+									</div>
+									<div>
+										<dt>Last active</dt>
+										<dd>
+											<time dateTime={item.last_active_at}>
+												{localTime(item.last_active_at)}
+											</time>
+										</dd>
+									</div>
+									<div>
+										<dt>Idle expiry</dt>
+										<dd>
+											<time dateTime={item.idle_expires_at}>
+												{localTime(item.idle_expires_at)}
+											</time>
+										</dd>
+									</div>
+									<div>
+										<dt>Session expiry</dt>
+										<dd>
+											<time dateTime={item.expires_at}>
+												{localTime(item.expires_at)}
+											</time>
+										</dd>
+									</div>
+								</dl>
+								<button
+									className="button danger"
+									type="button"
+									disabled={busy}
+									onClick={() => void revoke(item.id, item.current)}
+								>
+									Revoke session
+								</button>
+							</article>
+						))}
+					</div>
+				)}
+				{notice && <p role="alert">{notice}</p>}
+				{!sessions.isError && !!sessions.data?.sessions.length && (
+					<div className="actions" style={{ marginTop: "12px" }}>
+						<button
+							className="button danger"
+							type="button"
+							disabled={busy}
+							onClick={() => void revoke(null, true)}
+						>
+							Revoke all sessions
+						</button>
+					</div>
+				)}
+			</section>
+		</>
+	);
+}
+
+const profiles = [
+	["paper", "Paper"],
+	["vanilla", "Vanilla"],
+	["fabric", "Fabric"],
+	["neoforge", "NeoForge"],
+	["velocity", "Velocity"],
+] as const;
+export function CreateInstance() {
+	const { live } = useOperations();
+	const [error, showError] = useState("");
+	const [busy, setBusy] = useState(false);
+	const pending = useRef(false);
+	async function create(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		if (pending.current || !live?.writeReady) return;
+		const values = new FormData(event.currentTarget);
+		const id = String(values.get("id") ?? "").trim();
+		const min = Number(values.get("min"));
+		const max = Number(values.get("max"));
+		const name = String(values.get("name") ?? "").trim();
+		if (
+			!instanceId.test(id) ||
+			!name ||
+			new TextEncoder().encode(name).length > 100 ||
+			min > max
+		) {
+			showError(
+				"Use a valid ID and name, and a maximum memory at least as large as the minimum.",
+			);
+			return;
+		}
+		const model = ApiInstanceCreate.safeParse({
+			id,
+			name,
+			edition: "java",
+			software: values.get("software"),
+			version: String(values.get("version") ?? "").trim(),
+			jar_file: "server.jar",
+			min_ram_mb: min,
+			max_ram_mb: max,
+			extra_args: [],
+			port: Number(values.get("port")),
+			exposure: values.get("exposure"),
+			auto_restart: values.get("auto_restart") === "on",
+		});
+		if (!model.success) {
+			showError("Check the instance configuration and required values.");
+			return;
+		}
+		pending.current = true;
+		setBusy(true);
+		showError("");
+		try {
+			const created = ApiInstanceSummary.parse(
+				await request("/api/instances", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(model.data),
+				}),
+			);
+			live.retry();
+			location.hash = `server/${encodeURIComponent(created.id)}/files`;
+		} catch (e) {
+			showError(liveErrorMessage(e));
+		} finally {
+			pending.current = false;
+			setBusy(false);
+		}
+	}
+	return (
+		<>
+			<PageHeader
+				title="Create instance"
+				subtitle="Set up a new Java server or Velocity proxy"
+			>
+				<a className="button" href="#fleet">
+					<Icon name="back" size={15} /> Fleet
+				</a>
+			</PageHeader>
+			<section className="panel" style={{ padding: "var(--s-4,16px)" }}>
+				<h2>Server configuration</h2>
+				<p>
+					This creates the instance directory and configuration. It does not
+					install a server JAR or start the instance.
+				</p>
+				<form onSubmit={create} style={{ display: "grid", gap: "14px" }}>
+					<div className="worlds">
+						<label>
+							Display name{" "}
+							<span className="field">
+								<input name="name" required maxLength={100} />
+							</span>
+						</label>
+						<label>
+							Instance ID{" "}
+							<span className="field">
+								<input
+									name="id"
+									required
+									pattern="[a-z0-9][a-z0-9_\-]{0,62}"
+									title="Lowercase letters, numbers, hyphens and underscores"
+									maxLength={63}
+								/>
+							</span>
+						</label>
+						<label>
+							Server software{" "}
+							<span className="field">
+								<select name="software" defaultValue="paper">
+									{profiles.map(([key, label]) => (
+										<option value={key} key={key}>
+											{label}
+										</option>
+									))}
+								</select>
+							</span>
+						</label>
+						<label>
+							Version{" "}
+							<span className="field">
+								<input name="version" maxLength={64} required />
+							</span>
+						</label>
+						<label>
+							Minimum RAM (MiB){" "}
+							<span className="field">
+								<input
+									name="min"
+									type="number"
+									min={64}
+									max={65536}
+									defaultValue={512}
+									required
+								/>
+							</span>
+						</label>
+						<label>
+							Maximum RAM (MiB){" "}
+							<span className="field">
+								<input
+									name="max"
+									type="number"
+									min={64}
+									max={65536}
+									defaultValue={2048}
+									required
+								/>
+							</span>
+						</label>
+						<label>
+							Game port{" "}
+							<span className="field">
+								<input
+									name="port"
+									type="number"
+									min={1024}
+									max={65535}
+									defaultValue={25565}
+									required
+								/>
+							</span>
+						</label>
+						<label>
+							Binding{" "}
+							<span className="field">
+								<select name="exposure" defaultValue="private">
+									<option value="private">Private (loopback)</option>
+									<option value="public">Public</option>
+								</select>
+							</span>
+						</label>
+					</div>
+					<label>
+						<input name="auto_restart" type="checkbox" /> Restart automatically
+						after a crash
+					</label>
+					{error && <p role="alert">{error}</p>}
+					{!live?.writeReady && (
+						<p>Connect to the live panel before creating an instance.</p>
+					)}
+					<div className="actions">
+						<button
+							className="primary"
+							type="submit"
+							disabled={busy || !live?.writeReady}
+						>
+							{busy ? "Creating…" : "Create instance"}
+						</button>
+					</div>
+				</form>
+			</section>
+		</>
+	);
+}

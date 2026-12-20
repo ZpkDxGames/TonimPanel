@@ -33,3 +33,58 @@ Disabled unless PANEL_ADAPTER_PORT is a numeric port 1024–65535. Use a distinc
 From a trusted process every 1–5 seconds send POST /api/internal/adapter/metrics to the dedicated loopback listener with Content-Type application/json and Authorization Bearer followed by one space and the exact file contents. See fixtures/api_adapter_metrics.json for the complete flat object. No cookies or Origin. Maximum 4096 bytes. Supply nonnegative TPS up to 10000, mean and 95th percentile milliseconds per tick up to 3600000, and safe nonnegative integer chunk and entity counts. Success returns 204, invalid data 400, denied or inactive 403. No plugin dependency. At ten seconds without a valid sample or on process exit, readings become null. The panel projects values through authenticated summaries only.
 
 GET /api/audit follows the protected passive read policy. Optional instance_id, action and outcome filters are exact matches. Results use api_audit_page, ordered by descending insertion ID. When more is true supply before equal to the last ID to fetch the next 20 rows. Panel-wide events have an empty instance_id. Outcomes are requested, success or failure. Summaries omit command contents and file data.
+
+## Deployed session compatibility
+
+The existing cookie and authentication routes are unchanged. An owner can
+read `GET /api/auth/sessions` using the existing same-origin read policy;
+the response matches `api_sessions`. The public session ID is separate from
+the cookie. Session revocation uses `DELETE /api/auth/sessions/{public-id}`
+or `POST /api/auth/sessions/revoke-all` and follows the existing write policy.
+
+## V6 backup inventory and organization
+
+Existing `/api/instances/{id}/backups` clients retain their request and
+response shapes. A same-origin authenticated `GET` with `?view=v6` returns
+`api_v6_backups`: discovered world names, jailed vault location and
+archives with stable IDs, world, size, checksum, UTC timestamps and labels.
+An empty label means the original archive ID is used for display.
+
+With the same query parameter, `POST` takes `api_v6_backup_action`.
+Operations are `create`, `verify`, `rename`, `clone` and `delete`.
+Create uses an existing world directory and requires the instance to be
+offline. Rename, clone and delete require the exact archive ID as
+`confirm_name`; labels are display metadata only. Creation, verification
+and deletion send an empty label. Rename preserves the archive ID.
+Clone verifies the source and the independent copy. The original API's
+offline restore remains available on its existing route. Entries with
+missing live world-state information must render unavailable, not inferred.
+
+## Cached filesystem telemetry
+
+`GET /api/vps/instances/storage` provides `api_instance_storage` and requires the existing same-origin authenticated passive-read policy. The daemon samples allocated 512-byte filesystem blocks for each pinned instance directory and recognized backup world. It never reads contents, follows symlinks, or crosses a nested mount. Hard-linked file allocations count once per instance and once per containing world. A world directory is not evidence that its world is loaded. Backup archives in the sibling vault are not included.
+
+`filesystem_available_bytes` reports space available to the service on that instance's actual filesystem, not an instance quota. Newly configured instances are discovered within a lightweight two-second metadata-scheduling tick; disk walks are serialized and attempted at most every 90 seconds for a given directory identity. A scan has entry, depth and time limits. If a scan fails, exceeds a limit, has not run or is more than five minutes old, its sampled fields are null. An empty world array is a complete sample with no recognized world directories. Browser polling never starts or advances a filesystem walk.
+
+## V6 runtime telemetry companions
+
+`GET /api/vps/instances/runtime` returns `api_instance_runtime`. It does
+not change existing instance summaries. JVM launch flags are allowlisted;
+Java version may be null. Velocity status is sampled at most once per
+five seconds on the supervised proxy's own IPv4 loopback port and
+expires after 15 seconds. Its online/capacity values are server-advertised;
+the echoed status ping measures VPS-to-proxy RTT only. The host Players
+series sums game backend counts and does not add the overlapping proxy
+count. If any running game backend lacks a count, that total is null.
+
+Paper may optionally submit `api_adapter_details` to
+`POST /api/internal/adapter/details` on the existing authenticated
+loopback adapter listener. This route is separate from the existing
+six-field TPS/MSPT endpoint. The main dashboard listener does not serve
+these writes. The body is limited to 64 KiB, 32 worlds and 128 players;
+names, bounds and duplicate JSON keys are checked. It accepts no IP
+addresses, credentials in JSON, history or gameplay mutations.
+`GET /api/instances/{id}/runtime-details` is an authenticated same-origin
+passive read and matches `api_instance_runtime_details`. Its short-lived
+player entries are filtered against the native online roster. An
+incomplete world list is not proof that a missing world is unloaded.

@@ -1,0 +1,8 @@
+# Set the exact instance ID and a separate, absolute, owner-only secret file path.
+instance-id: ''
+secret-file: ''
+port: 8091
+# Enable only on a daemon version that supports /api/internal/adapter/details.
+# Optional: publishes loaded world names and online player UUIDs, ping and position
+# into the authenticated same-owner daemon. Disabled by default.
+publish-details: false

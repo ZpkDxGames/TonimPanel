@@ -139,6 +139,7 @@ func (m *Manager) Delete(id, name string) error {
 		return errors.Join(e, unix.Renameat2(root, retired, root, id, unix.RENAME_NOREPLACE))
 	}
 	delete(m.items, id)
+	m.footprintRevision++
 	return nil
 }
 
@@ -159,7 +160,9 @@ func (m *Manager) Totals() *c.WsVpsTelemetryPayloadInstancesSummary {
 		default:
 			v.Transitioning++
 		}
-		if en.child != nil && v.TotalPlayers != nil {
+		// Only backend worlds count here. Proxy players overlap and a proxy
+		// without management must not invalidate the Paper/Fabric total.
+		if en.child != nil && en.config.Software != "velocity" && v.TotalPlayers != nil {
 			if state := en.management(); state.Connected {
 				*v.TotalPlayers += uint64(len(state.Online))
 			} else {

@@ -1,0 +1,22 @@
+{
+  "sampled_at": "2026-01-01T00:00:00Z",
+  "worlds_complete": true,
+  "worlds": [
+    {
+      "folder": "world",
+      "dimension": "minecraft:overworld",
+      "loaded_chunks": 128,
+      "players": 1
+    }
+  ],
+  "players": [
+    {
+      "uuid": "123e4567-e89b-12d3-a456-426614174000",
+      "world_folder": "world",
+      "ping_ms": 42,
+      "x": -12.25,
+      "y": 70,
+      "z": 8.5
+    }
+  ]
+}

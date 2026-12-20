@@ -33,29 +33,44 @@ func (p *Panel) workspace(w http.ResponseWriter, r *http.Request, id, route stri
 		}
 		return nil
 	}
+	q, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(q["path"]) > 1 || len(q["view"]) > 1 {
+		reject(w, 403)
+		return
+	}
+	v6 := route == "backups" && q.Get("view") == "v6"
+	var req files.V6BackupAction
 	var action files.BackupAction
 	if mutation == "backups" {
-		if decode(&action) != nil {
+		if v6 {
+			if decode(&req) != nil || (req.Operation != "rename" && req.Operation != "clone" && req.Operation != "delete" && req.Operation != "create" && req.Operation != "verify") {
+				reject(w, 400)
+				return
+			}
+			if req.Label != "" && req.Operation != "clone" && req.Operation != "rename" {
+				reject(w, 400)
+				return
+			}
+			action = files.BackupAction{Operation: req.Operation, Name: req.Name, Confirm: req.Confirm}
+		} else if decode(&action) != nil {
 			reject(w, 400)
 			return
 		}
+
 		switch action.Operation {
-		case "create", "restore", "verify", "delete":
+		case "create", "restore", "verify", "delete", "rename", "clone":
 			mutation += "." + action.Operation
 		default:
 			reject(w, 400)
 			return
 		}
 	}
-	err := p.Instances.Access(id, mutation, func(ws instances.Workspace) error {
+	err = p.Instances.Access(id, mutation, func(ws instances.Workspace) error {
 		if ws.Proxy && (route == "settings" || route == "eula") {
 			return files.Denied
 		}
 		j := ws.Jail
-		q, e := url.ParseQuery(r.URL.RawQuery)
-		if e != nil || len(q["path"]) > 1 {
-			return files.Denied
-		}
+		var e error
 		name := q.Get("path")
 		switch r.Method + " " + route {
 		case "GET backups", "POST backups", "GET download":
@@ -77,8 +92,17 @@ func (p *Panel) workspace(w http.ResponseWriter, r *http.Request, id, route stri
 				return nil
 			}
 			if r.Method == "GET" {
-				result, e = j.Backups(v)
+				if v6 {
+					result, e = j.Inventory(v)
+				} else {
+					result, e = j.Backups(v)
+				}
+			} else if action.Operation == "clone" || action.Operation == "rename" {
+				e = j.Organize(v, action, req.Label)
 			} else {
+				if v6 && action.Operation == "create" && !ws.Offline {
+					return files.Conflict
+				}
 				e = j.Run(v, action, ws.Name, ws.Offline)
 			}
 		case "GET files":

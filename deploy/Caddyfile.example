@@ -10,8 +10,14 @@ panel.example.com {
         X-Frame-Options "DENY"
         Permissions-Policy "camera=(), microphone=(), geolocation=()"
         Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://{host}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
-        Referrer-Policy "no-referrer"
     }
+
+    # Chromium must send the exact Origin on the owner-only Google linking form.
+    # Keep all API (especially OAuth callback), WebSocket and asset responses no-referrer.
+    @panelEntry expression `method('GET', 'HEAD') && path('/', '/index.html', '/login', '/login/', '/preferences', '/preferences/', '/overview', '/overview/', '/fleet', '/fleet/', '/metrics', '/metrics/', '/history', '/history/', '/activity', '/activity/', '/instances', '/instances/*')`
+    @notPanelEntry expression `!(method('GET', 'HEAD') && path('/', '/index.html', '/login', '/login/', '/preferences', '/preferences/', '/overview', '/overview/', '/fleet', '/fleet/', '/metrics', '/metrics/', '/history', '/history/', '/activity', '/activity/', '/instances', '/instances/*'))`
+    header @panelEntry Referrer-Policy "same-origin"
+    header @notPanelEntry Referrer-Policy "no-referrer"
 
     respond /api/internal/* 404
     reverse_proxy 127.0.0.1:8080 {

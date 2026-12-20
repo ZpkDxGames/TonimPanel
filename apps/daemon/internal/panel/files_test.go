@@ -2,6 +2,7 @@ package panel
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"tonimpanel/daemon/internal/contracts"
+	"tonimpanel/daemon/internal/files"
 	"tonimpanel/daemon/internal/instances"
 	"tonimpanel/daemon/internal/storage"
 )
@@ -41,7 +43,7 @@ func TestFilePolicy(t *testing.T) {
 	}
 	sum := sha256.Sum256([]byte("local-only"))
 	exp := time.Now().Add(time.Hour).Unix()
-	if _, e = store.DB.Exec("INSERT INTO sessions VALUES(?,1,?,?)", sum[:], exp, exp); e != nil {
+	if _, e = store.DB.Exec("INSERT INTO sessions(hash,owner_id,expires,idle) VALUES(?,1,?,?)", sum[:], exp, exp); e != nil {
 		t.Fatal(e)
 	}
 	p, e := New(store, "https://panel.example.com", false, true, nil)
@@ -103,6 +105,85 @@ func TestFilePolicy(t *testing.T) {
 	}); e != nil {
 		t.Fatal(e)
 	}
+	// V6 backup organization uses the same authenticated and jailed route,
+	// keeps the legacy wire shape, and never treats the label as a path.
+	if e := os.Mkdir(filepath.Join(base, "world"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(base, "world", "level.dat"), []byte("test-world"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	const vaultRoute = "backups?view=v6"
+	for _, origin := range []string{"", "https://elsewhere.example"} {
+		r := httptest.NewRequest("POST", "/api/instances/demo/"+vaultRoute, strings.NewReader(`{"operation":"create","name":"world","confirm_name":"","label":""}`))
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		r.Header.Set("Origin", origin)
+		r.AddCookie(&http.Cookie{Name: "mcpanel_session", Value: "local-only"})
+		w := httptest.NewRecorder()
+		p.ServeHTTP(w, r)
+		if w.Code != 403 {
+			t.Fatalf("v6 cross-origin backup: %d", w.Code)
+		}
+	}
+	r := httptest.NewRequest("GET", "/api/instances/demo/"+vaultRoute, nil)
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	w := httptest.NewRecorder()
+	p.ServeHTTP(w, r)
+	if w.Code != 401 {
+		t.Fatalf("v6 backup inventory without session: %d", w.Code)
+	}
+	action := func(operation, name, confirm, label string, status int) {
+		t.Helper()
+		body, e := json.Marshal(files.V6BackupAction{Operation: operation, Name: name, Confirm: confirm, Label: label})
+		if e != nil {
+			t.Fatal(e)
+		}
+		check("POST", vaultRoute, string(body), status)
+	}
+	list := func() files.Inventory {
+		t.Helper()
+		var result files.Inventory
+		if e := contracts.Decode([]byte(check("GET", vaultRoute, "", 200)), &result); e != nil {
+			t.Fatal(e)
+		}
+		return result
+	}
+	action("create", "../world", "", "", 403)
+	action("create", "world", "", "", 204)
+	first := list()
+	if len(first.Items) != 1 || len(first.Worlds) != 1 || first.Items[0].Label != "" {
+		t.Fatal("unexpected initial inventory")
+	}
+	id := first.Items[0].Name
+	action("rename", id, "", "New label", 403)
+	action("rename", id, id, "../bad", 400)
+	action("rename", id, id, "New label", 204)
+	action("verify", id, "", "", 204)
+	action("clone", id, id, "Review copy", 204)
+	clones := list()
+	if len(clones.Items) != 2 {
+		t.Fatal("missing clone")
+	}
+	for _, b := range clones.Items {
+		if b.SHA != first.Items[0].SHA || b.Size != first.Items[0].Size {
+			t.Fatal("clone content metadata changed")
+		}
+		if b.Name == id {
+			if b.Label != "New label" {
+				t.Fatal("rename lost after verify")
+			}
+		} else {
+			if b.Label != "Review copy" {
+				t.Fatal("invalid clone label")
+			}
+			action("delete", b.Name, id, "", 403)
+			action("delete", b.Name, b.Name, "", 204)
+		}
+	}
+	var legacy files.Backups
+	if e := contracts.Decode([]byte(check("GET", "backups", "", 200)), &legacy); e != nil || len(legacy.Items) != 1 || legacy.Items[0].Name != id {
+		t.Fatal("legacy backup contract changed", e)
+	}
 	var secret string
 	if e = store.DB.QueryRow("SELECT mgmt_secret FROM instances WHERE id='demo'").Scan(&secret); e != nil || len(secret) != 40 {
 		t.Fatal("secret missing")
@@ -127,7 +208,7 @@ func TestAuditReads(t *testing.T) {
 	}
 	hash := sha256.Sum256([]byte("lab"))
 	expiry := time.Now().Add(time.Hour).Unix()
-	if _, e = s.DB.Exec("INSERT INTO owner VALUES(1,'lab',x'00',x'00',x'00',-1); INSERT INTO sessions VALUES(?,1,?,?)", hash[:], expiry, expiry); e != nil {
+	if _, e = s.DB.Exec("INSERT INTO owner VALUES(1,'lab',x'00',x'00',x'00',-1); INSERT INTO sessions(hash,owner_id,expires,idle) VALUES(?,1,?,?)", hash[:], expiry, expiry); e != nil {
 		t.Fatal(e)
 	}
 	for i := 0; i < 22; i++ {

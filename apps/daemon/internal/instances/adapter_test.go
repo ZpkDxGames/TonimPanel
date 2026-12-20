@@ -11,6 +11,7 @@ import (
 
 func TestAdapter(t *testing.T) {
 	m, c := testManager(t)
+	c.Software = "paper"
 	if e := m.Create(c); e != nil {
 		t.Fatal(e)
 	}
@@ -53,6 +54,35 @@ func TestAdapter(t *testing.T) {
 		check(bad, token, ip, 400)
 	}
 	check(body, token, ip, 204)
+	details := func(body string, token string, want int) {
+		t.Helper()
+		r := httptest.NewRequest("POST", "/api/internal/adapter/details", strings.NewReader(body))
+		r.RemoteAddr = ip + ":4444"
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		m.adapter(w, r)
+		if w.Code != want || w.Body.Len() != 0 {
+			t.Fatal("details status", w.Code)
+		}
+	}
+	paperSample := strings.Replace(sampleDetails, `"survival"`, `"fixture"`, 1)
+	details(paperSample, "mcp6_"+strings.Repeat("b", 64), 403)
+	details(strings.Replace(paperSample, `"world"`, `".."`, 1), token, 400)
+	multiDimension := strings.Replace(paperSample, `"loaded_chunks":100,"players":1}]`, `"loaded_chunks":100,"players":1},{"folder":"world","dimension":"minecraft:the_nether","loaded_chunks":40,"players":0},{"folder":"world","dimension":"minecraft:the_end","loaded_chunks":5,"players":0}]`, 1)
+	details(multiDimension, "mcp6_"+strings.Repeat("b", 64), 403)
+	details(multiDimension, token, 204)
+	details(strings.Replace(multiDimension, "minecraft:the_end", "minecraft:the_nether", 1), token, 400)
+	observed, err := m.WorldRuntime(c.ID, time.Now())
+	if err != nil || observed.SampledAt == nil || !observed.WorldsComplete || len(observed.Worlds) != 3 || len(observed.Players) != 0 {
+		t.Fatal("missing world or unverified roster projected", err)
+	}
+	if observed.Worlds[0].Dimension != "minecraft:overworld" || observed.Worlds[1].Dimension != "minecraft:the_nether" || observed.Worlds[2].Dimension != "minecraft:the_end" {
+		t.Fatal("same-folder dimensions were lost or duplicate frame contaminated cache")
+	}
+	if expired, _ := m.WorldRuntime(c.ID, time.Now().Add(statusTTL+time.Second)); expired.SampledAt != nil || len(expired.Worlds) != 0 {
+		t.Fatal("stale world runtime exposed")
+	}
 	v, _ := m.Summary(c.ID, "localhost")
 	b, _ := json.Marshal(v)
 	if !v.Capabilities.DeepMetricsAdapter || *v.GameMetrics.Tps != 19.8 || strings.Contains(string(b), token) {

@@ -69,6 +69,10 @@ export function subscribeSelection<T>(
 		watchers.delete(watch);
 	};
 }
+// Access the current immutable frame from a non-rendering stream subscriber.
+export function getStream(): Stream {
+	return state;
+}
 export function useStream<T>(select: (s: Stream) => T) {
 	return useSyncExternalStore(
 		(watch) => subscribeSelection(select, watch),

@@ -96,7 +96,8 @@ func flat(data []byte) bool {
 	return len(seen) == 6
 }
 func (m *Manager) adapter(w http.ResponseWriter, r *http.Request) {
-	if r.URL.RequestURI() != "/api/internal/adapter/metrics" || r.Method != "POST" {
+	path := r.URL.RequestURI()
+	if path != "/api/internal/adapter/metrics" && path != "/api/internal/adapter/details" || r.Method != "POST" {
 		w.WriteHeader(404)
 		return
 	}
@@ -104,6 +105,10 @@ func (m *Manager) adapter(w http.ResponseWriter, r *http.Request) {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	if host != "127.0.0.1" || len(r.Header.Values("Origin")) != 0 || len(h) != 1 || len(h[0]) != 76 || h[0][:12] != "Bearer mcp6_" {
 		w.WriteHeader(403)
+		return
+	}
+	if path == "/api/internal/adapter/details" {
+		m.adapterDetails(w, r, h[0][7:])
 		return
 	}
 	var v contracts.AdapterMetrics
