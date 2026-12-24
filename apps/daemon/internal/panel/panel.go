@@ -37,6 +37,10 @@ type Panel struct {
 	Console          ConsoleSource
 	Hub              telemetry.Hub
 	Telemetry        *telemetry.Service
+	Tasks            *telemetry.TaskSampler
+	taskRateMu       sync.Mutex
+	taskRateAt       time.Time
+	taskRateTokens   float64
 	db               *storage.Store
 	origin           string
 	secure           bool
@@ -161,7 +165,7 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch deadlinePath {
-	case "/api/bedrock/status", "/api/bedrock/console", "/api/bedrock/telemetry", "/api/bedrock/commands", "/api/instance-profiles", googleAvatarPath, "/api/instances", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/shell/health", "/api/auth/activity", "/api/vps/telemetry/history", "/api/vps/telemetry/latest", "/api/vps/telemetry/cpu-trend", "/api/vps/instances/runtime", "/api/vps/instances/storage", "/api/vps/instances/cpu-footprint":
+	case "/api/bedrock/status", "/api/bedrock/console", "/api/bedrock/telemetry", "/api/bedrock/commands", "/api/instance-profiles", googleAvatarPath, "/api/instances", "/api/auth/login", "/api/auth/logout", "/api/auth/me", "/api/shell/health", "/api/auth/activity", "/api/vps/telemetry/history", "/api/vps/telemetry/latest", "/api/vps/telemetry/cpu-trend", "/api/vps/instances/runtime", "/api/vps/instances/storage", "/api/vps/instances/cpu-footprint", "/api/vps/tasks/latest", "/api/vps/tasks/history":
 		ctl := http.NewResponseController(w)
 		ctl.SetReadDeadline(time.Now().Add(15 * time.Second))
 		ctl.SetWriteDeadline(time.Now().Add(20 * time.Second))
@@ -261,6 +265,8 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		output(w, 200, p.Instances.Profiles())
 	case path == "/api/vps/instances/runtime" && r.Method == "GET" && p.Instances != nil:
 		output(w, 200, p.Instances.RuntimeTelemetry(now))
+	case (path == "/api/vps/tasks/latest" || path == "/api/vps/tasks/history") && r.Method == http.MethodGet:
+		p.tasks(w, r, now)
 	case path == "/api/vps/instances/cpu-footprint" && r.Method == http.MethodGet:
 		if p.CPUFootprint == nil {
 			reject(w, 503)

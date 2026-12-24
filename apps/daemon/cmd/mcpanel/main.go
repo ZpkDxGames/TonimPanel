@@ -172,6 +172,13 @@ func run() error {
 			}
 		}
 		server := http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}
+		// Bind before restoring instances, so an invalid/unavailable daemon
+		// listener cannot trigger an automatic start.
+		listener, err := net.Listen("tcp", addr)
+		if err != nil {
+			return err
+		}
+		defer listener.Close()
 		svc := &telemetry.Service{DB: db.DB, Publish: handler.Hub.Publish}
 		if handler.Instances != nil {
 			svc.Instances = handler.Instances.Totals
@@ -182,10 +189,19 @@ func run() error {
 		handler.Telemetry = svc
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
+		handler.Tasks = telemetry.NewTaskSampler(taskOptions(handler))
+		tasksDone := make(chan struct{})
+		go func() { defer close(tasksDone); handler.Tasks.Run(ctx) }()
+		defer func() { cancel(); <-tasksDone }()
 		done := make(chan struct{})
 		go func() { svc.Run(ctx); close(done) }()
 		go func() { <-ctx.Done(); server.Close() }()
-		err = server.ListenAndServe()
+		if handler.Instances != nil {
+			recovered := make(chan struct{})
+			go func() { defer close(recovered); handler.Instances.RestoreJava(ctx) }()
+			defer func() { cancel(); <-recovered }()
+		}
+		err = server.Serve(listener)
 		cancel()
 		<-done
 		if errors.Is(err, http.ErrServerClosed) {

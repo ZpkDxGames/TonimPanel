@@ -1,0 +1,30 @@
+{
+  "task_id": "instance:smp",
+  "sample_interval_ms": 3000,
+  "window_seconds": 60,
+  "state": "tracked",
+  "tracking": true,
+  "stale": false,
+  "points": [
+    {
+      "observed_at": "2026-12-24T20:00:00Z",
+      "pid": 1002,
+      "start_ticks": 55001,
+      "cpu_host_percent": null,
+      "rss_bytes": 1876951040,
+      "memory_bytes": 1876951040,
+      "read_bps": null,
+      "write_bps": null
+    },
+    {
+      "observed_at": "2026-12-24T20:00:03Z",
+      "pid": 1002,
+      "start_ticks": 55001,
+      "cpu_host_percent": 3.5,
+      "rss_bytes": 1887436800,
+      "memory_bytes": 1887436800,
+      "read_bps": 0,
+      "write_bps": 1024
+    }
+  ]
+}

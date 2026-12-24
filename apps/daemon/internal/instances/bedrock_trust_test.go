@@ -19,7 +19,12 @@ type sampleInstall struct {
 	links uint64
 }
 
-func (s sampleInstall) Sys() any          { return &syscall.Stat_t{Uid: s.uid, Nlink: s.links} }
+func fixtureLinks[T ~uint32 | ~uint64](n *T, value uint64) { *n = T(value) }
+func (s sampleInstall) Sys() any {
+	st := &syscall.Stat_t{Uid: s.uid}
+	fixtureLinks(&st.Nlink, s.links) // Linux arm64 and amd64 use different Nlink widths.
+	return st
+}
 func (s sampleInstall) Mode() os.FileMode { return s.mode }
 func (s sampleInstall) IsDir() bool       { return s.mode.IsDir() }
 

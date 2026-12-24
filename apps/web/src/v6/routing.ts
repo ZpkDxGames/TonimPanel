@@ -18,7 +18,7 @@ function hashRoute(hash:string){
  if(!page||rest.length)return null;
  if(id===undefined){
   if(acceptedRoutes.has(page))return page;
-  if(page==='history')return 'activity';
+  if(page==='history')return 'history';
   if(page==='health')return 'metrics';
  }
  const instance=instancePart(id),tab=rawTab??'overview';
@@ -44,5 +44,6 @@ export function readWorkspaceRoute(){
  const {pathname,hash,search}=window.location;
  const route=routeFor(pathname,hash);
  if(pathname!=='/'||hash!==route)history.replaceState(history.state,'','/'+search+route);
- return route;
+ // The history hash opens Notifications above Overview, never a host task.
+ return route==='#history'?'#overview':route;
 }

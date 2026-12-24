@@ -78,6 +78,42 @@ function clearSession() {
   liveClient.removeQueries({ queryKey: scope });
 }
 
+// Use the same owner-scoped cache as the rest of the live workspace. A task
+// rejection hides the monitor immediately. Recheck the session so a real
+// expiry also cancels every in-flight owner query and returns to sign-in.
+export function useTaskQuery<T extends { sample_interval_ms: number }>(
+  key: readonly (string | undefined)[],
+  enabled: boolean,
+  load: (signal: AbortSignal) => Promise<T>,
+) {
+  return useQuery<T>(
+    {
+      queryKey: [...scope, 'activity', ...key],
+      enabled,
+      gcTime: 0,
+      staleTime: 0,
+      retry: false,
+      refetchInterval: (query) => {
+        const error = query.state.error;
+        if (error instanceof RequestError && (error.status === 401 || error.status === 403))
+          return false;
+        return query.state.data?.sample_interval_ms ?? 3000;
+      },
+      queryFn: async ({ signal }) => {
+        try {
+          return await load(AbortSignal.any([signal, AbortSignal.timeout(10000)]));
+        } catch (error) {
+          if (sessionError(error) && !signal.aborted) {
+            void liveClient.invalidateQueries({ queryKey: sessionKey });
+          }
+          throw error;
+        }
+      },
+    },
+    liveClient,
+  );
+}
+
 const ratio = (cadence: Prefs['cadence']) => interval[cadence];
 
 function useFrameHistory(enabled: boolean, cadence: Prefs['cadence']) {
