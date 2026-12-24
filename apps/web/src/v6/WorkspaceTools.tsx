@@ -3,9 +3,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { request } from "../api/request";
 import { ApiInstanceCreate, ApiInstanceSummary, InstanceProfiles, Sessions } from "../contracts";
 import { Icon } from "./Icon";
+import { GoogleDriveSettings } from "./DriveBackup";
 import { liveErrorMessage } from "./live";
 import { useOperations } from "./Operations";
-import { PageHeader, SegmentedControl, usePrompt } from "./UI";
+import { FormPicker, PageHeader, SegmentedControl, usePrompt } from "./UI";
 
 const localTime = (date: string) => new Date(date).toLocaleString();
 const instanceId = /^[a-z0-9][a-z0-9_-]{0,62}$/;
@@ -141,6 +142,7 @@ export function OwnerSessions() {
 				</button>
 			</PageHeader>
 			<GoogleAccount enabled={!!live?.owner} />
+			<GoogleDriveSettings enabled={!!live?.owner} canWrite={!!live?.writeReady} />
 			<section className="panel" style={{ padding: "var(--s-4,16px)" }}>
 				<div className="row">
 					<h2>Signed-in devices</h2>
@@ -389,32 +391,16 @@ export function CreateInstance() {
 							</span>
 						</label>
 						{bedrock ? (
-							<label>
+							<label htmlFor="create-port">
 								Game ports · UDP
-								<span className="field">
-									<select name="port" required disabled={unavailable}>
-										{!ports.length && <option value="">No available ports</option>}
-										{ports.map((port) => (
-											<option key={port} value={port}>
-												{port} (IPv4) · {port + 1} (IPv6)
-											</option>
-										))}
-									</select>
-								</span>
+								<FormPicker id="create-port" name="port" label="Game ports · UDP" disabled={unavailable}
+                                    items={ports.length ? ports.map((port) => [String(port), `${port} (IPv4) · ${port + 1} (IPv6)`]) : [["", "No available ports"]]} />
 							</label>
 						) : (
 							<>
-								<label>
+								<label htmlFor="create-software">
 									Server software{" "}
-									<span className="field">
-										<select name="software" defaultValue="paper">
-											{profiles.map(([key, label]) => (
-												<option value={key} key={key}>
-													{label}
-												</option>
-											))}
-										</select>
-									</span>
+									<FormPicker id="create-software" name="software" label="Server software" defaultValue="paper" items={profiles} />
 								</label>
 								<label>
 									Version{" "}
@@ -440,14 +426,9 @@ export function CreateInstance() {
 										<input name="port" type="number" min={1024} max={65535} defaultValue={25565} required />
 									</span>
 								</label>
-								<label>
+								<label htmlFor="create-exposure">
 									Binding{" "}
-									<span className="field">
-										<select name="exposure" defaultValue="private">
-											<option value="private">Private (loopback)</option>
-											<option value="public">Public</option>
-										</select>
-									</span>
+									<FormPicker id="create-exposure" name="exposure" label="Binding" defaultValue="private" items={[["private", "Private (loopback)"], ["public", "Public"]]} />
 								</label>
 							</>
 						)}

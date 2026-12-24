@@ -6,7 +6,7 @@ import { request, RequestError } from '../api/request';
 import { FileListing, FileMods, FileSettings, FileText, Rules, fixtures } from '../contracts';
 import { liveErrorMessage } from './live';
 import { useOperations } from './Operations';
-import { usePrompt } from './UI';
+import { FormPicker, Picker, usePrompt } from './UI';
 import './styles/admin.css';
 
 type AdminProps = { bedrock?:boolean; offline?:boolean; base: string; writeReady: boolean; publicServer: boolean; reportExpired: () => void };
@@ -141,10 +141,8 @@ function Settings(props: AdminProps) {
               edit((current) => ({ ...current, [key]: next }));
             }
             return <label key={key} htmlFor={`setting-${key}`}>{key}
-              {choices ? <select id={`setting-${key}`} value={value} disabled={data.locked.includes(key)} onChange={(event) => change(event.target.value)}>
-                {!choices.includes(value) && <option value={value}>{value || 'Not configured'}</option>}
-                {choices.map((option) => <option key={option}>{option}</option>)}
-              </select> : key === 'motd' || key==='server-name' ? <input id={`setting-${key}`} maxLength={props.bedrock?100:256} value={value} disabled={data.locked.includes(key)} onChange={(event) => {
+              {choices ? <Picker id={`setting-${key}`} label={key} fullWidth value={value} disabled={data.locked.includes(key)}
+                change={change} items={[...(!choices.includes(value) ? [[value, value || 'Not configured']] : []), ...choices.map((choice) => [choice, choice])]} /> : key === 'motd' || key==='server-name' ? <input id={`setting-${key}`} maxLength={props.bedrock?100:256} value={value} disabled={data.locked.includes(key)} onChange={(event) => {
                 const next = event.target.value;
                 event.target.setCustomValidity(next.trim() !== next || next.includes('\\') || new TextEncoder().encode(next).length > 256 ? 'Use up to 256 bytes without backslashes or outer spaces.' : '');
                 change(next);
@@ -185,12 +183,11 @@ function Gamerules(props: AdminProps) {
           await q.refetch();
         }, 'Gamerule update accepted.');
       }}>
-        <label>Rule<select value={rule.key} disabled={job.busy} onChange={(event) => select(event.target.value)}>
-          {q.data.rules.map((entry) => <option key={entry.key}>{entry.key}</option>)}
-        </select></label>
+        <label htmlFor="gamerule-rule">Rule<Picker id="gamerule-rule" label="Rule" fullWidth value={rule.key} disabled={job.busy}
+          change={select} items={q.data.rules.map((entry) => [entry.key, entry.key])} /></label>
         <label htmlFor="gamerule-value" key={`${rule.key}:${rule.value}`}>Value
           {rule.type === 'boolean'
-            ? <select id="gamerule-value" name="value" defaultValue={rule.value} disabled={job.busy}><option>true</option><option>false</option></select>
+            ? <FormPicker id="gamerule-value" name="value" label="Value" defaultValue={rule.value} disabled={job.busy} items={[['true', 'true'], ['false', 'false']]} />
             : <input id="gamerule-value" name="value" type="number" min={-2147483648} max={2147483647} step={1} required defaultValue={rule.value} disabled={job.busy} />}
         </label>
         <button type="submit" className="primary" disabled={!writeReady || job.busy}>Update rule</button>

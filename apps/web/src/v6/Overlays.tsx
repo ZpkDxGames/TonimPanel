@@ -2,7 +2,7 @@ import { ActivityDialog } from './activity/ActivityDialog';
 import { notifications, filterEvents, initialFilters, notificationTarget, remember, severity } from './activity/notifications';
 import { categories, type Snapshot } from './fixtures';
 import { eventId, restore, readKey, save, ago } from './model';
-import { Signal, SegmentedControl } from './UI';
+import { Signal, SegmentedControl, Picker } from './UI';
 import { useEventMenu } from './Operations';
 import {
   createContext,
@@ -33,143 +33,6 @@ function fitViewport(node: HTMLElement, x: number, y: number) {
   const offset = box instanceof HTMLDialogElement ? box.getBoundingClientRect() : null;
   node.style.left = clamp(x, 8, innerWidth - node.offsetWidth - 8) - (offset?.left ?? 0) + 'px';
   node.style.top = clamp(y, 8, innerHeight - node.offsetHeight - 8) - (offset?.top ?? 0) + 'px';
-}
-
-// A single floating thumb follows the most recently used scroll container.
-export function OverlayScrollbar() {
-  const [host, setHost] = useState<HTMLElement>(document.body);
-  const thumb = useRef<HTMLDivElement>(null);
-  const active = useRef<HTMLElement | null>(null);
-  const drag = useRef<{ y: number; top: number; ratio: number } | null>(null);
-  useLayoutEffect(() => {
-    const barElement=thumb.current;if(!barElement)return;const bar:HTMLDivElement=barElement;
-    let timeout = 0;
-    function hide() {
-      if (!drag.current) bar.dataset.show = 'false';
-    }
-    function paint() {
-      const el = active.current;
-      if (!el || !el.isConnected) {
-        hide();
-        return;
-      }
-      const viewport = el === document.documentElement,
-        range = el.scrollHeight - el.clientHeight;
-      if (range <= 1 || !el.clientHeight) {
-        hide();
-        return;
-      }
-      const rect = el.getBoundingClientRect(),
-        height = el.clientHeight;
-      const top = viewport ? 0 : rect.top + el.clientTop;
-      const size = Math.min(height, Math.max(26, (height * height) / el.scrollHeight));
-      const travel = height - size;
-      bar.style.height = size + 'px';
-      bar.style.left = (viewport ? innerWidth : rect.right) - 9 + 'px';
-      bar.style.top = top + (travel * el.scrollTop) / range + 'px';
-      if (host instanceof HTMLDialogElement) {
-        const r = host.getBoundingClientRect();
-        bar.style.left = parseFloat(bar.style.left) - r.left + 'px';
-        bar.style.top = parseFloat(bar.style.top) - r.top + 'px';
-      }
-      bar.dataset.show = 'true';
-      clearTimeout(timeout);
-      if (!drag.current) timeout = window.setTimeout(hide, 900);
-    }
-    function handle(e: Event) {
-      if (drag.current) {
-        paint();
-        return;
-      }
-      const next = root();
-      let el =
-        e.target instanceof HTMLElement
-          ? e.target
-          : e.target instanceof Element
-            ? e.target.parentElement
-            : null;
-      if (el === bar) return;
-      while (el && el !== document.body && el !== document.documentElement) {
-        if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1)
-          break;
-        el = el.parentElement;
-      }
-      if (!el || el === document.body) el = document.documentElement;
-      if (next !== document.body && !next.contains(el)) return;
-      if (e instanceof PointerEvent && e.type === 'pointermove') {
-        const edge = el === document.documentElement ? innerWidth : el.getBoundingClientRect().right;
-        if (Math.abs(edge - e.clientX) > 15) return;
-      }
-      active.current = el;
-      if (next !== host) {
-        setHost(next);
-        return;
-      }
-      paint();
-    }
-    function reset() {
-      drag.current = null;
-      hide();
-      active.current = null;
-      setHost(document.body);
-    }
-    if (active.current) paint();
-    const observer = new MutationObserver(() => {
-      if ((active.current && !active.current.isConnected) || !host.isConnected) reset();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-    function reposition(e: AnimationEvent) {
-      if (
-        bar.dataset.show === 'true' &&
-        e.target instanceof Element &&
-        active.current &&
-        e.target.contains(active.current)
-      )
-        paint();
-    }
-    document.addEventListener('animationend', reposition);
-    const kinds = ['scroll', 'wheel', 'pointermove'];
-    kinds.forEach((k) => {document.addEventListener(k,handle,{capture:true,passive:true});});
-    window.addEventListener('resize', reset);
-    window.addEventListener('hashchange', reset);
-    return () => {
-      document.removeEventListener('animationend', reposition);
-      observer.disconnect();
-      clearTimeout(timeout);
-      kinds.forEach((k) => {document.removeEventListener(k,handle,true);});
-      window.removeEventListener('resize', reset);
-      window.removeEventListener('hashchange', reset);
-    };
-  }, [host]);
-  return createPortal(
-    <div
-      ref={thumb}
-      className="scroll-thumb"
-      aria-hidden="true"
-      onPointerDown={(e) => {
-        const el = active.current;
-        if (!el) return;
-        e.preventDefault();
-        const bar = e.currentTarget;
-        bar.setPointerCapture(e.pointerId);
-        bar.dataset.show = 'true';
-        drag.current = {
-          y: e.clientY,
-          top: el.scrollTop,
-          ratio: (el.scrollHeight - el.clientHeight) / Math.max(1, el.clientHeight - bar.offsetHeight),
-        };
-      }}
-      onPointerMove={(e) => {
-        const d = drag.current;
-        if (d && active.current) active.current.scrollTop = d.top + (e.clientY - d.y) * d.ratio;
-      }}
-      onLostPointerCapture={() => {
-        drag.current = null;
-        active.current?.dispatchEvent(new Event('scroll'));
-      }}
-    />,
-    host,
-  );
 }
 
 export function Tooltip() {
@@ -348,7 +211,10 @@ export function ContextMenu({ children, patch }: { children: ReactNode; patch: (
   useLayoutEffect(() => {
     if (!popup) return;
     const box=ref.current;if(!box)return;
-    fitViewport(box, popup.x, popup.y);
+    const place = () => fitViewport(box, popup.x, popup.y);
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(box);
     box.querySelector<HTMLButtonElement>('button:enabled')?.focus({ preventScroll: true });
     const outside = (e: Event) => {
       if (e.target instanceof Node && !box.contains(e.target)) close();
@@ -356,12 +222,12 @@ export function ContextMenu({ children, patch }: { children: ReactNode; patch: (
     document.addEventListener('pointerdown', outside, true);
     const pending = requestAnimationFrame(() => document.addEventListener('scroll', outside, true));
     if ('graph' in popup) document.addEventListener('focusin', outside, true);
-    // A native color picker can temporarily take focus away from the browser.
     if ('items' in popup) window.addEventListener('blur', close);
     window.addEventListener('resize', close);
     window.addEventListener('hashchange', close);
     return () => {
       cancelAnimationFrame(pending);
+      observer.disconnect();
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('scroll', outside, true);
       document.removeEventListener('focusin', outside, true);
@@ -705,50 +571,14 @@ export function Notifications({ data }: { data: Snapshot }) {
               />
             </label>
             <div className="tv-filters">
-              <select
-                aria-label="Severity"
-                value={filters.level}
-                onChange={(e) => set({ ...filters, level: e.target.value })}
-              >
-                <option value="all">All severities</option>
-                {Object.entries(severity).map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Source"
-                value={filters.source}
-                onChange={(e) => set({ ...filters, source: e.target.value })}
-              >
-                <option value="all">All sources</option>
-                {sources.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Category"
-                value={filters.category}
-                onChange={(e) => set({ ...filters, category: e.target.value })}
-              >
-                <option value="all">All categories</option>
-                {categories.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-              <select
-                aria-label="Urgency"
-                value={filters.urgency}
-                onChange={(e) => set({ ...filters, urgency: e.target.value })}
-              >
-                <option value="all">All priorities</option>
-                {['High', 'Medium', 'Low'].map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
+              <Picker label="Severity" fullWidth items={[['all', 'All severities'], ...Object.entries(severity)]}
+                value={filters.level} change={(level) => set((prev) => ({ ...prev, level }))} />
+              <Picker label="Source" fullWidth items={[['all', 'All sources'], ...sources]}
+                value={filters.source} change={(source) => set((prev) => ({ ...prev, source }))} />
+              <Picker label="Category" fullWidth items={[['all', 'All categories'], ...categories.map((name) => [name, name])]}
+                value={filters.category} change={(category) => set((prev) => ({ ...prev, category }))} />
+              <Picker label="Urgency" fullWidth items={[['all', 'All priorities'], ...['High', 'Medium', 'Low'].map((name) => [name, name])]}
+                value={filters.urgency} change={(urgency) => set((prev) => ({ ...prev, urgency }))} />
             </div>
             <div className="tv-inbox-actions">
               <small>

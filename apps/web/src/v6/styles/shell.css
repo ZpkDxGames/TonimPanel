@@ -582,34 +582,8 @@ dialog[data-close='true']::backdrop {
     border-radius: 16px 16px 0 0;
   }
 }
-* {
-  scrollbar-width: none;
-}
-*::-webkit-scrollbar {
-  display: none;
-}
 html {
   scroll-padding-block: 72px 86px;
-}
-.scroll-thumb {
-  position: fixed;
-  width: 6px;
-  border-radius: 8px;
-  z-index: 1100;
-  background: var(--thumb);
-  opacity: 0;
-  pointer-events: none;
-  touch-action: none;
-  transition: opacity 150ms ease-out;
-  cursor: grab;
-  user-select: none;
-}
-.scroll-thumb[data-show='true'] {
-  opacity: 0.72;
-  pointer-events: auto;
-}
-.scroll-thumb:active {
-  cursor: grabbing;
 }
 /* biome-ignore lint/style/noDescendingSpecificity: Base profile styling stays grouped after the responsive shell rules. */
 .profile-card {

@@ -130,7 +130,7 @@ def check_bedrock(page, origin, instances, pairs, api, java):
     goto("create")
     page.get_by_role("radio", name="Java Edition").press("ArrowRight")
     expect(page.get_by_role("radio", name="Bedrock Edition")).to_be_focused()
-    expect(page.locator("select[name=port]")).to_have_value(str(pairs[0]))
+    expect(page.locator("input[type=hidden][name=port]")).to_have_value(str(pairs[0]))
     assert not page.locator("input[name=min]").count()
     page.locator("input[name=name]").fill(base["name"])
     page.locator("input[name=id]").fill(one)

@@ -103,43 +103,63 @@ export function SegmentedControl<T extends string | number>({
     </div>
   );
 }
-export function Picker({
-  label,
-  items,
-  value,
-  change,
-  disabled = false,
-}: {
+type PickerProps = {
   label: string;
   items: ReadonlyArray<readonly string[]>;
   value: string;
   change: (key: string) => void;
   disabled?: boolean;
-}) {
-  const title = items.find(([id]) => id === value)?.[1];
+  id?: string;
+  fullWidth?: boolean;
+};
+export function Picker({
+  label, items, value, change, disabled = false, id, fullWidth = false,
+}: PickerProps) {
+  const title = items.find(([key]) => key === value)?.[1] ?? label;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [portal, setPortal] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    // A body portal would be behind the native dialog's top layer and inert.
+    setPortal(trigger.current?.closest('dialog') ?? document.body);
+  }, []);
   return (
     <Menu.Root modal={false}>
-      <Menu.Trigger type="button" aria-label={title ? `${label}, ${title}` : label} className="button picker" disabled={disabled}>
-        {title}
+      <Menu.Trigger ref={trigger} id={id} type="button"
+        aria-label={`${label}, ${title}`} className={`button picker${fullWidth ? ' picker-field' : ''}`}
+        disabled={disabled}>
+        <span className="picker-title">{title}</span>
         <Icon name="chevron" size={14} />
       </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content align="end" collisionPadding={10} sideOffset={6} className="glass menu">
+      <Menu.Portal container={portal}>
+        <Menu.Content align={fullWidth?'start':'end'} collisionPadding={12} sideOffset={6}
+          className="glass menu picker-menu" data-field={fullWidth}
+          onEscapeKeyDown={(event) => event.stopPropagation()}>
           <Menu.Label>{label}</Menu.Label>
           <Menu.RadioGroup value={value} onValueChange={change}>
-            {items.map(([id, text]) => id?(
-              <Menu.RadioItem value={id} key={id}>
-                {text}
-                <Menu.ItemIndicator>
+            {items.map(([key, text]) => key !== undefined && text !== undefined ? (
+              <Menu.RadioItem value={key} key={key} textValue={text}>
+                <span>{text}</span>
+                <Menu.ItemIndicator className="picker-indicator">
                   <Icon name="check" size={16} />
                 </Menu.ItemIndicator>
               </Menu.RadioItem>
-            ):null)}
+            ) : null)}
           </Menu.RadioGroup>
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
   );
+}
+/** Keep native FormData values separate from the presentation; no form submission on selection. */
+export function FormPicker({ name, defaultValue, items, ...props }: Omit<PickerProps, 'value' | 'change'> & {
+  name: string; defaultValue?: string;
+}) {
+  const [selected, setSelected] = useState(defaultValue ?? items[0]?.[0] ?? '');
+  const value = items.some(([key]) => key === selected) ? selected : (items[0]?.[0] ?? '');
+  return <>
+    <input type="hidden" name={name} value={value} disabled={props.disabled} />
+    <Picker {...props} items={items} fullWidth value={value} change={setSelected} />
+  </>;
 }
 export function Modal({
   title,

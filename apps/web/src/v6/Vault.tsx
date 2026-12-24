@@ -1,13 +1,18 @@
 import type { z } from 'zod';
 import type { V6BackupAction } from '../contracts';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Backup, Snapshot } from './fixtures';
 import { fmt, running, type SampledInstance } from './model';
 import { useOperations } from './Operations';
 import { useToast } from './Overlays';
-import { usePrompt } from './UI';
+import { Modal, SegmentedControl, usePrompt } from './UI';
 import { Icon } from './Icon';
 import { groupWorldRuntime } from './worldRuntime';
+import {
+  canUploadBackup, createDriveBackup, DriveJob, driveStatusText, isActiveDriveJob,
+  uploadDriveBackup, useDriveJobs, useDriveStatus, useRememberDriveJob,
+} from './DriveBackup';
+import './styles/drive-backup.css';
 
 type Props = { s: SampledInstance; data: Snapshot };
 const date = (time: number | string) =>
@@ -39,10 +44,28 @@ export function Vault({ s, data }: Props) {
     toast = useToast(),
     ops = useOperations();
   const [working, lock] = useState(false);
+  const pending = useRef(false);
+  const [selection, select] = useState<{world: string; instance: string} | null>(null);
+  const [destination, chooseDestination] = useState<'local' | 'drive'>('local');
+  const drive = useDriveStatus(!!remote && !!ops.live?.owner && !s.proxy);
+  const jobs = useDriveJobs(remote, !!remote && !!drive.data?.available && !drive.isError && !s.proxy);
+  const rememberJob = useRememberDriveJob();
+  const driveConnected = !!drive.data?.available && drive.data.connected && !drive.isError;
+  const driveAvailable = !!drive.data?.available && !drive.isError;
+  const jobsReady = jobs.isSuccess && !jobs.isError;
+  const activeJobs = jobs.data?.jobs.some(isActiveDriveJob) === true;
+  const wasActive = useRef(false);
+  const refreshDrive = drive.refetch;
+  useEffect(() => {
+    if (wasActive.current && !activeJobs) void refreshDrive();
+    wasActive.current = activeJobs;
+  }, [activeJobs, refreshDrive]);
+  const jobFor = (archive: string) => jobs.data?.jobs.find(job => job.archive === archive);
+  const createSelection = selection?.instance === remote ? selection : null;
   const canWrite=!!ops.live?.writeReady;
   const canCreate=canWrite&&s.state==='offline';
   async function restoreBedrock(archive:Backup){
-    if(working||!canCreate||!ops.live||!s.bedrock)return;
+    if(working||pending.current||!canCreate||!ops.live||!s.bedrock)return;
     const name=await ask({title:'Restore Bedrock world?',detail:`Replace ${archive.world} with ${archive.label||archive.name}. Changes made since this snapshot will be lost.`,accept:'Restore world',input:`Type ${s.name} to confirm`,exactInput:true,danger:true});
     if(!name)return;
     if(name!==s.name){toast({title:'Name does not match',detail:'Nothing was restored.',icon:'warning'});return;}
@@ -54,40 +77,76 @@ export function Vault({ s, data }: Props) {
     finally{lock(false);reload();}
   }
   async function verify(archive:Backup){
-    if(working||!canWrite||!remote)return;
+    if(working||pending.current||!canWrite||!remote||isActiveDriveJob(jobFor(archive.name)))return;
     lock(true);
     try{await request(remote,{operation:'verify',name:archive.name,confirm_name:'',label:''});toast({title:'Backup verified',detail:archive.label||archive.name,icon:'check'});}
     catch(error){toast({title:'Verification failed',detail:error instanceof Error?error.message:'Check the daemon.',icon:'warning'});}
     finally{lock(false);reload();}
   }
-  async function create(world: string) {
-    if (
-      !remote ||
-      working || !canCreate ||
-      !(await ask({
-        title: 'Create VPS snapshot?',
-        detail: remote + ' · ' + world + ' · Stop the server first for a consistent backup.',
-        accept: 'Create snapshot',
-      }))
-    )
-      return;
+  function selectWorld(world: string) {
+    if (!remote || working || pending.current || !canCreate) return;
+    chooseDestination('local');
+    select({world, instance: remote});
+  }
+  async function create(world: string, target: 'local' | 'drive') {
+    if (!remote || working || pending.current || !canCreate || (target === 'drive' && !driveConnected)) return;
+    pending.current = true;
+    select(null);
     lock(true);
     try {
-      await request(remote, { operation: 'create', name: world, confirm_name: '', label: '' });
-      toast({ title: 'VPS snapshot created', detail: world, icon: 'check' });
-    } catch (e) {
+      if (target === 'drive') {
+        const job = await createDriveBackup(remote, world);
+        rememberJob(job);
+        if (!isActiveDriveJob(job)) void drive.refetch();
+        toast({
+          title: 'VPS snapshot created',
+          detail: job.state === 'failed' || job.state === 'interrupted'
+            ? 'The local archive is kept. Review the upload state before retrying.'
+            : 'Drive copy requested. Follow upload progress in the archive list.',
+          icon: 'check',
+        });
+      } else {
+        await request(remote, { operation: 'create', name: world, confirm_name: '', label: '' });
+        toast({ title: 'VPS snapshot created', detail: world, icon: 'check' });
+      }
+    } catch {
       toast({
-        title: 'Snapshot failed',
-        detail: e instanceof Error ? e.message : 'Check the daemon.',
+        title: 'Could not confirm snapshot creation',
+        detail: 'Refresh the local archive list before retrying. If a local snapshot exists, upload that copy instead.',
         icon: 'warning',
       });
+      if (target === 'drive') void jobs.refetch();
     } finally {
+      pending.current = false;
       lock(false);
       reload();
     }
   }
+  async function upload(archive: Backup) {
+    if (!remote || working || pending.current || !canWrite || !driveConnected || !jobsReady ||
+      !canUploadBackup(archive.verified, jobFor(archive.name))) return;
+    pending.current = true;
+    lock(true);
+    try {
+      if (!(await ask({
+        title: 'Copy backup to Google Drive?',
+        detail: `${archive.label || archive.name} · ${drive.data?.folder || 'Configured Drive folder'} · The local archive is kept.`,
+        accept: jobFor(archive.name) ? 'Retry upload' : 'Upload backup',
+      }))) return;
+      const job = await uploadDriveBackup(remote, archive.name);
+      rememberJob(job);
+      if (!isActiveDriveJob(job)) void drive.refetch();
+      toast({ title: 'Drive copy requested', detail: archive.label || archive.name, icon: 'check' });
+    } catch {
+      toast({ title: 'Could not confirm Drive upload', detail: 'Refresh the archive and upload status before trying again. The local backup is kept.', icon: 'warning' });
+      void jobs.refetch();
+    } finally {
+      pending.current = false;
+      lock(false);
+    }
+  }
   async function act(b: Backup, operation: 'clone' | 'rename' | 'delete') {
-    if (working || (remote&&!canWrite)) return;
+    if (working || pending.current || (remote&&!canWrite) || isActiveDriveJob(jobFor(b.name))) return;
     const title = { clone: 'Clone', rename: 'Rename', delete: 'Delete' }[operation];
     const current = b.label || b.name;
     const remove = operation === 'delete';
@@ -172,17 +231,50 @@ export function Vault({ s, data }: Props) {
         <div className="actions">
           <small>{remote ? 'VPS · ' + remote : 'Local preview'}</small>
           {remote && (
-            <button type="button" className="button" disabled={working} onClick={reload}>
+            <button type="button" className="button" disabled={working} onClick={() => {
+              reload();
+              void drive.refetch();
+              if (driveAvailable) void jobs.refetch();
+            }}>
               Refresh
             </button>
           )}
         </div>
       </div>
       {remote&&!canCreate&&<p>{!canWrite?'Reconnect to make changes to backups.':'Stop this instance before creating a backup.'}</p>}
+      {remote && (driveAvailable || drive.isError) && <section className="panel drive-summary">
+        <div className="row">
+          <h3><Icon name="sent" size={17} /> Google Drive</h3>
+          <a className="link" href="#preferences">Manage connection</a>
+        </div>
+        <p>{driveStatusText(drive.data, drive.isError)}{driveConnected && drive.data?.folder && <> · {drive.data.folder}</>}</p>
+        {jobs.isError && <div className="actions"><small role="alert">Could not refresh Drive upload status. Showing the last reported jobs.</small>
+          <button type="button" className="button" onClick={() => void jobs.refetch()}>Retry status</button></div>}
+      </section>}
+      {createSelection && <Modal title="Create VPS snapshot?" dismiss={() => select(null)}>
+        {close => <>
+          <p>{remote} · {createSelection.world} · Stop the server first for a consistent backup.</p>
+          <div className="drive-destination">
+            <h3>Backup destination</h3>
+            {driveConnected ? <SegmentedControl label="Backup destination"
+              options={[['local', 'Local VPS'], ['drive', 'VPS + Google Drive']]} value={destination}
+              change={chooseDestination} /> : <output>Local VPS</output>}
+            <p>{driveConnected && destination === 'drive'
+              ? `Create a local archive, then upload a copy to ${drive.data?.folder || 'the configured Google Drive folder'}.`
+              : destination === 'drive' ? 'The Drive connection is no longer available. Cancel and try again.' : 'Keep the archive in the VPS vault only.'}</p>
+            {driveAvailable && !driveConnected && <a className="link" href="#preferences">Connect Google Drive in preferences</a>}
+          </div>
+          <div className="actions">
+            <button className="button" type="button" onClick={close} data-first>Cancel</button>
+            <button className="primary" type="button" disabled={!canCreate || working || (destination === 'drive' && !driveConnected)}
+              onClick={() => void create(createSelection.world, destination)}>Create snapshot</button>
+          </div>
+        </>}
+      </Modal>}
       {listing && (
         <div className="actions">
           {listing.worlds.map((world) => (
-            <button type="button" key={world} disabled={working||!canCreate} className="button" onClick={() => create(world)}>
+            <button type="button" key={world} disabled={working||!canCreate} className="button" onClick={() => selectWorld(world)}>
               <Icon name="snapshot" size={16} />
               Back up {world}
             </button>
@@ -198,7 +290,9 @@ export function Vault({ s, data }: Props) {
       ) : !items.length ? (
         <p className="panel">No backups yet.</p>
       ) : (
-        items.map((b) => (
+        items.map((b) => {
+          const job = jobFor(b.name);
+          return (
           <article className="panel archive" key={b.name}>
             <div className="row">
               <div className="actions">
@@ -238,12 +332,20 @@ export function Vault({ s, data }: Props) {
                 </div>
               )}
             </dl>
+            {remote && job && <DriveJob job={job} />}
             <div className="actions">
-              {remote&&<button type="button" className="button" onClick={()=>verify(b)} disabled={working||!canWrite}><Icon name="check" size={15}/>Verify</button>}
+              {remote && driveAvailable && driveConnected && (!job || canUploadBackup(b.verified, job)) &&
+                <button type="button" className="button" onClick={() => void upload(b)}
+                  disabled={working || !canWrite || !jobsReady || !canUploadBackup(b.verified, job)}
+                  data-tip={!b.verified ? 'Verify the local archive before uploading' : undefined}>
+                  <Icon name={job ? 'retry' : 'sent'} size={15} />
+                  {job ? 'Retry upload' : 'Upload to Drive'}
+                </button>}
+              {remote&&<button type="button" className="button" onClick={()=>verify(b)} disabled={working||!canWrite||isActiveDriveJob(job)}><Icon name="check" size={15}/>Verify</button>}
               {s.bedrock && remote && <button type="button" className="button danger" disabled={working||!canCreate} onClick={()=>void restoreBedrock(b)}>Restore</button>}
               {(['clone', 'rename', 'delete'] as const).map((op, i) => (
                 <button type="button"
-                  disabled={working||!!remote&&!canWrite}
+                  disabled={working||!!remote&&!canWrite||isActiveDriveJob(job)}
                   className={'button ' + (i === 2 ? 'danger' : '')}
                   key={op}
                   onClick={() => act(b, op)}
@@ -254,7 +356,8 @@ export function Vault({ s, data }: Props) {
               ))}
             </div>
           </article>
-        ))
+          );
+        })
       )}
     </section>
   );

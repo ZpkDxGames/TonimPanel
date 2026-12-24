@@ -41,7 +41,7 @@ def report(name):
     print("PASS", name, flush=True)
 
 
-def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=False, rejected=False):
+def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=False, rejected=False, overlays_only=False):
     binary = Path(os.getenv("QA_BINARY", "apps/daemon/mcpanel")).resolve()
     assert binary.is_file(), "build the native daemon with the embedded production frontend"
     backend_port = port()
@@ -318,6 +318,23 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=Fa
                 expect(page.get_by_role("button", name="Create instance", exact=True)).to_be_disabled()
                 page.get_by_role("radio", name="Java Edition").click()
                 report("unavailable Bedrock runtime leaves Java available and Bedrock creation disabled")
+            if overlays_only:
+                software = page.get_by_role("button", name="Server software, Paper")
+                software.press("Enter")
+                page.get_by_role("menuitemradio", name="Vanilla", exact=True).click()
+                expect(page.locator('input[name="software"]')).to_have_value("vanilla")
+                page.get_by_role("button", name="Server software, Vanilla").press("Enter")
+                page.get_by_role("menuitemradio", name="Paper", exact=True).click()
+                expect(page.locator('input[name="software"]')).to_have_value("paper")
+                binding = page.get_by_role("button", name="Binding, Private (loopback)")
+                binding.click()
+                page.get_by_role("menuitemradio", name="Public", exact=True).click()
+                expect(page.locator('input[name="exposure"]')).to_have_value("public")
+                page.get_by_role("button", name="Binding, Public").press("Enter")
+                page.get_by_role("menuitemradio", name="Private (loopback)", exact=True).click()
+                expect(page.locator('input[name="exposure"]')).to_have_value("private")
+                assert not page.locator('select').count()
+                report("custom form pickers keyboard and pointer update real FormData without submitting")
             for label, value in {
                 "Display name": "Disposable v6 Java", "Instance ID": fixture, "Version": "test",
                 "Minimum RAM (MiB)": "64", "Maximum RAM (MiB)": "256", "Game port": str(port()),
@@ -331,6 +348,13 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=Fa
             assert response.value.status == 201, response.value.status
             page.wait_for_function("(id) => location.hash === '#server/' + id + '/files'", arg=fixture)
             report("Create instance alias and real v6 create form provisioned a disposable fixture")
+            if overlays_only:
+                from verify_v7_overlays import check_overlays
+                check_overlays(page, lab, origin, fixture)
+                assert not external and not js_errors and not csp, (external, js_errors, csp)
+                report("no off-origin requests, page exceptions or CSP violations during overlay checks")
+                browser.close()
+                return
             if rejected:
                 assert not external and not js_errors and not csp, (external, js_errors, csp)
                 browser.close()
@@ -680,6 +704,7 @@ if __name__ == "__main__":
     modes.add_argument("--chat-only", action="store_true", help="check production chat through local HTTPS and disposable bridge peers")
     modes.add_argument("--bedrock-only", action="store_true", help="run two isolated Bedrock process fixtures with Java")
     modes.add_argument("--bedrock-rejected", action="store_true", help="reject a service-owned BDS fixture and create Java")
+    modes.add_argument("--overlays-only", action="store_true", help="test shared pickers, scroll regions and overlay interactions")
     parsed = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="tonimpanel-v6-qa-") as temp:
-        run(Path(temp), parsed.logout_only, parsed.telemetry_only, parsed.chat_only, parsed.bedrock_only, parsed.bedrock_rejected)
+        run(Path(temp), parsed.logout_only, parsed.telemetry_only, parsed.chat_only, parsed.bedrock_only, parsed.bedrock_rejected, parsed.overlays_only)

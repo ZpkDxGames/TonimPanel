@@ -824,8 +824,7 @@ button:disabled {
   display: none;
 }
 @media (forced-colors: active) {
-  .switch-row i,
-  .scroll-thumb {
+  .switch-row i {
     border: 1px solid ButtonText;
   }
   .switch-row i:after {

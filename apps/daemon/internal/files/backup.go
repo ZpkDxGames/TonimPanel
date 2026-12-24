@@ -3,6 +3,7 @@ package files
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -102,9 +103,24 @@ func (j *PathJail) Backups(v *os.File) (Backups, error) {
 	sort.Slice(out.Items, func(i, k int) bool { return out.Items[i].Timestamp > out.Items[k].Timestamp })
 	return out, nil
 }
+
+type archiveContextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r archiveContextReader) Read(b []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(b)
+}
 func digest(f *os.File) (string, uint64, error) {
+	return digestContext(context.Background(), f)
+}
+func digestContext(ctx context.Context, f *os.File) (string, uint64, error) {
 	h := sha256.New()
-	n, e := io.Copy(h, io.LimitReader(f, maxWorld+(1<<30)+1))
+	n, e := io.Copy(h, archiveContextReader{ctx, io.LimitReader(f, maxWorld+(1<<30)+1)})
 	if e != nil || n > maxWorld+(1<<30) {
 		return "", 0, Invalid
 	}
@@ -112,11 +128,14 @@ func digest(f *os.File) (string, uint64, error) {
 	return fmt.Sprintf("%x", h.Sum(nil)), uint64(n), e
 }
 func verified(v *os.File, b Backup) (*os.File, error) {
+	return verifiedContext(context.Background(), v, b)
+}
+func verifiedContext(ctx context.Context, v *os.File, b Backup) (*os.File, error) {
 	f, e := regular(v, b.Name)
 	if e != nil {
 		return nil, e
 	}
-	hash, n, e := digest(f)
+	hash, n, e := digestContext(ctx, f)
 	if e != nil || hash != b.SHA || n != b.Size {
 		f.Close()
 		return nil, Conflict
@@ -347,57 +366,96 @@ func (j *PathJail) restore(b Backup, f *os.File) error {
 	}
 	return unix.Renameat2(fd(j.root), tmp, fd(j.root), b.World, unix.RENAME_EXCHANGE)
 }
+
+// CreateSnapshot produces and verifies exactly one new, immutable archive.
+func (j *PathJail) CreateSnapshot(v *os.File, world string) (Backup, error) {
+	if !job.TryLock() {
+		return Backup{}, Conflict
+	}
+	defer job.Unlock()
+	if !j.world(world) {
+		return Backup{}, Denied
+	}
+	b := Backup{Name: random() + ".tar.zst", World: world, Timestamp: now()}
+	if e := j.pack(v, &b); e != nil {
+		return Backup{}, e
+	}
+	f, e := verified(v, b)
+	if e != nil {
+		unix.Unlinkat(fd(v), b.Name, 0)
+		return Backup{}, e
+	}
+	f.Close()
+	b.Verified = now()
+	data, e := json.Marshal(b)
+	if e == nil {
+		e = save(v, b.Name+".json", data)
+	}
+	if e != nil {
+		unix.Unlinkat(fd(v), b.Name, 0)
+		return Backup{}, e
+	}
+	return b, nil
+}
+
+// VerifiedSnapshot opens the archive by its jailed identifier and checks its
+// recorded digest. The caller owns the returned descriptor.
+func (j *PathJail) VerifiedSnapshot(ctx context.Context, v *os.File, name string) (Backup, *os.File, error) {
+	if !job.TryLock() {
+		return Backup{}, nil, Conflict
+	}
+	defer job.Unlock()
+	b, e := j.record(v, name)
+	if e != nil {
+		return Backup{}, nil, e
+	}
+	if b.Verified == "" {
+		return Backup{}, nil, Conflict
+	}
+	f, e := verifiedContext(ctx, v, b)
+	return b, f, e
+}
+
 func (j *PathJail) Run(v *os.File, a BackupAction, instance string, offline bool) error {
+	if a.Operation == "create" {
+		_, e := j.CreateSnapshot(v, a.Name)
+		return e
+	}
 	if !job.TryLock() {
 		return Conflict
 	}
 	defer job.Unlock()
-	var b Backup
-	if a.Operation == "create" {
-		if !j.world(a.Name) {
+	b, e := j.record(v, a.Name)
+	if e != nil {
+		return e
+	}
+	switch a.Operation {
+	case "delete":
+		if a.Confirm != b.Name {
 			return Denied
 		}
-		b = Backup{Name: random() + ".tar.zst", World: a.Name, Timestamp: now()}
-		if e := j.pack(v, &b); e != nil {
-			return e
-		}
-	} else {
-		var e error
-		b, e = j.record(v, a.Name)
+		f, e := regular(v, b.Name)
 		if e != nil {
 			return e
 		}
-		switch a.Operation {
-		case "delete":
-			if a.Confirm != b.Name {
-				return Denied
-			}
-			f, e := regular(v, b.Name)
-			if e != nil {
-				return e
-			}
-			f.Close()
-			if e = unix.Unlinkat(fd(v), b.Name, 0); e != nil {
-				return e
-			}
-			return unix.Unlinkat(fd(v), b.Name+".json", 0)
-		case "restore":
-			if a.Confirm != instance {
-				return Denied
-			}
-			if !offline {
-				return Conflict
-			}
-		case "verify":
-		default:
-			return Invalid
+		f.Close()
+		if e = unix.Unlinkat(fd(v), b.Name, 0); e != nil {
+			return e
 		}
+		return unix.Unlinkat(fd(v), b.Name+".json", 0)
+	case "restore":
+		if a.Confirm != instance {
+			return Denied
+		}
+		if !offline {
+			return Conflict
+		}
+	case "verify":
+	default:
+		return Invalid
 	}
 	f, e := verified(v, b)
 	if e != nil {
-		if a.Operation == "create" {
-			unix.Unlinkat(fd(v), b.Name, 0)
-		}
 		return e
 	}
 	defer f.Close()
@@ -405,20 +463,13 @@ func (j *PathJail) Run(v *os.File, a BackupAction, instance string, offline bool
 		return j.restore(b, f)
 	}
 	b.Verified = now()
-	var metadata interface{} = b
-	if a.Operation == "verify" {
-		labeled, err := withLabel(v, b)
-		if err != nil {
-			return err
-		}
-		metadata = labeled
+	labeled, e := withLabel(v, b)
+	if e != nil {
+		return e
 	}
-	data, e := json.Marshal(metadata)
+	data, e := json.Marshal(labeled)
 	if e == nil {
 		e = save(v, b.Name+".json", data)
-	}
-	if e != nil && a.Operation == "create" {
-		unix.Unlinkat(fd(v), b.Name, 0)
 	}
 	return e
 }
