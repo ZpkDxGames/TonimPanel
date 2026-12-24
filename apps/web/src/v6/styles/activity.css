@@ -1,0 +1,1041 @@
+.task-view {
+  --pane-height: clamp(540px, calc(100dvh - 304px), 840px);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.task-view .page-head time,
+.tv-summary dt,
+.tv-notice,
+.tv-controls,
+.tv-sort,
+.tv-name,
+.tv-coverage,
+.tv-identity,
+.tv-identity small,
+.tv-audit article {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+}
+.task-view .page-head .button {
+  min-width: 116px;
+}
+.tv-pause {
+  height: 12px;
+  width: 9px;
+  border-inline: 3px solid currentColor;
+}
+.tv-notice {
+  color: var(--warn);
+  background: var(--bg-elevated);
+  border: var(--strong);
+  border-radius: var(--well);
+  padding: var(--sm) var(--gap);
+  margin-bottom: var(--md);
+}
+.tv-notice button {
+  margin-left: auto;
+}
+.tv-summary,
+.tv-list,
+.tv-inspector {
+  background: var(--bg-surface);
+  border: var(--line);
+  border-radius: var(--panel);
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.tv-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr 1fr;
+  padding-block: var(--gap);
+  margin-bottom: var(--gap);
+  min-height: 108px;
+}
+.tv-summary > div {
+  padding-inline: var(--lg);
+}
+.tv-summary > div + div {
+  border-left: var(--strong);
+}
+.tv-summary dt {
+  color: var(--text-secondary);
+}
+.tv-summary dd {
+  font: 550 21px / 1.3 var(--mono);
+  letter-spacing: -0.035em;
+  margin: var(--xs) 0;
+  white-space: nowrap;
+}
+.tv-summary > div:nth-child(3) dd {
+  font-size: clamp(15px, 1.42cqw, 20px);
+  line-height: 27px;
+}
+.tv-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  height: var(--pane-height);
+  gap: var(--gap);
+}
+.tv-list,
+.tv-inspector {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.tv-controls {
+  padding: var(--md);
+  gap: var(--md);
+  border-bottom: var(--line);
+}
+.tv-controls .field {
+  flex: 1;
+  min-width: 120px;
+  margin-left: auto;
+}
+.tv-sort {
+  gap: 0;
+  border: var(--strong);
+  border-radius: var(--control);
+  background: var(--bg-elevated);
+}
+.tv-sort .picker {
+  width: 108px;
+  justify-content: space-between;
+  border: none;
+  background: none;
+}
+.tv-sort > button:last-child {
+  height: 32px;
+  width: 32px;
+  display: grid;
+  place-items: center;
+  border-left: var(--line);
+}
+.tv-sort > button:hover {
+  color: var(--link);
+}
+.tv-desc,
+.tv-asc {
+  display: inline-block;
+  transform: rotate(90deg);
+}
+.tv-asc {
+  transform: rotate(-90deg);
+}
+.tv-scroll {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 40px;
+  scrollbar-width: thin;
+}
+.tv-scroll table {
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  min-width: 806px;
+  table-layout: fixed;
+}
+.tv-col-name {
+  width: 25%;
+}
+.tv-col-cpu {
+  width: 8%;
+}
+.tv-col-ram {
+  width: 11%;
+}
+.tv-col-disk {
+  width: 15%;
+}
+.tv-col-pid {
+  width: 8%;
+}
+.tv-col-uptime {
+  width: 11%;
+}
+.tv-col-threads {
+  width: 10%;
+}
+.tv-col-players {
+  width: 10%;
+}
+.tv-col-restarts {
+  width: 12%;
+}
+.tv-scroll [data-mode="process"] .tv-col-name {
+  width: 20%;
+}
+.tv-scroll th,
+.tv-scroll td {
+  border-bottom: var(--line);
+  padding: 0 var(--sm);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-scroll :is(th, td):first-child {
+  text-align: left;
+  padding-left: var(--md);
+}
+.tv-scroll :is(th, td):last-child {
+  padding-right: var(--gap);
+}
+.tv-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 40px;
+  background: var(--bg-elevated);
+}
+.tv-scroll th button {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  font: var(--label);
+  color: var(--text-secondary);
+}
+.tv-scroll th:first-child button {
+  padding-left: var(--xs);
+}
+.tv-scroll th[aria-sort] button,
+.tv-scroll th button:hover {
+  color: var(--link);
+}
+.tv-scroll td {
+  font: var(--metric);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.tv-scroll tr[data-active] {
+  cursor: pointer;
+}
+.tv-scroll tr[data-child="true"] {
+  background: var(--bg-recessed);
+  color: var(--text-secondary);
+}
+.tv-scroll tr[data-active]:hover {
+  background: var(--bg-hover);
+}
+.tv-scroll tr[data-active="true"] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-surface));
+}
+.tv-scroll tr[data-active="true"] td:first-child {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.tv-name {
+  gap: var(--xs);
+}
+.tv-expand,
+.tv-indent {
+  flex: none;
+  width: 20px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--text-tertiary);
+  border-radius: var(--control);
+}
+.tv-expand:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.tv-expand[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.tv-select {
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+  height: 48px;
+  font: var(--sub);
+  border-radius: var(--xs);
+}
+.tv-select strong,
+.tv-select > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv-select > span {
+  font: var(--label);
+  color: var(--text-secondary);
+  margin-top: var(--xs);
+}
+.tv-select .dot {
+  margin-right: var(--sm);
+  vertical-align: middle;
+}
+.tv-scroll [data-child="true"] .tv-select {
+  padding-left: var(--md);
+  font-size: 13px;
+}
+.tv-scroll .tv-disk small {
+  font: inherit;
+  color: var(--text-tertiary);
+}
+.tv-scroll .tv-disk > div + div {
+  margin-top: var(--xs);
+}
+.tv-missing {
+  color: var(--text-tertiary);
+}
+.tv-coverage {
+  border-top: var(--line);
+  padding: var(--md) var(--gap);
+  color: var(--text-secondary);
+  font: var(--label);
+}
+.tv-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--sm);
+  padding: var(--lg);
+  margin-top: var(--lg);
+  color: var(--text-tertiary);
+}
+.tv-inspector {
+  padding: var(--gap);
+  gap: var(--gap);
+}
+.tv-inspector h2 {
+  font: var(--sub);
+  color: var(--text-secondary);
+}
+.tv-identity {
+  gap: var(--md);
+}
+.tv-identity h3 {
+  font: var(--section);
+  overflow-wrap: anywhere;
+}
+.tv-identity small {
+  margin-top: var(--xs);
+  color: var(--text-secondary);
+}
+.tv-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  background: var(--bg-elevated);
+  border: var(--strong);
+  border-radius: var(--well);
+  color: var(--link);
+}
+.tv-inspector .segments button {
+  padding: 0 var(--xs);
+}
+.task-view .tv-inspector > .button {
+  color: var(--link);
+  flex: none;
+}
+.tv-details {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.tv-details dl > div,
+.tv-resources figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sm);
+  justify-content: space-between;
+  min-height: 27px;
+}
+.tv-details dl + dl {
+  border-top: var(--line);
+  padding-top: var(--md);
+  margin-top: var(--sm);
+}
+.tv-details dt {
+  flex: none;
+}
+.tv-details dd {
+  font-size: 12px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.tv-explain,
+.tv-no-trend {
+  display: block;
+  font: var(--label);
+  color: var(--text-secondary);
+  border-radius: var(--control);
+  background: var(--bg-recessed);
+  padding: var(--md);
+  margin-bottom: var(--sm);
+}
+.tv-resources figure,
+.tv-resources details {
+  margin-top: var(--md);
+}
+.tv-resources figcaption {
+  font: var(--label);
+}
+.tv-resources .plot {
+  min-height: 142px;
+  height: 142px;
+}
+.tv-resources summary {
+  cursor: pointer;
+  color: var(--link);
+}
+.tv-resources details {
+  overflow: auto;
+}
+.tv-resources table {
+  font: var(--metric);
+  font-size: 12px;
+  white-space: nowrap;
+  text-align: right;
+  border-spacing: var(--sm);
+}
+.tv-audit article {
+  align-items: flex-start;
+  padding-block: var(--md);
+  border-bottom: var(--line);
+  overflow-wrap: anywhere;
+}
+.tv-audit article p {
+  margin-block: var(--xs);
+  color: var(--text-secondary);
+}
+.task-view[data-stale="true"] :is(.tv-scroll td, .tv-summary dd) {
+  color: var(--text-secondary);
+}
+.tv-loading .tv-summary > div,
+.tv-loading .tv-inspector::before,
+.tv-loading .tv-list::before {
+  content: "";
+  margin: var(--md);
+  background: var(--bg-elevated);
+  height: 44px;
+  border-radius: var(--control);
+}
+.tv-loading .tv-list::before {
+  box-shadow:
+    0 60px var(--bg-elevated),
+    0 120px var(--bg-elevated),
+    0 180px var(--bg-elevated),
+    0 240px var(--bg-elevated);
+}
+.tv-scroll td.tv-service {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tv-scroll tr[data-active="true"]:hover td {
+  background: none;
+}
+
+/* Modal surfaces are portalled above the workspace and the mobile navigation. */
+.tv-dialog {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(440px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: var(--strong);
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  box-shadow: var(--float);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.tv-dialog::backdrop {
+  background: var(--scrim);
+}
+.tv-dialog-body {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tv-dialog-body > header,
+.tv-inbox-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sm);
+}
+.tv-dialog-body > header {
+  padding: var(--sm) var(--gap);
+  background: var(--bg-elevated);
+  border-bottom: var(--line);
+}
+.tv-dialog .tv-inspector {
+  flex: 1;
+  border-radius: 0;
+  border: 0;
+  min-height: 0;
+  box-shadow: none;
+}
+.tv-dialog .square {
+  width: 40px;
+  height: 40px;
+}
+.tv-dialog :is(.segments button, .button, .link, .field input, select) {
+  min-height: 40px;
+}
+.tv-dialog .field input {
+  font-size: 16px;
+}
+.tv-dialog .tv-inspector > .button {
+  color: var(--link);
+  flex: none;
+}
+.tv-dialog .tv-details {
+  min-height: 0;
+}
+.tv-inbox-toolbar {
+  padding: var(--md) var(--gap) 0;
+  display: grid;
+  gap: var(--sm);
+  border-bottom: var(--line);
+  min-width: 0;
+}
+.tv-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sm);
+}
+.tv-filters select {
+  font: var(--label);
+  padding-inline: var(--sm);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-radius: var(--control);
+  border: var(--strong);
+  min-width: 0;
+}
+.tv-inbox-actions {
+  flex-wrap: wrap;
+}
+.tv-inbox-actions .link:disabled {
+  color: var(--text-tertiary);
+  cursor: default;
+}
+.tv-feed {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.tv-feed article,
+.tv-feed a,
+.tv-event-meta {
+  display: flex;
+  gap: var(--sm);
+  align-items: flex-start;
+}
+.tv-feed article {
+  border-bottom: var(--line);
+  padding: var(--gap);
+}
+.tv-feed article:hover {
+  background: var(--bg-elevated);
+}
+.tv-feed a {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.tv-feed a > div {
+  min-width: 0;
+}
+.tv-dialog .tv-feed p {
+  margin: var(--xs) 0;
+  color: var(--text-secondary);
+}
+.tv-event-meta {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: var(--xs);
+  font: var(--label);
+  color: var(--text-secondary);
+}
+.tv-event-meta > :first-child {
+  border: 1px solid currentColor;
+  border-radius: var(--pill);
+  padding: 0 var(--sm);
+}
+.tv-event-meta .good {
+  color: var(--ink-success);
+}
+.tv-dialog .segments button {
+  padding-inline: var(--xs);
+}
+.tv-dialog .tv-inbox-toolbar {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tv-dialog .tv-inbox-toolbar .segments button {
+  height: auto;
+}
+.tv-dialog .tv-inbox-toolbar .field {
+  min-width: 0;
+}
+.tv-dialog .tv-inbox-toolbar .field input {
+  width: 0;
+}
+.tv-dialog .tv-feed .signal {
+  flex: none;
+}
+.tv-dialog .tv-feed .info {
+  color: var(--link);
+}
+.tv-dialog .tv-feed .warn {
+  color: var(--warn);
+}
+.tv-dialog .tv-explain {
+  overflow-wrap: anywhere;
+}
+.tv-dialog .tv-inspector .tv-identity > div {
+  min-width: 0;
+}
+.tv-dialog .tv-details dl > div {
+  flex-wrap: wrap;
+  gap: var(--xs);
+  padding-bottom: var(--xs);
+}
+.tv-dialog .tv-details dd {
+  min-width: 0;
+  margin-left: auto;
+}
+.tv-dialog .tv-details summary {
+  padding: var(--md) var(--xs);
+}
+.tv-dialog .tv-details :is(summary, svg):focus-visible {
+  outline-offset: -2px;
+}
+:is(.task-view, .tv-dialog) :is(button, a, input, select, summary, svg):focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+:is(.task-view, .tv-dialog) .field:focus-within {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
+}
+:is(.task-view, .tv-dialog) .field input:focus-visible {
+  outline: none;
+}
+.task-view .tv-scroll th button:focus-visible {
+  outline-offset: -2px;
+}
+.tv-resources .plot text {
+  font-size: 12px;
+}
+.tv-details .tv-resources .plot svg:focus-visible {
+  outline-offset: -2px;
+}
+.task-view .tv-scroll td.tv-service {
+  line-height: 1.2;
+}
+.tv-details .tv-resources details table {
+  font-size: 12px;
+}
+.tv-details .tv-resources :is(td, th) {
+  padding: var(--xs);
+}
+.tv-details .tv-resources figure {
+  min-width: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="off"]) .tv-dialog[open] {
+    animation: tv-slide var(--fade) var(--ease);
+  }
+}
+@keyframes tv-slide {
+  from {
+    transform: translateX(100%);
+  }
+}
+:root[data-motion="off"]
+  :is(.task-view, .tv-dialog)
+  :is(.segments, .plot, .button, .square, .link, .trace, .area, .sample-pulse, .tip-dot, button),
+:root[data-motion="off"] :is(.task-view, .tv-dialog) .segments::before,
+:root[data-motion="off"] .tv-dialog::backdrop {
+  animation: none;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-dialog::backdrop {
+    animation: none;
+  }
+}
+@media (max-height: 560px) {
+  .tv-dialog-body {
+    overflow: auto;
+  }
+  .tv-dialog-body .tv-feed,
+  .tv-dialog-body .tv-inspector {
+    overflow: visible;
+    flex: none;
+  }
+  .tv-dialog-body > header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+}
+@container workspace (max-width: 1160px) {
+  .tv-split {
+    grid-template-columns: minmax(0, 1fr) 284px;
+    gap: var(--md);
+  }
+  .tv-summary > div {
+    padding-inline: var(--md);
+  }
+  .tv-summary dd {
+    font-size: 18px;
+  }
+  .tv-inspector {
+    padding: var(--md);
+    gap: var(--md);
+  }
+  .tv-inspector dl > div {
+    flex-wrap: wrap;
+    gap: var(--xs);
+  }
+  .tv-inspector dd {
+    margin-left: auto;
+    min-width: 0;
+  }
+  .tv-controls {
+    gap: var(--sm);
+  }
+}
+@container workspace (max-width: 970px) {
+  .tv-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tv-controls .segments {
+    grid-column: 1 / -1;
+  }
+  .tv-controls .field {
+    min-width: 0;
+    margin: 0;
+  }
+  .tv-controls .picker {
+    width: 94px;
+    padding-inline: var(--sm);
+  }
+  .tv-controls .segments button {
+    padding-inline: var(--xs);
+  }
+  .tv-summary {
+    grid-template-columns: 1fr 1fr 1.5fr 1fr;
+  }
+  .tv-summary > div {
+    padding-inline: var(--sm);
+  }
+}
+@container workspace (max-width: 760px) {
+  .tv-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0;
+  }
+  .tv-summary > div {
+    padding: var(--md);
+    min-width: 0;
+  }
+  .tv-summary > div:nth-child(3) {
+    border-left: 0;
+  }
+  .tv-summary > div:nth-child(n + 3) {
+    border-top: var(--line);
+  }
+  .tv-summary > div:nth-child(3) dd {
+    line-height: 1.3;
+  }
+  .tv-summary dd,
+  .tv-summary > div:nth-child(3) dd {
+    font-size: 16px;
+    letter-spacing: -0.04em;
+  }
+  .tv-summary dt {
+    gap: var(--xs);
+  }
+  .tv-summary > div:nth-child(3) dd {
+    white-space: normal;
+  }
+  .tv-controls .segments button {
+    height: 40px;
+  }
+}
+@media (max-width: 768px) {
+  .task-view .tv-scroll {
+    overscroll-behavior-y: auto;
+  }
+  .task-view .tv-split {
+    grid-template-columns: minmax(0, 1fr);
+    height: clamp(460px, 65dvh, 720px);
+  }
+  .task-view .tv-controls .segments button {
+    height: 40px;
+  }
+  .task-view .tv-controls :is(.field input, .button),
+  .task-view .page-head .button,
+  .task-view .tv-scroll th button,
+  .task-view .tv-empty .link,
+  .task-view .tv-notice button {
+    height: 40px;
+  }
+  .task-view .tv-sort > button:last-child,
+  .task-view .tv-expand {
+    height: 40px;
+    width: 40px;
+  }
+  .task-view .tv-sort .picker {
+    width: 88px;
+  }
+  .task-view .tv-controls .field input {
+    font-size: 16px;
+  }
+  .task-view .tv-scroll table {
+    min-width: 660px;
+  }
+  .task-view .tv-scroll [data-mode="instance"] {
+    min-width: 802px;
+  }
+  .task-view .tv-scroll .tv-col-name {
+    width: 202px;
+  }
+  .task-view .tv-scroll .tv-col-cpu {
+    width: 64px;
+  }
+  .task-view .tv-scroll .tv-col-ram {
+    width: 90px;
+  }
+  .task-view .tv-scroll .tv-col-disk {
+    width: 120px;
+  }
+  .task-view .tv-scroll .tv-col-pid {
+    width: 70px;
+  }
+  .task-view .tv-scroll .tv-col-players {
+    width: 80px;
+  }
+  .task-view .tv-scroll .tv-col-uptime {
+    width: 86px;
+  }
+  .task-view .tv-scroll :is(td, th) {
+    padding-inline: var(--xs);
+  }
+  .task-view .tv-scroll .tv-indent {
+    width: 40px;
+  }
+  .task-view .tv-scroll .tv-select > span {
+    white-space: nowrap;
+  }
+  .task-view .tv-coverage {
+    padding: var(--sm) var(--md);
+  }
+  .task-view .tv-notice {
+    flex-wrap: wrap;
+  }
+}
+@container workspace (max-width: 460px) {
+  .task-view .page-head > div:first-child {
+    display: grid;
+    gap: var(--xs);
+  }
+  .task-view .page-head {
+    gap: var(--sm);
+  }
+  .task-view .tv-controls {
+    padding: var(--sm);
+  }
+  .task-view .tv-summary > div {
+    padding: var(--sm);
+  }
+  .task-view .tv-summary dt .glyph {
+    display: none;
+  }
+  .task-view .tv-summary dd {
+    font-size: 15px;
+  }
+  .task-view .tv-summary small {
+    font-size: 12px;
+  }
+  .task-view .tv-summary > div:nth-child(3) dd {
+    font-size: 13px;
+  }
+  .task-view .tv-scroll .tv-col-name {
+    width: calc(100cqw - 146px);
+  }
+  .task-view .tv-scroll .tv-col-cpu {
+    width: 58px;
+  }
+  .task-view .tv-scroll .tv-col-ram {
+    width: 82px;
+  }
+  .task-view .tv-scroll .tv-col-performance {
+    width: 98px;
+  }
+  .task-view .tv-scroll .tv-col-restarts {
+    width: 92px;
+  }
+  .task-view .tv-scroll table,
+  .task-view .tv-scroll table[data-mode="instance"] {
+    min-width: 100%;
+    width: 100%;
+  }
+  .task-view .tv-scroll .tv-select {
+    font-size: 13px;
+  }
+  .task-view .tv-scroll .tv-select > span {
+    white-space: normal;
+    line-height: 1.1;
+    max-height: 27px;
+  }
+  .task-view .tv-scroll .tv-select .dot {
+    margin-right: var(--xs);
+  }
+  .task-view .tv-scroll .tv-select strong {
+    font-size: 12px;
+  }
+  .task-view .tv-scroll [data-child="true"] .tv-select {
+    padding-left: 0;
+  }
+  .task-view .tv-scroll .tv-name {
+    gap: 0;
+  }
+  .task-view .tv-scroll .tv-name .tv-indent,
+  .task-view .tv-scroll .tv-name .tv-expand {
+    margin-left: calc(-1 * var(--xs));
+  }
+}
+
+/* Keep compact table spacing in sync with the virtual row and header heights. */
+.task-view .tv-scroll th,
+.task-view .tv-scroll [data-stacked="false"] td {
+  padding-block: 0;
+}
+
+/* Contain absolute screen-reader labels inside the scrollport. */
+.task-view .tv-scroll {
+  position: relative;
+}
+.tv-summary dd span {
+  white-space: nowrap;
+}
+.tv-scroll table[data-stacked="true"] {
+  min-width: 0;
+  display: block;
+}
+.tv-scroll [data-stacked="true"] :is(thead, tbody) {
+  display: block;
+}
+.tv-scroll [data-stacked="true"] thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.tv-scroll [data-stacked="true"] colgroup {
+  display: none;
+}
+.tv-scroll [data-stacked="true"] :is(thead tr, tr[data-active]) {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.tv-scroll [data-stacked="true"] tr[data-active] {
+  grid-template-rows: 54px 50px;
+  border-bottom: var(--line);
+}
+.tv-scroll [data-stacked="true"] tr > :is(td, th) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  padding-inline: var(--sm);
+  grid-column: span 3;
+}
+.tv-scroll [data-stacked="true"] tr > td {
+  border-bottom: none;
+}
+.tv-scroll [data-stacked="true"] tr > :first-child {
+  grid-column: span 5;
+  align-items: stretch;
+}
+.tv-scroll [data-stacked="true"] tr > :is(:nth-child(2), :nth-child(3)) {
+  grid-column: span 2;
+  padding-inline: var(--xs);
+}
+.tv-scroll [data-stacked="true"] tr > th:nth-child(n + 5) {
+  display: none;
+}
+.tv-scroll [data-stacked="true"] tr > td:nth-child(n + 5) {
+  background: var(--bg-recessed);
+  align-items: flex-start;
+  white-space: nowrap;
+}
+.tv-scroll [data-stacked="true"] tr > .tv-service {
+  grid-column: span 3;
+  padding-inline: var(--xs);
+}
+.tv-scroll [data-stacked="true"][data-mode="service"] tr > .tv-service {
+  grid-column: span 6;
+}
+.tv-scroll [data-stacked="true"] .tv-service span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.tv-scroll [data-stacked="true"] .tv-performance > div {
+  display: inline;
+}
+.tv-scroll [data-stacked="true"] .tv-performance > div:before {
+  content: " / ";
+}
+.tv-scroll [data-stacked="true"] .tv-performance > div small {
+  font: inherit;
+}
+.tv-scroll [data-stacked="true"] :is(.tv-players, .tv-performance) {
+  display: block;
+  padding-top: var(--sm);
+  text-align: left;
+}
+.tv-scroll [data-stacked="true"] .tv-secondary-label {
+  display: block;
+  font: var(--label);
+  color: var(--text-tertiary);
+}
+.tv-scroll [data-stacked="true"] .tv-name {
+  min-width: 0;
+}
+.tv-scroll [data-stacked="true"] .tv-select > span {
+  font-size: 12px;
+}
+.tv-scroll [data-stacked="true"] tr[data-active="true"] td:nth-child(5) {
+  box-shadow: inset 3px 0 var(--accent);
+}
+@container workspace (max-width: 395px) {
+  .task-view .tv-controls .field {
+    padding-inline: var(--sm);
+  }
+  .task-view .tv-controls .field svg {
+    display: none;
+  }
+  .task-view .tv-controls input::placeholder {
+    font-size: 12px;
+  }
+  .task-view .tv-summary dd span {
+    display: block;
+    white-space: pre-line;
+  }
+  .task-view .tv-summary dd .tv-rate-divider {
+    display: none;
+  }
+}

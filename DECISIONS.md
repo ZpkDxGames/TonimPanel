@@ -157,3 +157,16 @@ Filesystem publication and the SQLite commit cannot form one atomic operation. K
 ## Optional Bedrock pilot observation
 
 The experimental private worker owns one Bedrock world and exports a small, read-only snapshot through a fixed Unix socket with peer UID checks. The existing Fleet presents it separately from locally managed actions and totals. The pilot has no update scheduler. Its offline policy tests require continuous exclusion, a verified checkpoint and an approved forward transition before reopening. See [the pilot guide](docs/v6/BEDROCK_PILOT.md).
+
+
+## Java desired-state startup recovery
+
+Host and daemon restarts recover only registered Java instances with durable running intent through the existing manager. Persist intent before owner-approved power changes, preserve it during daemon shutdown, and use a single staggered validated recovery pass after the server binds. Keep existing process-crash retry and private Bedrock lifecycle separate. See [Java recovery](docs/JAVA_RECOVERY.md).
+
+## v7 Activity — bounded, read-only host task monitor
+
+Retain the Activity navigation entry and icon. The global Activity route now presents a read-only task monitor with Minecraft, system services and observable processes. Move the loaded event history into Notifications while preserving individual instance Events routes, persisted audit records and local inbox read/hidden state.
+
+The daemon samples once for all clients, using bounded procfs observation and fixed, cached systemd metadata. Use PID plus process start ticks as process identity; distinguish observed process RSS, JVM limits, cgroup/container memory and independent Bedrock observations. Unknown, stale and incomplete coverage are explicit. Keep resource history bounded in memory and avoid duplicating managed group rows in process totals. Do not read command lines or introduce process-control endpoints, privileges, schema changes or additional listeners for Activity. Task reads use the existing owner session, exact-origin checks and an independent bounded read rate; passive reads do not extend the session.
+
+The UI consumes the checked REST contracts and displays recent observations without fabricating missing points. The legacy history hash opens Notifications over Overview, while individual instance event routes remain intact. Inbox clearing never mutates persisted audit data.

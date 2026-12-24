@@ -316,8 +316,8 @@ export function Overview({
 				<section className="panel alerts">
 					<div className="row">
 						<h2>Alerts & activity</h2>
-						<a className="link" href="#activity">
-							View all <Icon name="arrow" size={15} />
+						<a className="link" href="#history">
+							Event history <Icon name="arrow" size={15} />
 						</a>
 					</div>
 					{warning && (

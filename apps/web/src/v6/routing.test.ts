@@ -6,7 +6,7 @@ describe('single v6 dashboard entry',()=>{
   ['/','#bedrock','#bedrock'],['/','#bedrock/console','#bedrock/console'],['/','#bedrock/files','#overview'],
   ['/chat','','#chat'],['/','#chat','#chat'],
   ['/preferences','','#preferences'],['/health','','#metrics'],['/history/','','#metrics'],
-  ['/instances','','#fleet'],['/instances/new','','#create'],['/','#health','#metrics'],['/','#history','#activity'],['/instances/survival','','#server/survival'],
+  ['/instances','','#fleet'],['/instances/new','','#create'],['/','#activity','#activity'],['/','#health','#metrics'],['/','#history','#history'],['/instances/survival','','#server/survival'],
   ['/instances/creative-world/settings','','#server/creative-world/settings'],
   ['/instances/lobby/gamerules','','#server/lobby/gamerules'],['/instances/lobby/files','','#server/lobby/files'],
   ['/instances/lobby/mods/','','#server/lobby/mods'],['/console/lobby','','#server/lobby/console'],

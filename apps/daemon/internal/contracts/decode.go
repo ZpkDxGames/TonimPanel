@@ -29,6 +29,10 @@ func Decode(data []byte, target interface{}) error {
 		return err
 	}
 	switch v := target.(type) {
+	case *TaskSnapshot:
+		return validateTaskSnapshot(v)
+	case *TaskHistory:
+		return validateTaskHistory(v)
 	case *PilotStatus:
 		online, max := v.Players.Online, v.Players.Max
 		if v.ID != PilotID || !BedrockVersion.MatchString(v.Version) || v.Updates != "disabled" ||
@@ -145,6 +149,8 @@ func validate(v interface{}, typ reflect.Type, parent, key string) error {
 		}
 		choices := enums[key]
 		switch {
+		case key == "kind" && parent == "TaskRow":
+			choices = "process instance service"
 		case key == "type" && parent == "Rule":
 			choices = "boolean integer"
 		case key == "action" && parent == "Action":

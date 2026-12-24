@@ -1,28 +1,21 @@
 import { createPortal } from 'react-dom';
-import { useEventMenu, useOperations } from './Operations';
-import { useToast } from './Overlays';
+import { useOperations } from './Operations';
+import { Notifications, useToast } from './Overlays';
 import { useEffect, useRef, useState, useLayoutEffect, useCallback, type ReactNode } from 'react';
-import * as Menu from '@radix-ui/react-dropdown-menu';
 import type { Snapshot } from './fixtures';
 import { Icon } from './Icon';
 import { PreviewPortrait } from './PreviewPortrait';
-import { SegmentedControl, Signal } from './UI';
+import { SegmentedControl } from './UI';
 import {
   readInstances,
   running,
   busy,
-  eventTarget,
   loginProfile,
   defaults,
   switches,
   type Selection,
-  ago,
   destinations,
   options,
-  restore,
-  readKey,
-  eventId,
-  save,
   type Prefs,
 } from './model';
 
@@ -536,51 +529,21 @@ function Profile({ prefs, patch, signOut, owner }: Omit<Props, 'children' | 'dat
     </>
   );
 }
-const removedKey = 'orbit-preview-alerts-removed-v1';
-function savedIds(key: string): string[] {
-  const v = restore(key);
-  return Array.isArray(v) ? v.filter((id) => typeof id === 'string') : [];
-}
 export function Tools({ children, data, prefs, patch, signOut, owner }: Props) {
   const searchBox = useRef<HTMLDivElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
-  const [expanded, open] = useState(false),
-    [ids, mark] = useState(() => savedIds(readKey)),
-    [removed, remove] = useState(() => savedIds(removedKey));
-  const toast = useToast();
-  useEffect(() => save(readKey, ids), [ids]);
-  useEffect(() => save(removedKey, removed), [removed]);
-  const inbox = data.events.filter((e) => !removed.includes(eventId(e)));
-  const read = inbox.map(eventId).filter((id) => ids.includes(id));
-  const unread = inbox.length - read.length;
-  function clearRead(keys: string[]) {
-    remove((prev) => [...new Set([...prev, ...keys])].slice(-256));
-    notify(false);
-    toast({
-      title: keys.length === 1 ? 'Notification deleted' : 'Read notifications deleted',
-      detail: 'The event history is unchanged.',
-      icon: 'trash',
-      action: {
-        label: 'Undo',
-        run: () => remove((prev) => prev.filter((id) => !keys.includes(id))),
-      },
-    });
-  }
-  const actions = useEventMenu();
-  const [alerts, notify] = useState(false);
+  const [expanded, open] = useState(false);
   useEffect(() => {
     function hotkey(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         if (!document.querySelector('dialog[open],[role=menu]')) {
-          notify(false);
           open(true);
         }
       }
     }
     function close() {
       open(false);
-      notify(false);
     }
     window.addEventListener('keydown', hotkey);
     window.addEventListener('hashchange', close);
@@ -638,84 +601,7 @@ export function Tools({ children, data, prefs, patch, signOut, owner }: Props) {
           </button>
           {expanded && <Palette data={data} dismiss={dismiss} />}
         </div>
-        <Menu.Root open={alerts} onOpenChange={notify} modal={false}>
-          <Menu.Trigger className="square bell" aria-label={'Notifications, ' + unread + ' unread'}>
-            <Icon name="bell" size={19} />
-            {!!unread && <span className="count">{unread}</span>}
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Content
-              className="glass menu notifications"
-              onCloseAutoFocus={(e) => {
-                if (document.querySelector('.context-pop,.inline-search')) e.preventDefault();
-              }}
-              align="end"
-              sideOffset={12}
-              collisionPadding={10}
-            >
-              <div className="row">
-                <h2>Alerts</h2>
-                <small>{unread} unread</small>
-              </div>
-              <div className="inbox-actions">
-                <Menu.Item
-                  disabled={!unread}
-                  onSelect={(e) => {
-                    e.preventDefault();
-                    mark((prev) => [...new Set([...prev, ...inbox.map(eventId)])].slice(-256));
-                  }}
-                >
-                  Mark all read
-                  <Icon name="check" size={15} />
-                </Menu.Item>
-                {read.length > 0 && (
-                  <Menu.Item onSelect={() => clearRead(read)}>
-                    <Icon name="trash" size={15} />
-                    Delete read
-                  </Menu.Item>
-                )}
-              </div>
-              {!inbox.length && <p className="empty">No notifications</p>}
-              {inbox.map((e) => (
-                <div className="inbox-line" key={eventId(e)}>
-                  <Menu.Item
-                    onContextMenu={(ev) => {
-                      actions(e).onContextMenu(ev);
-                      notify(false);
-                    }}
-                    onKeyDown={(ev) => {
-                      if (ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10')) {
-                        actions(e).onKeyDown(ev);
-                        notify(false);
-                      }
-                    }}
-                    onSelect={() => {
-                      mark((prev) => [...new Set([...prev, eventId(e)])].slice(-256));
-                      location.hash = eventTarget(e.serverId);
-                    }}
-                  >
-                    <Signal event={e} />
-                    <div>
-                      <strong>{e.title}</strong>
-                      <p>{e.message}</p>
-                      <small>{ago(e.at)}</small>
-                    </div>
-                    {!ids.includes(eventId(e)) && <i className="dot info" aria-hidden="true" />}
-                  </Menu.Item>
-                  {ids.includes(eventId(e)) && (
-                    <Menu.Item
-                      aria-label={'Delete notification: ' + e.title}
-                      className="remove-read"
-                      onSelect={() => clearRead([eventId(e)])}
-                    >
-                      <Icon name="trash" size={16} />
-                    </Menu.Item>
-                  )}
-                </div>
-              ))}
-            </Menu.Content>
-          </Menu.Portal>
-        </Menu.Root>
+        <Notifications data={data} />
       </div>
     </>
   );

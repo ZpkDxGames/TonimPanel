@@ -1,3 +1,9 @@
+import { ActivityDialog } from './activity/ActivityDialog';
+import { notifications, filterEvents, initialFilters, notificationTarget, remember, severity } from './activity/notifications';
+import { categories, type Snapshot } from './fixtures';
+import { eventId, restore, readKey, save, ago } from './model';
+import { Signal, SegmentedControl } from './UI';
+import { useEventMenu } from './Operations';
 import {
   createContext,
   useCallback,
@@ -618,4 +624,237 @@ export function SurfaceDepth() {
     };
   }, [motion]);
   return null;
+}
+
+const removedKey = 'orbit-preview-alerts-removed-v1';
+function savedIds(key: string): string[] {
+  const saved = restore(key);
+  return Array.isArray(saved) ? saved.filter((id) => typeof id === 'string') : [];
+}
+
+export function Notifications({ data }: { data: Snapshot }) {
+  const [ids, mark] = useState(() => savedIds(readKey));
+  const [removed, remove] = useState(() => savedIds(removedKey));
+  const [mode, show] = useState<'inbox' | 'history' | null>(() =>
+    location.hash === '#history' ? 'history' : null,
+  );
+  const [filters, set] = useState(initialFilters);
+  const [undo, setUndo] = useState<string[]>([]);
+  const bell = useRef<HTMLButtonElement>(null);
+  const actions = useEventMenu();
+  useEffect(() => save(readKey, ids), [ids]);
+  useEffect(() => save(removedKey, removed), [removed]);
+  useEffect(() => {
+    function route() {
+      set(initialFilters);
+      show(location.hash === '#history' ? 'history' : null);
+    }
+    window.addEventListener('hashchange', route);
+    return () => window.removeEventListener('hashchange', route);
+  }, []);
+  const { unread, readIds, inbox, history } = notifications(data.events, ids, removed);
+  const inHistory = mode === 'history';
+  const filtered = mode ? filterEvents(inHistory ? history : inbox, data.servers, filters) : [];
+  function clear(keys: string[]) {
+    remove((prev) => remember(prev, keys));
+    setUndo(keys);
+  }
+  function close() {
+    show(null);
+    set(initialFilters);
+    if (location.hash === '#history') location.hash = '#overview';
+  }
+  const sources = [['vps', 'VPS'], ...data.servers.map((s) => [s.id, s.name])];
+  return (
+    <>
+      <button
+        type="button"
+        ref={bell}
+        className="square bell"
+        aria-label={`Notifications, ${unread} unread`}
+        aria-haspopup="dialog"
+        aria-expanded={!!mode}
+        onClick={() => show('inbox')}
+      >
+        <Icon name="bell" size={19} />
+        {unread > 0 && <span className="count">{unread}</span>}
+      </button>
+      {mode && (
+        <ActivityDialog title="Notifications" kind="notifications" close={close} origin={bell.current}>
+          <div className="tv-inbox-toolbar">
+            <SegmentedControl
+              label="Notification view"
+              options={[
+                ['inbox', `Inbox (${unread} unread)`],
+                ['history', 'Event history'],
+              ]}
+              value={mode}
+              change={(value) => {
+                show(value);
+                set(initialFilters);
+              }}
+            />
+            <label className="field">
+              <Icon name="search" size={16} />
+              <input
+                type="search"
+                placeholder="Search events…"
+                aria-label="Search events"
+                value={filters.query}
+                onChange={(e) => set({ ...filters, query: e.target.value })}
+              />
+            </label>
+            <div className="tv-filters">
+              <select
+                aria-label="Severity"
+                value={filters.level}
+                onChange={(e) => set({ ...filters, level: e.target.value })}
+              >
+                <option value="all">All severities</option>
+                {Object.entries(severity).map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Source"
+                value={filters.source}
+                onChange={(e) => set({ ...filters, source: e.target.value })}
+              >
+                <option value="all">All sources</option>
+                {sources.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Category"
+                value={filters.category}
+                onChange={(e) => set({ ...filters, category: e.target.value })}
+              >
+                <option value="all">All categories</option>
+                {categories.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+              <select
+                aria-label="Urgency"
+                value={filters.urgency}
+                onChange={(e) => set({ ...filters, urgency: e.target.value })}
+              >
+                <option value="all">All priorities</option>
+                {['High', 'Medium', 'Low'].map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="tv-inbox-actions">
+              <small>
+                {filtered.length} {filtered.length === 1 ? 'event' : 'events'}
+              </small>
+              {inHistory ? (
+                <button type="button" className="link" onClick={() => set(initialFilters)}>
+                  Reset filters
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={!unread}
+                    onClick={() => mark((prev) => remember(prev, inbox.map(eventId)))}
+                  >
+                    Mark all read
+                  </button>
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={!readIds.length}
+                    onClick={() => clear(readIds)}
+                  >
+                    Clear read
+                  </button>
+                </>
+              )}
+            </div>
+            {!!undo.length && (
+              <div className="tv-inbox-actions">
+                <output>Cleared from inbox only</output>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    remove((prev) => prev.filter((id) => !undo.includes(id)));
+                    setUndo([]);
+                  }}
+                >
+                  Undo
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="tv-feed" key={mode}>
+            {!filtered.length && (
+              <div className="tv-empty">
+                <h3>{!inHistory && !inbox.length ? 'No notifications' : 'No matching events'}</h3>
+                {Object.values(filters).some((v) => v && v !== 'all') && (
+                  <button type="button" className="link" onClick={() => set(initialFilters)}>
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            )}
+            {filtered.map((event) => {
+              const id = eventId(event),
+                read = ids.includes(id);
+              const source = sources.find(([key]) => key === event.serverId)?.[1] ?? event.serverId;
+              const date = new Date(event.at);
+              return (
+                <article key={id}>
+                  <a
+                    href={notificationTarget(event.serverId)}
+                    {...actions(event)}
+                    onClick={() => {
+                      mark((prev) => remember(prev, [id]));
+                      show(null);
+                      set(initialFilters);
+                    }}
+                  >
+                    <Signal event={event} />
+                    <div>
+                      <div className="tv-event-meta">
+                        <span className={event.level}>{severity[event.level]}</span>
+                        <span>{source}</span>
+                        {!read && !inHistory && <span className="info">Unread</span>}
+                      </div>
+                      <strong>{event.title}</strong>
+                      <p>{event.message}</p>
+                      <small>
+                        {event.category} · {event.urgency} priority ·{' '}
+                      </small>
+                      <time dateTime={date.toISOString()} data-tip={date.toString()}>
+                        {inHistory ? date.toLocaleString() : ago(event.at)}
+                      </time>
+                    </div>
+                  </a>
+                  {!inHistory && (
+                    <button
+                      type="button"
+                      className="square"
+                      aria-label={`${read ? 'Clear notification' : 'Mark read'} · ${event.title}`}
+                      onClick={() => (read ? clear([id]) : mark((prev) => remember(prev, [id])))}
+                    >
+                      <Icon name={read ? 'trash' : 'check'} size={16} />
+                    </button>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </ActivityDialog>
+      )}
+    </>
+  );
 }

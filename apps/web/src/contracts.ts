@@ -651,7 +651,117 @@ const ApiChatSendRequest = z.object({
 	message: z.string().min(1).max(800),
 }).strict();
 
+// Activity task view: read-only, observed host capacity; group rows are non-additive.
+export const TaskID = z.string().regex(/^(process:[1-9][0-9]{0,9}:[0-9]{1,16}|instance:[a-z0-9][a-z0-9_-]{0,62}|service:[a-z0-9][a-z0-9_.-]{0,62})$/);
+const taskCount = z.number().int().nonnegative().safe();
+const taskNullableCount = taskCount.nullable();
+const taskCPU = z.number().min(0).max(100).nullable();
+const taskMetric = z.number().nonnegative().nullable();
+const taskSafeLabel = z.string().min(1).max(80).regex(/^[\x20-\x7e]+$/).refine((v) => !/[\\/<>]/.test(v));
+const taskInstanceID = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/);
+const taskServiceID = z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,62}$/);
+const taskState = z.enum(["running", "sleeping", "waiting", "stopped", "zombie", "idle", "unknown", "offline", "starting", "online", "degraded", "stopping", "restarting", "crashed", "active", "inactive", "activating", "deactivating", "failed", "reloading", "maintenance"]);
+const taskResourceScope = z.enum(["process", "instance_primary_process", "container", "cgroup", "metadata_only", "unavailable"]);
+const taskReason = z.enum(["first_sample", "io_unavailable", "counter_reset", "partial_metrics", "unavailable", "process_not_visible", "process_not_running", "service_membership_only", "service_metrics_unavailable", "independent_container", "stale_feed"]);
+const taskResources = {
+	cpu_host_percent: taskCPU,
+	rss_bytes: taskNullableCount,
+	memory_bytes: taskNullableCount,
+	read_bps: taskNullableCount,
+	write_bps: taskNullableCount,
+};
+export const TaskRow = z.object({
+	task_id: TaskID,
+	kind: z.enum(["process", "instance", "service"]),
+	label: taskSafeLabel,
+	pid: taskCount.positive().nullable(),
+	start_ticks: taskNullableCount,
+	instance_id: taskInstanceID.nullable(),
+	service_id: taskServiceID.nullable(),
+	parent_id: TaskID.nullable(),
+	state: taskState,
+	...taskResources,
+	memory_limit_bytes: taskNullableCount,
+	threads: taskNullableCount,
+	uptime_seconds: taskNullableCount,
+	restart_count: taskNullableCount,
+	edition: z.enum(["java", "bedrock"]).nullable(),
+	software: z.enum(["vanilla", "paper", "fabric", "neoforge", "velocity", "bds"]).nullable(),
+	version: z.string().nullable(),
+	players_online: taskNullableCount,
+	players_max: taskNullableCount,
+	tps: taskMetric,
+	mspt: taskMetric,
+	latency_ms: taskMetric,
+	observed_at: timestamp.nullable(),
+	resource_scope: taskResourceScope,
+	counts_toward_process_totals: z.boolean(),
+	availability_reason: taskReason.nullable(),
+}).strict().refine((r) =>
+	r.task_id.startsWith(`${r.kind}:`) &&
+	(r.pid === null) === (r.start_ticks === null) &&
+	r.counts_toward_process_totals === (r.kind === "process") &&
+	(r.kind !== "process" || (r.pid !== null && r.resource_scope === "process" && r.task_id === `process:${r.pid}:${r.start_ticks}`)) &&
+	(r.kind !== "instance" || (r.instance_id !== null && r.task_id === `instance:${r.instance_id}` && r.edition !== null)) &&
+	(r.kind !== "service" || (r.service_id !== null && r.task_id === `service:${r.service_id}`)),
+);
+export const TaskHost = z.object({
+	cpu_host_percent: taskCPU,
+	core_count: taskCount,
+	memory_used_bytes: taskNullableCount,
+	memory_total_bytes: taskNullableCount,
+	read_bps: taskNullableCount,
+	write_bps: taskNullableCount,
+}).strict();
+const taskCadence = taskCount.min(2400).max(5000);
+export const ApiVpsTasksLatest = z.object({
+	sampled_at: timestamp.nullable(),
+	sample_interval_ms: taskCadence,
+	visibility_scope: z.literal("observable_proc"),
+	coverage_complete: z.boolean(),
+	enumeration_complete: z.boolean(),
+	truncated_count: taskCount,
+	omitted_count: taskCount,
+	io_unavailable_count: taskCount,
+	stale_age_ms: taskNullableCount,
+	stale: z.boolean(),
+	process_count: taskCount,
+	instance_count: taskCount,
+	service_count: taskCount,
+	services_available: z.boolean(),
+	host: TaskHost,
+	rows: z.array(TaskRow).max(512),
+}).strict().refine((v) => {
+	const ids = new Set(v.rows.map((r) => r.task_id));
+	return ids.size === v.rows.length &&
+		(v.sampled_at === null) === (v.stale_age_ms === null) &&
+		v.rows.every((r) => r.parent_id === null || (ids.has(r.parent_id) && r.parent_id !== r.task_id)) &&
+		v.process_count === v.rows.filter((r) => r.kind === "process").length &&
+		v.instance_count === v.rows.filter((r) => r.kind === "instance").length &&
+		v.service_count === v.rows.filter((r) => r.kind === "service").length;
+});
+export const TaskHistoryPoint = z.object({
+	observed_at: timestamp,
+	pid: taskCount.positive().nullable(),
+	start_ticks: taskNullableCount,
+	...taskResources,
+}).strict().refine((p) => (p.pid === null) === (p.start_ticks === null));
+export const ApiVpsTasksHistory = z.object({
+	task_id: TaskID,
+	sample_interval_ms: taskCadence,
+	window_seconds: z.literal(60),
+	state: z.enum(["tracked", "exited", "not_visible", "unavailable"]),
+	tracking: z.boolean(),
+	stale: z.boolean(),
+	points: z.array(TaskHistoryPoint).max(24),
+}).strict();
+export type TaskRowData = z.infer<typeof TaskRow>;
+export type TaskSnapshotData = z.infer<typeof ApiVpsTasksLatest>;
+export type TaskHistoryData = z.infer<typeof ApiVpsTasksHistory>;
+
 export const fixtures = {
+	api_vps_tasks_latest: ApiVpsTasksLatest,
+	api_vps_tasks_history: ApiVpsTasksHistory,
  api_bedrock_pilot: BedrockPilot,
 	api_chat: ApiChatSnapshot,
 	api_chat_send: ApiChatSendRequest,

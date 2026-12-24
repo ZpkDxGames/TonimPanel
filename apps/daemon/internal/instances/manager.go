@@ -59,6 +59,8 @@ type entry struct {
 	stop                    chan struct{}
 	restart                 bool
 	intentional             bool
+	desiredRunning          bool
+	recoverOnBoot           bool
 	recent                  []time.Time
 }
 type Manager struct {
@@ -70,12 +72,16 @@ type Manager struct {
 	driver            RuntimeDriver
 	items             map[string]*entry
 	closed            bool
+	recoveryStarted   bool
 	termAfter         time.Duration
 }
 
 func New(db *sql.DB, layout *Layout, driver RuntimeDriver) (*Manager, error) {
+	if err := prepareRecovery(db); err != nil {
+		return nil, err
+	}
 	m := &Manager{db: db, layout: layout, driver: driver, items: map[string]*entry{}, termAfter: 30 * time.Second}
-	rows, e := db.Query(`SELECT id,name,edition,software,version,directory,java_path,jar_file,min_ram_mb,max_ram_mb,extra_args,port,exposure,auto_restart,last_crash,directory_dev,directory_ino,mgmt_enabled,coalesce(mgmt_port,0),coalesce(mgmt_secret,''),mgmt_cert FROM instances WHERE directory IS NOT NULL`)
+	rows, e := db.Query(`SELECT id,name,edition,software,version,directory,java_path,jar_file,min_ram_mb,max_ram_mb,extra_args,port,exposure,auto_restart,last_crash,directory_dev,directory_ino,mgmt_enabled,coalesce(mgmt_port,0),coalesce(mgmt_secret,''),mgmt_cert,coalesce((SELECT desired_running FROM instance_recovery WHERE instance_id=instances.id),0) FROM instances WHERE directory IS NOT NULL`)
 	if e != nil {
 		return nil, e
 	}
@@ -84,13 +90,14 @@ func New(db *sql.DB, layout *Layout, driver RuntimeDriver) (*Manager, error) {
 		var c Config
 		var args string
 		var crash sql.NullString
-		if e := rows.Scan(&c.ID, &c.Name, &c.Edition, &c.Software, &c.Version, &c.Directory, &c.JavaPath, &c.JarFile, &c.MinRAMMB, &c.MaxRAMMB, &args, &c.Port, &c.Exposure, &c.AutoRestart, &crash, &c.Device, &c.Inode, &c.enabled, &c.managementPort, &c.secret, &c.cert); e != nil {
+		var desired bool
+		if e := rows.Scan(&c.ID, &c.Name, &c.Edition, &c.Software, &c.Version, &c.Directory, &c.JavaPath, &c.JarFile, &c.MinRAMMB, &c.MaxRAMMB, &args, &c.Port, &c.Exposure, &c.AutoRestart, &crash, &c.Device, &c.Inode, &c.enabled, &c.managementPort, &c.secret, &c.cert, &desired); e != nil {
 			return nil, e
 		}
 		if e := json.Unmarshal([]byte(args), &c.ExtraArgs); e != nil {
 			return nil, e
 		}
-		en := &entry{config: c, status: "offline"}
+		en := &entry{config: c, status: "offline", desiredRunning: desired, recoverOnBoot: desired}
 		if crash.Valid {
 			if e := json.Unmarshal([]byte(crash.String), &en.crash); e != nil {
 				return nil, e
@@ -365,16 +372,37 @@ func (m *Manager) ActionConfirmed(id, action string, confirm bool, countdown int
 		if en.child != nil {
 			err = ErrState
 		} else {
-			en.recent = nil
-			err = m.launch(en)
+			previous := en.desiredRunning
+			if err = m.setDesiredRunning(en, true); err == nil {
+				en.recent = nil
+				err = m.launch(en)
+				if err != nil {
+					err = errors.Join(err, m.setDesiredRunning(en, previous))
+				}
+			}
 		}
 	case en.child == nil:
-		err = ErrState
+		// A deliberate stop may cancel pending startup recovery or a
+		// previously desired process that crashed/failed to start.
+		if action == "stop" && en.config.Edition == "java" && en.desiredRunning {
+			err = m.setDesiredRunning(en, false)
+			if err == nil {
+				en.status = "offline"
+			}
+		} else {
+			err = ErrState
+		}
 	case action == "kill":
 		if !confirm || confirmName != nil && *confirmName != en.config.Name {
 			err = errors.New("explicit kill confirmation required")
 		} else {
-			err = en.child.Signal(syscall.SIGKILL)
+			previous := en.desiredRunning
+			if err = m.setDesiredRunning(en, false); err == nil {
+				err = en.child.Signal(syscall.SIGKILL)
+				if err != nil {
+					err = errors.Join(err, m.setDesiredRunning(en, previous))
+				}
+			}
 			if err == nil {
 				en.stopManagement()
 				en.intentional = true
@@ -386,7 +414,9 @@ func (m *Manager) ActionConfirmed(id, action string, confirm bool, countdown int
 	case en.intentional:
 		err = ErrState
 	default:
-		m.scheduleStop(en, action == "restart", countdown)
+		if err = m.setDesiredRunning(en, action == "restart"); err == nil {
+			m.scheduleStop(en, action == "restart", countdown)
+		}
 	}
 	outcome := "success"
 	if err != nil {
@@ -408,7 +438,7 @@ func (m *Manager) Command(id, text string) error {
 	cmd := strings.TrimSpace(text)
 	if m.closed || en.child == nil || en.status != "online" && en.status != "degraded" || len(cmd) == 0 || len(cmd) > 2048 || strings.IndexFunc(text, func(r rune) bool { return r < 32 || r == 127 }) >= 0 {
 		e = ErrState
-	} else if strings.EqualFold(strings.TrimPrefix(strings.Fields(cmd)[0], "/"), "stop") {
+	} else if powerStopCommand(en.config, cmd) {
 		e = errors.New("use the stop action")
 	} else {
 		e = en.child.Input(cmd)
