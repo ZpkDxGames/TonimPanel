@@ -49,6 +49,7 @@ type Panel struct {
 	mu               sync.Mutex
 	attempts         []time.Time
 	google           *googleAuth
+	drive            *driveService
 	googleAlias      string
 	static           http.Handler
 }
@@ -150,6 +151,17 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(path, "/api/auth/google/") {
 		deadlinePath = "/api/auth/login"
 	}
+	if strings.HasPrefix(path, "/api/drive/") {
+		deadlinePath = "/api/auth/me"
+		if path == "/api/drive/callback" || path == "/api/drive/upload" || path == "/api/drive/create" {
+			deadlinePath = ""
+			ctl := http.NewResponseController(w)
+			ctl.SetReadDeadline(time.Now().Add(30 * time.Minute))
+			ctl.SetWriteDeadline(time.Now().Add(30 * time.Minute))
+			defer ctl.SetReadDeadline(time.Time{})
+			defer ctl.SetWriteDeadline(time.Time{})
+		}
+	}
 	if strings.HasPrefix(path, "/api/auth/sessions") {
 		deadlinePath = "/api/auth/me"
 	}
@@ -191,6 +203,9 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.googleStart(w, r, now, nil)
+		return
+	case path == driveCallback && r.Method == http.MethodGet:
+		p.driveCallback(w, r, now)
 		return
 	case path == googleCallback && r.Method == http.MethodGet:
 		p.googleFinish(w, r, now)
@@ -240,6 +255,18 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch {
+	case path == "/api/drive/status" && r.Method == http.MethodGet:
+		p.driveStatus(w, r)
+	case path == "/api/drive/connect" && r.Method == http.MethodPost:
+		p.driveConnect(w, r, now, c.Value)
+	case path == "/api/drive/disconnect" && r.Method == http.MethodPost:
+		p.driveDisconnect(w, r)
+	case path == "/api/drive/jobs" && r.Method == http.MethodGet:
+		p.driveJobs(w, r)
+	case path == "/api/drive/upload" && r.Method == http.MethodPost:
+		p.driveUpload(w, r, false)
+	case path == "/api/drive/create" && r.Method == http.MethodPost:
+		p.driveUpload(w, r, true)
 	case path == "/api/bedrock/console" && r.Method == http.MethodGet:
 		p.bedrockInspection(w, r, true)
 	case path == "/api/bedrock/telemetry" && r.Method == http.MethodGet:

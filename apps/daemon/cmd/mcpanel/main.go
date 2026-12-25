@@ -121,6 +121,15 @@ func run() error {
 			handler.CPUFootprint = instances.StartCPUFootprintSampler(manager)
 			defer handler.CPUFootprint.Close()
 		}
+		if os.Getenv("PANEL_GOOGLE_DRIVE_ENABLED") == "1" {
+			key, e := configuredDriveKey()
+			if e != nil || handler.ConfigureDrive(key) != nil {
+				fmt.Fprintln(os.Stderr, "Google Drive backups disabled; local backups remain available.")
+			} else {
+				defer handler.CloseDrive()
+			}
+			clear(key)
+		}
 		if feed := os.Getenv("PANEL_BEDROCK_FEED"); feed != "" {
 			var source pilot.Source
 			if handler.Instances != nil {

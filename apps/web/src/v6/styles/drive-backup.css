@@ -1,0 +1,36 @@
+.drive-summary,
+.drive-account,
+.drive-destination,
+.drive-job {
+  display: grid;
+  gap: var(--sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.drive-summary h3 { display: flex; align-items: center; gap: var(--sm); }
+.drive-summary p,
+.drive-account p,
+.drive-destination p,
+.drive-job small { color: var(--text-secondary); margin: 0; }
+.drive-account :is(.row, .actions), .drive-destination + .actions { flex-wrap: wrap; }
+.drive-destination .segments { width: 100%; }
+.drive-destination .segments button { white-space: normal; min-width: 0; }
+.drive-job {
+  margin-block: var(--md);
+  padding-block: var(--sm);
+  border-top: var(--line);
+}
+.drive-job .numeric { font: var(--metric); font-variant-numeric: tabular-nums; }
+.drive-job progress {
+  display: block;
+  width: 100%;
+  height: var(--sm);
+  accent-color: var(--accent);
+  background: var(--bg-recessed);
+  border: 0;
+  border-radius: var(--pill);
+  overflow: hidden;
+}
+.drive-job progress::-webkit-progress-bar { background: var(--bg-recessed); }
+.drive-job progress::-webkit-progress-value { background: var(--accent); }
+.drive-job progress::-moz-progress-bar { background: var(--accent); }

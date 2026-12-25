@@ -1,0 +1,9 @@
+{
+  "instance_id": "example",
+  "archive": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.tar.zst",
+  "state": "uploading",
+  "uploaded_bytes": 262144,
+  "total_bytes": 524288,
+  "error": "",
+  "updated_at": "2026-01-01T12:00:00Z"
+}

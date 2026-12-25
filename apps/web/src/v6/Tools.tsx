@@ -239,8 +239,7 @@ function Profile({ prefs, patch, signOut, owner }: Omit<Props, 'children' | 'dat
     hover.current = window.setTimeout(() => {
       if (
         !parent.current?.matches(':hover, :focus-visible') &&
-        !sub.current?.matches(':hover, :focus-within') &&
-        !document.querySelector('.scroll-thumb:hover')
+        !sub.current?.matches(':hover, :focus-within')
       )
         show((v) => (v === 'settings' ? 'account' : v));
     }, 220);
@@ -306,8 +305,7 @@ function Profile({ prefs, patch, signOut, owner }: Omit<Props, 'children' | 'dat
         e.target instanceof Node &&
         !box.contains(e.target) &&
         !sub.current?.contains(e.target) &&
-        !anchor.contains(e.target) &&
-        !(e.target instanceof Element && e.target.closest('.scroll-thumb'))
+        !anchor.contains(e.target)
       )
         show(null);
     };
@@ -565,8 +563,7 @@ export function Tools({ children, data, prefs, patch, signOut, owner }: Props) {
     function away(e: Event) {
       if (
         e.target instanceof Node &&
-        !searchBox.current?.contains(e.target) &&
-        !(e.target instanceof Element && e.target.closest('.scroll-thumb'))
+        !searchBox.current?.contains(e.target)
       )
         open(false);
     }

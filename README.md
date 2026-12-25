@@ -2,7 +2,7 @@
 
 **A self-hosted control panel for a Minecraft fleet and its Linux host.**
 
-TonimPanel gives one operator a place to watch host and game-server health, supervise instances, work in their consoles, and manage worlds and backups. It targets Ubuntu 24.04 on ARM64, including ARM VPS deployments. The dashboard ships inside the Go daemon: you do not need a separate frontend service or Node.js in production.
+TonimPanel gives one operator a place to watch host and game-server health, supervise instances, work in their consoles, and manage worlds and backups. It targets Ubuntu 24.04 on ARM64, including ARM VPS deployments. The dashboard ships inside the Go daemon: you do not need a separate frontend service or Node.js in production. Shared desktop overlays and dropdowns use the same accessible control system across the workspace.
 
 ## What you can do
 
@@ -11,6 +11,7 @@ TonimPanel gives one operator a place to watch host and game-server health, supe
 | **Overview & Metrics** | See fleet health, CPU and memory pressure, disk and network activity, and historical trends. One CPU capacity bar shows colored host usage and gray idle capacity from the same sample. Unavailable readings are labeled rather than shown as zero. |
 | **Fleet & Console** | Supervise supported Minecraft Java instances (Vanilla, Paper, Fabric, NeoForge), Velocity proxies and optionally Bedrock Dedicated Server instances. Inspect crashes, control processes, and search a virtualized console that retains up to 10,000 lines. |
 | **Players, Files & Worlds** | Use player management on compatible Java servers through the native Minecraft Management Protocol. Work with instance settings, files and JARs; manage world snapshots and perform offline restores. |
+| **Google Drive backups · optional** | Keep verified local world snapshots and, after granting the linked owner’s separate Drive permission, explicitly copy an archive into a private dedicated folder. Upload jobs track bytes and verification; failures preserve the local snapshot. |
 | **Activity · Task View** | Inspect live Minecraft instances, system services and observable processes with searchable, sortable resource readings and short per-task history. Pause the view, expand groups and inspect related events. The monitor is read-only; unavailable counters and incomplete visibility are explicit. |
 | **Notifications & Account** | Review and filter recorded events, mark notifications read or clear the inbox without deleting audit records. Manage signed-in sessions, use a TonimPanel password and authenticator code, or optionally link the one approved Google owner account. |
 | **Dashboard Chat · optional** | With a compatible PlexonChats Paper plugin, read eligible public messages and send chat or announcements to participating servers. Private and restricted channels are excluded. |
@@ -73,5 +74,6 @@ The ARM64 executable is written to `apps/daemon/mcpanel-linux-arm64`. For a nati
 - [Deployment checklist](docs/v6/V6_DEPLOYMENT_REPORT.md) and [rollback procedure](docs/v6/V6_ROLLBACK.md)
 - [Optional Paper adapter and telemetry rollout](docs/v6/TELEMETRY_ROLLOUT.md)
 - [Optional Google sign-in](docs/v6/GOOGLE_SIGN_IN_ROLLOUT.md): linking starts from an authenticated owner session; Google credentials are entered only on Google's site.
+- [Optional Google Drive backup destination](deploy/GOOGLE_DRIVE.md): separately authorize the linked owner and keep local backups intact.
 - [Optional Dashboard Chat bridge](docs/ops/dashboard-chat.md): install the paired PlexonChats plugin separately. The dashboard keeps up to 100 recent items in memory, not a chat archive. A dispatch acknowledgement is not a read receipt.
 - [Engineering decisions](DECISIONS.md) and [repository guardrails](AGENTS.md)

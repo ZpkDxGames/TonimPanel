@@ -65,6 +65,14 @@ func (p *Panel) workspace(w http.ResponseWriter, r *http.Request, id, route stri
 			return
 		}
 	}
+	if mutation == "backups.delete" || mutation == "backups.rename" || mutation == "backups.clone" || mutation == "backups.verify" {
+		release, ok := p.lockDriveArchiveOperation(id, action.Name)
+		if !ok {
+			reject(w, 409)
+			return
+		}
+		defer release()
+	}
 	err = p.Instances.Access(id, mutation, func(ws instances.Workspace) error {
 		if ws.Proxy && (route == "settings" || route == "eula") {
 			return files.Denied

@@ -11,6 +11,12 @@ import (
 
 func TestFixtures(t *testing.T) {
 	for name, target := range map[string]interface{}{
+		"api_drive_status":               &DriveStatus{},
+		"api_drive_job":                  &DriveJob{},
+		"api_drive_jobs":                 &DriveJobs{},
+		"api_drive_upload_request":       &DriveUploadRequest{},
+		"api_drive_create_request":       &DriveCreateRequest{},
+		"api_drive_disconnect_request":   &DriveDisconnectRequest{},
 		"api_vps_tasks_latest":           &TaskSnapshot{},
 		"api_vps_tasks_history":          &TaskHistory{},
 		"api_bedrock_pilot":              &PilotStatus{},

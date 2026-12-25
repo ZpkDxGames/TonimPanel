@@ -1,0 +1,130 @@
+/* One token-driven desktop overlay treatment. Keep browser scrolling itself
+   native so wheel, touch, keyboard, drag and assistive technology keep working. */
+:root {
+  --scroll-thumb: color-mix(in srgb, var(--thumb) 73%, var(--bg-surface));
+  --scroll-size: 8px;
+  --overlay-gap: var(--md);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+/* Older engines without the standard properties still get a themed thumb. */
+@supports not (scrollbar-color: auto) {
+  *::-webkit-scrollbar {
+    width: var(--scroll-size);
+    height: var(--scroll-size);
+  }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb {
+    background: var(--scroll-thumb);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    border-radius: var(--pill);
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--thumb);
+  }
+  *::-webkit-scrollbar-corner { background: transparent; }
+}
+@media (forced-colors: active) {
+  * { scrollbar-color: auto; scrollbar-width: auto; }
+}
+.picker { min-width: 0; }
+.picker-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-field {
+  width: 100%;
+  justify-content: space-between;
+  min-height: 40px;
+  height: auto;
+  padding-block: var(--sm);
+  text-align: left;
+  color: var(--text-primary);
+}
+.picker svg {
+  flex: none;
+  transition: transform var(--move);
+}
+.picker[data-state='open'] > svg { transform: rotate(-90deg); }
+.menu.picker-menu {
+  z-index: 1000;
+  min-width: min(190px, calc(100vw - 24px));
+  width: max-content;
+  max-width: min(440px, calc(100vw - 24px), var(--radix-dropdown-menu-content-available-width));
+  padding: var(--xs);
+  background: var(--overlay);
+  border-radius: var(--well);
+  box-shadow: var(--float);
+  backdrop-filter: none;
+}
+.menu.picker-menu[data-field='true'] {
+  min-width: min(var(--radix-dropdown-menu-trigger-width), calc(100vw - 24px));
+}
+.picker-menu [role='menuitemradio'] {
+  font: var(--label);
+  min-height: 36px;
+  padding: var(--sm) var(--md);
+  gap: var(--sm);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.picker-menu [role='menuitemradio'] > span:first-child { min-width: 0; }
+.picker-menu [data-state='checked'] {
+  background: color-mix(in srgb, var(--accent) 9%, var(--overlay));
+  color: var(--text-primary);
+}
+.picker-menu [data-highlighted] {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  background: var(--bg-hover);
+}
+.picker-indicator { color: var(--link); flex: none; }
+.picker-menu > div:not([role]) {
+  padding: var(--sm) var(--md) var(--xs);
+  color: var(--text-secondary);
+  font: var(--label);
+}
+.context-pop {
+  background: var(--overlay);
+  border-radius: var(--well);
+  padding: var(--xs);
+  animation-duration: var(--fade);
+}
+.context-pop button { min-height: 36px; border-radius: var(--control); }
+.context-pop button:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.context-pop button:disabled { opacity: .55; }
+dialog.glass {
+  background: var(--overlay);
+  backdrop-filter: none;
+  border-radius: var(--panel);
+  box-shadow: var(--float);
+}
+@media (min-width: 768px) and (min-height: 560px) {
+  .tv-dialog {
+    inset: var(--overlay-gap) var(--overlay-gap) var(--overlay-gap) auto;
+    width: min(440px, calc(100vw - 2 * var(--overlay-gap)));
+    max-width: calc(100vw - 2 * var(--overlay-gap));
+    height: calc(100dvh - 2 * var(--overlay-gap));
+    max-height: calc(100dvh - 2 * var(--overlay-gap));
+    border: var(--strong);
+    border-radius: var(--panel);
+    box-shadow: var(--float);
+  }
+}
+@media (max-width: 640px) {
+  dialog.glass.sheet { border-radius: var(--panel) var(--panel) 0 0; }
+  .picker-field, .picker-menu [role='menuitemradio'] { min-height: 44px; }
+  * { scrollbar-width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .picker svg, .context-pop { transition: none; animation: none; }
+}
+:root[data-motion='off'] :is(.picker svg, .context-pop, .picker-menu) {
+  transition: none;
+  animation: none;
+}

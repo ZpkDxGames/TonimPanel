@@ -25,7 +25,6 @@ import {
   Preferences,
   ToastProvider,
   ContextMenu,
-  OverlayScrollbar,
   Tooltip,
 } from './Overlays';
 import { PromptProvider } from './UI';
@@ -43,6 +42,7 @@ import './styles/shell.css';
 import './styles/components.css';
 import './styles/pages.css';
 import './styles/graph-menu.css';
+import './styles/overlays.css';
 
 function Navigation({ page }: { page: string }) {
   const index = destinations.findIndex(([id]) => page === id);
@@ -274,7 +274,6 @@ function App({preview}:{preview?:DemoSource}) {
                 </main>
               </div>
               <SurfaceDepth />
-              <OverlayScrollbar />
               <Tooltip />
             </Operations>
           </ContextMenu>

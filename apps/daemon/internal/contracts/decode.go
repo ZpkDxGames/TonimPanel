@@ -29,6 +29,39 @@ func Decode(data []byte, target interface{}) error {
 		return err
 	}
 	switch v := target.(type) {
+	case *DriveStatus:
+		if v.Connected && !v.Available {
+			return errors.New("invalid Drive status")
+		}
+	case *DriveJob:
+		return v.validate()
+	case *DriveJobs:
+		if v.Jobs == nil || len(v.Jobs) > 1000 {
+			return errors.New("invalid Drive jobs")
+		}
+		seen := make(map[[2]string]bool, len(v.Jobs))
+		for _, j := range v.Jobs {
+			if err := j.validate(); err != nil {
+				return err
+			}
+			key := [2]string{j.InstanceID, j.Archive}
+			if seen[key] {
+				return errors.New("duplicate Drive job")
+			}
+			seen[key] = true
+		}
+	case *DriveUploadRequest:
+		if !InstanceID.MatchString(v.InstanceID) || !DriveArchive.MatchString(v.Archive) {
+			return errors.New("invalid Drive upload request")
+		}
+	case *DriveCreateRequest:
+		if !InstanceID.MatchString(v.InstanceID) || v.World == "" || len(v.World) > 255 || strings.ContainsAny(v.World, "/\\\x00") || v.World == "." || v.World == ".." {
+			return errors.New("invalid Drive create request")
+		}
+	case *DriveDisconnectRequest:
+		if !v.Confirm {
+			return errors.New("Drive disconnect requires confirmation")
+		}
 	case *TaskSnapshot:
 		return validateTaskSnapshot(v)
 	case *TaskHistory:

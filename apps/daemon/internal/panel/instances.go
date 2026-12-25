@@ -112,6 +112,12 @@ func (p *Panel) instances(w http.ResponseWriter, r *http.Request) {
 		if !body(&v) {
 			return
 		}
+		release, ok := p.lockDriveArchiveOperation(id, "")
+		if !ok {
+			reject(w, 409)
+			return
+		}
+		defer release()
 		err = m.Delete(id, v.ConfirmName)
 	case len(parts) == 2 && parts[1] == "action" && r.Method == "POST":
 		var v c.ApiInstanceActionRequest

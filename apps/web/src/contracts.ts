@@ -759,7 +759,45 @@ export type TaskRowData = z.infer<typeof TaskRow>;
 export type TaskSnapshotData = z.infer<typeof ApiVpsTasksLatest>;
 export type TaskHistoryData = z.infer<typeof ApiVpsTasksHistory>;
 
+// Google Drive backup integration: only owner-visible metadata crosses the API.
+const driveInstanceId = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/);
+const driveArchive = z.string().regex(/^[a-f0-9]{32}\.tar\.zst$/);
+const driveBytes = z.number().int().safe().nonnegative().max(17 * 1024 ** 3);
+export const ApiDriveStatus = z.object({
+	available: z.boolean(),
+	connected: z.boolean(),
+	folder: z.string(),
+	message: z.string(),
+}).strict().refine(status => !status.connected || status.available);
+export const ApiDriveJob = z.object({
+	instance_id: driveInstanceId,
+	archive: driveArchive,
+	state: z.enum(["queued", "uploading", "uploaded", "failed", "interrupted"]),
+	uploaded_bytes: driveBytes,
+	total_bytes: driveBytes.positive(),
+	error: z.string(),
+	updated_at: timestamp,
+}).strict().refine(job => job.uploaded_bytes <= job.total_bytes &&
+	(job.state !== "uploaded" || job.uploaded_bytes === job.total_bytes));
+export const ApiDriveJobs = z.object({ jobs: z.array(ApiDriveJob) }).strict();
+export const ApiDriveUploadRequest = z.object({
+	instance_id: driveInstanceId, archive: driveArchive,
+}).strict();
+export const ApiDriveCreateRequest = z.object({
+	instance_id: driveInstanceId, world: z.string().min(1).refine(world =>
+		new TextEncoder().encode(world).length <= 255 && world !== "." && world !== ".." &&
+		!world.includes("/") && !world.includes("\\") && !world.includes("\0")),
+}).strict();
+export const ApiDriveDisconnectRequest = z.object({ confirm: z.literal(true) }).strict();
+export type DriveJobData = z.infer<typeof ApiDriveJob>;
+
 export const fixtures = {
+	api_drive_status: ApiDriveStatus,
+	api_drive_job: ApiDriveJob,
+	api_drive_jobs: ApiDriveJobs,
+	api_drive_upload_request: ApiDriveUploadRequest,
+	api_drive_create_request: ApiDriveCreateRequest,
+	api_drive_disconnect_request: ApiDriveDisconnectRequest,
 	api_vps_tasks_latest: ApiVpsTasksLatest,
 	api_vps_tasks_history: ApiVpsTasksHistory,
  api_bedrock_pilot: BedrockPilot,

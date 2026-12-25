@@ -170,3 +170,30 @@ Retain the Activity navigation entry and icon. The global Activity route now pre
 The daemon samples once for all clients, using bounded procfs observation and fixed, cached systemd metadata. Use PID plus process start ticks as process identity; distinguish observed process RSS, JVM limits, cgroup/container memory and independent Bedrock observations. Unknown, stale and incomplete coverage are explicit. Keep resource history bounded in memory and avoid duplicating managed group rows in process totals. Do not read command lines or introduce process-control endpoints, privileges, schema changes or additional listeners for Activity. Task reads use the existing owner session, exact-origin checks and an independent bounded read rate; passive reads do not extend the session.
 
 The UI consumes the checked REST contracts and displays recent observations without fabricating missing points. The legacy history hash opens Notifications over Overview, while individual instance event routes remain intact. Inbox clearing never mutates persisted audit data.
+
+## v7 desktop overlay refinement
+
+Use the existing Radix menu primitive for selection controls throughout the
+workspace, including inside native modal top layers. Portals inside dialogs
+retain modal focus and inertness; form controls preserve submitted values,
+disabled states, and backend validation. Use theme-aware native scrolling
+rather than a single simulated floating scrollbar that can drift across
+regions. Desktop notification drawers have a floating inset, while narrow
+screens retain edge-to-edge layout. The graph color editor uses local hex and
+RGB controls instead of a system color window. No API, permission, database,
+game-server behavior, or dependencies change.
+
+## v7 optional Google Drive archive copies
+
+Preserve the local vault as authoritative and default. Accept a separately
+consented, least-privilege Drive grant only for the existing linked Google owner,
+bound to the initiating authenticated session and one-use OAuth state. Keep the
+encrypted refresh credential server-side under a separately provisioned key.
+The private app-created folder and generated remote file IDs are pinned; the
+worker verifies the exact archive's byte count, SHA-256, ownership and parent.
+One bounded worker transfers only explicitly requested verified archives. It
+never restarts games, deletes cloud files, widens sharing, or automatically
+replays an interrupted transfer. Local archives survive failure; cloud restore
+and the external Bedrock pilot's snapshot interface are out of scope. Use
+additive optional tables without a schema version change; see the activation
+and rollback guide in `deploy/GOOGLE_DRIVE.md`.
