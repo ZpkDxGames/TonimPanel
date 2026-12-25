@@ -35,7 +35,9 @@ Within 3 seconds of opening any screen, an operator MUST be able to answer:
 
 ## 2. Design Tokens
 
-All colors, radii, shadows, spacing and durations MUST come from CSS variables. No raw hex in components. Chart libraries MUST read the same variables and re-read them on theme change.
+All colors, radii, shadows, spacing and durations MUST come from CSS variables. No raw hex in components. Chart rendering MUST use the same variables and re-read them on theme change.
+
+**V8 approved evolution:** the implementation authority for actual token names and values is the existing `apps/web/src/v6/styles/tokens.css`. The following token reference documents semantic roles, not a second CSS system. Use the shipped equivalents (`--text-primary/secondary/tertiary`, `--good/warn/bad`, `--bg-recessed/elevated`, `--glass-surface`, etc.). Named instance accents identify instances; they do not assert health. The requested disk capacity scheme keeps green/yellow/red on bars/status marks with neutral healthy numeric text. Distinguish 71/85/91 capacity display bands from sustained operational alert thresholds.
 
 ```css
 :root, [data-theme="dark"] {
@@ -129,7 +131,7 @@ All colors, radii, shadows, spacing and durations MUST come from CSS variables. 
 - `--ok`: online, healthy, optimal TPS. `--warn`: load warnings, memory pressure, transitional states. `--crit`: destructive actions, crash, unexpected offline, critical thresholds. `--accent`: active nav, focus, links, neutral telemetry.
 - A server stopped on purpose is `--idle`, not `--crit`.
 - Color MUST NEVER be the only signal. Pair it with text and an icon or shape.
-- Healthy metrics keep `--text-1` values with a small status mark. Do not paint every good number green.
+- Healthy metrics keep the primary text token values with a small status mark. Do not paint every good number green.
 
 ### Health thresholds (define once in config, never inline)
 
@@ -150,7 +152,7 @@ All colors, radii, shadows, spacing and durations MUST come from CSS variables. 
 
 ## 3. Typography and Data Readability
 
-- UI font: **Geist Sans** (fallback Inter, system-ui). Mono: **Geist Mono** (fallback JetBrains Mono, ui-monospace). Self-host with `font-display: swap`.
+- UI font: **Inter / Manrope** (fallback Inter, system-ui). Mono: **JetBrains Mono** (fallback JetBrains Mono, ui-monospace). Self-host with `font-display: swap`.
 - Mono is for IPs, ports, logs, commands, file paths, UUIDs, config keys and hashes. Metric values, headings and buttons use the UI font.
 - Every live or comparable number MUST use:
 ```css
@@ -170,9 +172,9 @@ All colors, radii, shadows, spacing and durations MUST come from CSS variables. 
 - Minimum text size is 12px. Sentence case everywhere; uppercase only for log levels and short acronyms.
 - Value and unit form one unbreakable group (`white-space: nowrap`). Unit is 0.6em in `--text-2`. "1.1 / 4.0 GB" NEVER wraps.
 - Reserve width for the longest expected value (`min-width` in `ch`). Cards MUST NOT resize when digits change.
-- Fixed precision per metric: TPS 1 decimal, MSPT 1, CPU % 0, memory GB 1, network auto-scaled B/s to GB/s with 1.
+- Fixed precision per metric: TPS 1 decimal, MSPT 1, CPU % 1 (host-normalized; values between zero and 0.1% shown as <0.1%), memory GB 1, network auto-scaled B/s to GB/s with 1.
 - State the basis of each percentage: "of 8 cores", "of 4 GB heap". Binary memory units are labeled GiB, decimal units GB.
-- Missing value = `—` with a reason on hover/focus. NEVER show `0` for unknown.
+- Missing value = `—` with a reason on hover/focus; use “Not applicable” only when the metric has no meaning. Preserve reported stale readings with freshness and never show zero, healthy or online as a substitute for unknown.
 - Times: relative for recency ("2 min ago"), absolute in the tooltip with timezone.
 
 ---
@@ -180,14 +182,10 @@ All colors, radii, shadows, spacing and durations MUST come from CSS variables. 
 ## 4. Layout and Visual Hierarchy
 
 ### Shell
-- **Sidebar:** 248px expanded, 68px collapsed, persisted. Groups:
-  - *Infrastructure:* Overview, Nodes, Instances
-  - *Current instance* (only when one is selected): Dashboard, Console, Players, Worlds, Backups, Mods/Plugins, Settings
-  - *System:* Activity, Preferences
-- Active item: `--accent-soft` fill, `--text-1`, 2px accent bar. Icons from ONE set, 18px, same stroke. Collapsed items have tooltips and accessible names.
-- **Bottom host pill:** node name, status dot, CPU %, RAM %, data freshness. Click opens node telemetry. It is real data, never a static "System Online".
-- **Top bar:** 56px, sticky. Left: breadcrumb with node and instance switchers. Center: global search / command trigger showing `Ctrl K` or `⌘K`. Right: quick actions, notifications, theme, account.
-- **Page:** max-width 1600px, gutters `--s-8`, card gap `--s-4`, section gap `--s-8`. The console page is full width and full remaining height.
+- The accepted v6/v7 shell uses a 60px sticky top bar: owner profile at left, centered tab navigation by default, search/notifications at right. Optional persisted expanded (220px) and compact (64px) sidebar modes remain available; no permanent bottom host pill or footer. Mobile uses a floating bottom dock with safe-area clearance.
+- Keep a single active marker, local SVG icons and accessible names; command navigation and notifications remain reachable. Preserve the approved profile identity.
+- **Page:** current shared content cap is 1320px; V8.2 targets up to 1600px on wide screens with responsive gutters and the existing compact-density preference. Do not create per-page width jumps.
+- Console uses available width and height within the same workspace.
 
 ### Bento grid
 - 12 columns. One dominant region per screen, visibly larger than its neighbors.
@@ -208,9 +206,9 @@ All colors, radii, shadows, spacing and durations MUST come from CSS variables. 
 ### Responsive
 | Width | Behavior |
 |---|---|
-| ≥ 1280 | Full grid, expanded sidebar |
-| 1024–1279 | Collapsed sidebar; 8/4 pairs stack; KPIs 4-up only if values fit |
-| 640–1023 | Sidebar becomes drawer; KPIs 2-up; charts full width |
+| ≥ 1280 | Full grid; respect chosen top bar or sidebar |
+| 1024–1279 | Compact navigation where needed; stack pairs when needed; KPIs fit without overflow |
+| 640–1023 | Compact top navigation; KPIs 2-up; charts full width |
 | < 640 | KPIs 2-up (1-up below 360); power controls in sticky bottom bar; tables become row cards |
 
 - Use container queries for card internals.
@@ -235,14 +233,14 @@ Every chart MUST answer a named operational question. If it cannot, delete it.
 
 - **Sparkline:** 40–56px high, 2px line, area gradient from 24% to 0% of series color, dot on latest point, last 15 min. Include a text delta ("+3 in 15 min").
 - **Donut:** 96–128px, stroke 10px, rounded cap, track `--line-default`, value centered, used/total below. Color changes only at thresholds.
-- **Time series:** minimum 240px high; ranges 15m / 1h / 6h / 24h / 7d; 3–5 gridlines; labeled units; percent axis fixed 0–100; bytes axis starts at 0; TPS axis includes 0–20; MSPT shows a dashed 50 ms budget line.
+- **Time series:** minimum 240px high; ranges 15m / 1h / 6h / 24h / 7d; 3–5 gridlines; labeled units; percent axis defaults to full 0–100; approved optional explicitly labelled zoomed axis may be implemented in V8.4, with scale reset and thresholds never concealed; bytes axis starts at 0; TPS axis includes 0–20; MSPT shows a dashed 50 ms budget line.
 - **Network:** ingress and egress as two series, same unit, same scale, labeled.
 - **Tooltip:** shared vertical crosshair, timestamp, every series value with unit. Keyboard reachable.
 - **Legend:** visible for 2+ series; click toggles; add dash patterns when lines could be confused.
 - **Gaps:** missing samples break the line. NEVER interpolate across an outage. Shade restarts and crashes with a labeled marker.
 - **Truth:** label averages, peaks and bucket size. Downsampling MUST preserve min and max so spikes survive.
 - **Updates:** buffer samples; redraw at most once per second (sparklines every 2 s). Update in place. Do not replay entry animations. Freeze tooltip position while the user inspects.
-- **Performance:** reuse the project's chart library. If none, use uPlot for dense live series or ECharts for rich composed charts, and SVG for sparklines and donuts. Pause rendering in hidden tabs.
+- **Performance:** preserve the shipped SVG charts and existing chart math, no new dependencies. Pause rendering in hidden tabs.
 - **Idle and new states are designed, not blank:** keep the frame and faint grid, center a plain explanation and the next action ("Server is stopped. Start it to collect TPS."). Show stored history if it exists. A flat zero line for missing data is forbidden.
 - **Accessibility:** each chart has a title, a one-line text summary and a "View as table" option.
 

@@ -28,7 +28,7 @@ function Palette({ data, dismiss }: { data: Snapshot; dismiss: () => void }) {
   }, []);
   const ops = useOperations();
   const commands = readInstances(data).flatMap((s) => {
-    if (busy(s)) return [];
+    if (busy(s) || (ops.live && !ops.live.writeReady)) return [];
     const power = running(s) ? (['Stop', 'Restart', 'Kill task'] as const) : (['Start'] as const);
     return [
       ...power.map((op) => ({

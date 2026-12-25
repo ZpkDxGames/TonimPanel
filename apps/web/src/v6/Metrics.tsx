@@ -2,6 +2,8 @@ import { diskUsageBand, diskUsageLabel, formatRate, usageBand } from "./telemetr
 import { useQuery } from "@tanstack/react-query";
 import { request } from "../api/request";
 import { useOperations } from "./Operations";
+import { useBedrockRuntime } from "./BedrockRuntime";
+import { cpuText, measured, measuredSum } from "./data-trust";
 import { alignedCpuFootprint, cpuIdlePercent, CpuFootprint, CPU_FOOTPRINT_MAX_AGE_MS } from "./cpuFootprint";
 import { useEffect, useState, type ReactNode } from "react";
 import { useGraph, usePrefs } from "./Overlays";
@@ -9,6 +11,7 @@ import { TelemetryChart } from "./TelemetryChart";
 import {
 	Traffic,
 	PageHeader,
+	CompactMetric,
 	Bar,
 	Readout,
 	instanceRole,
@@ -16,7 +19,7 @@ import {
 	tone,
 } from "./UI";
 import { Icon } from "./Icon";
-import { clock, fmt, type Workspace } from "./model";
+import { clock, fmt, running, type Workspace } from "./model";
 import {
 	CAPACITY,
 	WINDOWS,
@@ -94,77 +97,63 @@ export function chartWindow(points: ChartPoint[]): ChartPoint[] {
 	if (last) result.push(last);
 	return result;
 }
-function CpuCapacity({ used }: { used: number | null }) {
+function CpuCapacity({ used, aligned, privatePilot }: { used: number | null; aligned?: ReturnType<typeof alignedCpuFootprint>; privatePilot: boolean }) {
 	const idle = cpuIdlePercent(used);
 	const known = used !== null && idle !== null;
 	return (
 		<section>
 			<div className="row">
-				<h3>CPU capacity used</h3>
-				<b>{fmt(known ? used : null, "%", 1)}</b>
+				<h3>CPU capacity used · host total</h3>
+				<b>{cpuText(known ? used : null)}</b>
 			</div>
 			<div className="stack cpu-capacity-track" data-usage={known ? usageBand(used) : "normal"} style={tone("accent")} aria-hidden="true">
 				{known && <i style={{ width: `${used}%` }} />}
 			</div>
 			<div className="legend">
-				<div><small>Used</small><b>{fmt(known ? used : null, "%", 1)}</b></div>
-				<div><small>Idle</small><b>{fmt(idle, "%", 1)}</b></div>
+				<div><small>Used</small><b>{cpuText(known ? used : null)}</b></div>
+				<div><small>Idle</small><b>{cpuText(idle)}</b></div>
 			</div>
 			{!known && <p>Awaiting a current host CPU sample.</p>}
+            {aligned?.complete && aligned.host != null && aligned.untracked != null
+              ? <p>Same {aligned.windowSeconds.toFixed(1)} s window (rounded): managed {cpuText(aligned.host - aligned.untracked)} + other host activity {cpuText(aligned.untracked)} ≈ host {cpuText(aligned.host)}.{privatePilot && " Other activity includes the independent pilot; its own sample is not reconciled here."}</p>
+              : known && <p>Managed CPU reconciliation is unavailable for this sample.</p>}
 		</section>
 	);
 }
 
-function MemoryFootprint({ all, data }: Workspace) {
-	const demo = import.meta.env.DEV && !data.authoritative;
-	const sample = demo ? hostWindow(data, WINDOWS[0]).at(-1) : data.hostData?.rows.at(-1);
-	const used = sample?.memory ?? null;
-	const unit = " GiB";
-	const segments = all.map((s) => ({
-		id: s.id,
-		role: instanceRole(s),
-		name: s.name,
-		value: s.memory,
-	}));
-	const knownTotal = segments.reduce((sum, item) => sum + (item.value ?? 0), 0);
-	const overlap = used !== null && knownTotal > used;
-	const split = used !== null && !overlap && segments.every(({ value }) => value !== null);
-	segments.push({
-		id: "other",
-		role: "other",
-		name: "Untracked",
-		value: split && used !== null ? Math.max(0, used - knownTotal) : null,
-	});
-	return (
-		<section>
-			<div className="row">
-				<h3>Memory in use</h3>
-				<b>{fmt(used, unit, 1)}</b>
-			</div>
-			<div className="stack">
-				{split &&
-					segments.map(({ id, role, name, value }) => (
-						<i
-							key={role === "other" ? "untracked-remainder" : `instance-${id}`}
-							data-tip={`${name} · ${fmt(value, unit, 1)}`}
-							style={{
-								...tone(role),
-								width: `${((value ?? 0) / Math.max(used ?? 0, 0.01)) * 100}%`,
-							}}
-						/>
-					))}
-			</div>
-			{!split && <p>{overlap ? "Instance readings exceed host usage; no remainder shown." : "Complete split unavailable."}</p>}
-			<div className="legend">
-				{segments.map(({ id, role, name, value }) => (
-					<div key={role === "other" ? "untracked-remainder" : `instance-${id}`} data-tip={`${name} · ${fmt(value, unit, 1)}`} style={tone(role)}>
-						<small><i className="dot" />{name}</small>
-						<b>{fmt(value, unit, 1)}</b>
-					</div>
-				))}
-			</div>
-		</section>
-	);
+function MemoryFootprint({ all, data, pilot }: Workspace) {
+    const demo = import.meta.env.DEV && !data.authoritative;
+    const host = demo ? hostWindow(data, WINDOWS[0]).at(-1) : data.hostData?.rows.at(-1);
+    const used = data.hostData?.stale ? null : host?.memory ?? null;
+    const independent = !!pilot && !all.some(s => s.id === "tonimbedrock");
+    const { sample: container } = useBedrockRuntime(independent);
+    const segments = all.map(s => ({
+        id: s.id, name: s.name, role: instanceRole(s),
+        value: s.telemetryStale || !running(s) ? null : s.memory,
+    }));
+    const active = all.filter(running);
+    const total = measuredSum(active.map(s => s.telemetryStale ? null : s.memory));
+    const known = segments.filter(item => measured(item.value));
+    const pilotMemory = independent && measured(container?.memory_bytes) ? container.memory_bytes / 2 ** 30 : null;
+    return (
+        <section>
+            <div className="row"><h3>Memory in use · host total</h3><b><CompactMetric value={used} unit=" GiB" digits={1} reason="Current host memory sample unavailable"/></b></div>
+            <div className="row metric-scope-detail"><small>Managed process RSS · {known.length}/{all.length} reporting</small><b><CompactMetric value={total} unit=" GiB" digits={1} reason="Complete managed process RSS subtotal unavailable"/></b></div>
+            <div className="stack" role="img" aria-label="Composition of reported managed process RSS only">
+                {total != null && total > 0 && known.map(({id,role,name,value}) => (
+                    <i key={id} data-tip={`${name} · ${fmt(value, " GiB", 1)} RSS`} style={{...tone(role), width: `${(value ?? 0) / total * 100}%`}}/>
+                ))}
+            </div>
+            <div className="legend">
+                {segments.map(({id,role,name,value}) => (
+                    <div key={id} style={tone(role)}><small><i className="dot"/>{name} · RSS</small><b><CompactMetric value={value} unit=" GiB" digits={1} reason="No current running process RSS sample"/></b></div>
+                ))}
+                {independent && <div style={tone("other")}><small><i className="dot"/>Private pilot · container RAM</small><b><CompactMetric value={pilotMemory} unit=" GiB" digits={1} reason="Independent container sample unavailable"/></b></div>}
+            </div>
+            {total == null && <p>Complete managed RSS subtotal unavailable.</p>}
+            <p>Host used RAM = total minus available. RSS can overlap shared pages and exceed host used RAM. Container accounting is separate; exact other-process memory is not collected.</p>
+        </section>
+    );
 }
 function Trend({
 	kind,
@@ -233,7 +222,7 @@ function Trend({
 		</article>
 	);
 }
-export function Metrics({ data, all }: Workspace) {
+export function Metrics({ data, all, pilot, scopeLabel }: Workspace) {
 	const { cadence } = usePrefs();
 	const { live } = useOperations();
 	const cpuFootprint = useQuery({
@@ -252,7 +241,7 @@ export function Metrics({ data, all }: Workspace) {
 		const timer = setTimeout(() => markCpuExpired((value) => value + 1), expiresIn + 20);
 		return () => clearTimeout(timer);
 	}, [cpuFootprint.data?.sampled_at]);
-	const alignedCpu = alignedCpuFootprint(cpuFootprint.isError || !live?.owner ? undefined : cpuFootprint.data, all.map(({ id }) => id), Date.now());
+	const alignedCpu = alignedCpuFootprint(cpuFootprint.isError || !live?.owner || data.hostData?.stale ? undefined : cpuFootprint.data, all.map(({ id }) => id), Date.now());
 	const [range, setRange] = useState("1min");
 	const [compute, cpu] = useState<"cpu" | "load">("cpu"),
 		[network, traffic] = useState<"networkRx" | "networkTx">("networkRx"),
@@ -291,7 +280,7 @@ export function Metrics({ data, all }: Workspace) {
 		<>
 			<PageHeader
 				title="Metrics"
-				subtitle="Host compute, memory, storage & traffic"
+				subtitle={scopeLabel ?? "Host compute, memory, storage & traffic"}
 			>
 				<span className="live">
 					<Icon name="layers" size={15} />
@@ -311,11 +300,11 @@ export function Metrics({ data, all }: Workspace) {
 			</PageHeader>
 			<section className="panel snapshot">
 				<div className="row">
-					<h2>Host snapshot</h2>
+					<h2>Host snapshot · latest sample</h2>
 					<time>{now ? clock(now.at) : "—"}</time>
 				</div>
 				<div className="gauges">
-					<Readout label="CPU utilization" band={usageBand(cpuUsage)}>
+					<Readout label="Host CPU capacity" band={usageBand(cpuUsage)}>
 						{fmt(cpuUsage, "%", 1)}
 						{cpuUsage !== null && <Bar value={cpuUsage} limit={100} />}
 						<small>
@@ -323,14 +312,14 @@ export function Metrics({ data, all }: Workspace) {
 							{fmt(telemetry?.vcpus ?? null)} vCPUs
 						</small>
 					</Readout>
-					<Readout label="RAM in use" band={usageBand(memory, ramGiB ?? 0)}>
+					<Readout label="Host RAM in use" band={usageBand(memory, ramGiB ?? 0)}>
 						{fmt(memory, " GiB", 1)}
 						{memory !== null && ramGiB !== null && (
 							<Bar value={memory} limit={ramGiB} />
 						)}
 						<small>Capacity {fmt(ramGiB, " GiB", 1)}</small>
 					</Readout>
-					<Readout label="Root disk" diskBand={rootDiskBand}>
+					<Readout label="Host root disk" diskBand={rootDiskBand}>
 						{rootDiskBand === 'unavailable' ? 'Not available' : fmt(diskUsage, "%", 1)}
 						{diskUsage !== null && rootDiskBand !== 'unavailable' && <Bar value={diskUsage} limit={100} />}
 						<small>
@@ -338,7 +327,7 @@ export function Metrics({ data, all }: Workspace) {
 							{fmt(diskGiB, " GiB", 1)}
 						</small>
 					</Readout>
-					<Readout label="Network traffic">
+					<Readout label="Host network traffic">
 						<Traffic
 							received={now?.networkRx ?? null}
 							sent={now?.networkTx ?? null}
@@ -355,11 +344,11 @@ export function Metrics({ data, all }: Workspace) {
 			<section className="panel footprint">
 				<h2>Instance resource footprint</h2>
 				<div className="pair">
-					<CpuCapacity used={demo ? hostWindow(data, WINDOWS[0]).at(-1)?.cpu ?? null : alignedCpu?.host ?? null} />
-					<MemoryFootprint data={data} all={all} />
+					<CpuCapacity used={demo ? hostWindow(data, WINDOWS[0]).at(-1)?.cpu ?? null : alignedCpu?.host ?? null} aligned={alignedCpu} privatePilot={!!pilot && !all.some(s => s.id === "tonimbedrock")} />
+					<MemoryFootprint data={data} all={all} pilot={pilot} />
 				</div>
 				<p>
-					CPU shows total host usage and idle capacity. Untracked memory includes other host processes.
+					CPU is total host capacity (used + idle). Memory sources have different accounting bases.
 				</p>
 			</section>
 			<div className="section row">

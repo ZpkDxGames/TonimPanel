@@ -34,7 +34,7 @@ function cell(key: Column, row: Task, stacked: boolean) {
   }
   switch (key) {
     case 'cpu':
-      return metric(percent(row.cpu_host_percent));
+      return metric(percent(row.cpu_host_percent), "Share of total host CPU capacity");
     case 'ram':
       return metric(bytes(memory(row)), memoryLabel(row));
     case 'disk':

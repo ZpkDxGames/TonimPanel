@@ -7,12 +7,13 @@ import { clock } from './model';
 
 const gib = (bytes?: number | null) => bytes == null ? null : bytes / 2 ** 30;
 
-export function useBedrockRuntime() {
+export function useBedrockRuntime(enabled = true) {
   const [, expire] = useState(0);
   const telemetry = useQuery({
     queryKey: ['v6', 'bedrock', 'telemetry'],
     queryFn: async ({ signal }) => BedrockTelemetry.parse(await request('/api/bedrock/telemetry', { signal, cache: 'no-store' })),
-    refetchInterval: 5000,
+    enabled,
+    refetchInterval: enabled ? 5000 : false,
     gcTime: 0,
   });
   useEffect(() => {
@@ -21,7 +22,7 @@ export function useBedrockRuntime() {
     const timer = setTimeout(() => expire((revision) => revision + 1), delay + 25);
     return () => clearTimeout(timer);
   }, [telemetry.data?.sampled_at]);
-  const sample = currentBedrockTelemetry(telemetry.isError ? undefined : telemetry.data, Date.now());
+  const sample = currentBedrockTelemetry(!enabled || telemetry.isError ? undefined : telemetry.data, Date.now());
   return {telemetry, sample};
 }
 

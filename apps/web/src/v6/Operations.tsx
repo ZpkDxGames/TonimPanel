@@ -30,7 +30,8 @@ import { usePrompt } from './UI';
 type Power = 'Kill task' | 'Start' | 'Stop' | 'Restart' | 'Delete';
 type Frame = { at: number; servers: SampledInstance[] };
 function frame(data: Snapshot, at: number): Frame {
-  return { at, servers: readInstances({ ...data, updatedAt: at }) };
+  return { at, servers: readInstances({ ...data, updatedAt: at }).map(s =>
+    s.telemetryStale ? {...s, cpu:null, memory:null, tps:null, mspt:null, ping:null, players:null} : s) };
 }
 type Services = {
   live?:ReturnType<typeof useLiveWorkspace>;
@@ -153,8 +154,10 @@ export function Operations({
     );
   }
   const requests=useRef(new Set<string>());
+  const currentLive = useRef(live);
+  useEffect(() => { currentLive.current = live; }, [live]);
   const submit=async(key:string,label:string,send:()=>Promise<void>)=>{
-    if(!live?.writeReady){toast({title:'Action unavailable',detail:'Reconnect to the daemon before retrying.',icon:'warning'});return;}
+    if(!currentLive.current?.writeReady){toast({title:'Action unavailable',detail:'Reconnect to the daemon before retrying.',icon:'warning'});return;}
     if(requests.current.has(key))return;
     requests.current.add(key);
     try {await send();toast({title:label,detail:'Accepted by the daemon. Watch the instance for its reported state.'});}
@@ -174,16 +177,22 @@ export function Operations({
       if(s.runtimeIssue&&(op==='Start'||op==='Restart')){toast({title:'Runtime unavailable',detail:'Check the Bedrock release and UDP ports on the VPS.',icon:'warning'});return;}
       if(busy(s)||!live.writeReady){toast({title:'Action unavailable',detail:'Wait for the instance and daemon to be ready.',icon:'warning'});return;}
       const action=op==='Kill task'?'kill':op==='Start'?'start':op==='Stop'?'stop':'restart';
+      let countdownSeconds = 0;
       if(action!=='start'){
+        const count = s.telemetryStale || s.players == null ? 'Player count unavailable.' :
+          `${s.players} ${s.proxy ? 'players advertised by proxy' : 'players reported online'}.`;
         const consent=await ask({title:(action==='kill'?'Force kill':op)+' '+s.name+'?',
-          detail:action==='kill'?'This bypasses graceful shutdown and may lose unsaved world data. Enter the exact instance name to confirm.':s.bedrock?`This changes the live Bedrock process. ${s.players==null?'Player count unavailable.':s.players+' players advertised.'}`:'This changes the live Minecraft process.',
-          accept:action==='kill'?'Force kill':op,danger:true,...(action==='kill'?{input:'Exact instance name',exactInput:true}:{})});
+          detail:action==='kill'?`This bypasses graceful shutdown and may lose unsaved world data. ${count}`:`This changes the live Minecraft process. ${count}`,
+          accept:action==='kill'?'Force kill':op,danger:true,
+          ...(action==='kill'?{input:'Exact instance name',exactInput:true,holdName:s.name}:
+          {countdown:!s.proxy && !s.bedrock && running(s) && (s.players == null || s.players > 0)})});
         if(!consent)return;
         if(action==='kill'&&consent!==s.name){
           toast({title:'Instance name does not match',detail:'Force kill was canceled; nothing was sent.',icon:'warning'});return;
         }
+        if(consent==='countdown') countdownSeconds=30;
       }
-      await submit(s.id+':power',op+' requested',()=>live.power(s.id,action,action==='kill'?{confirmName:s.name}:undefined));return;
+      await submit(s.id+':power',op+' requested',async()=>{const current=currentLive.current;if(!current?.writeReady)throw Error('Connection changed');await current.power(s.id,action,action==='kill'?{confirmName:s.name}:{countdownSeconds});});return;
     }
     if (busy(s) || jobs.current.has(s.id)) return;
     if (op === 'Kill task' || (op !== 'Start' && prefs.confirmDestructive)) {
@@ -297,7 +306,7 @@ export function Operations({
         ? 'Velocity has no world ticks.'
         : 'Tick rate ' + fmt(s.tps, ' TPS', 1) + ' · ' + fmt(s.mspt, ' ms per tick'),
       'save-all': s.proxy ? 'Velocity has no world data.' : 'Saved all chunks.',
-      status: s.name + ' · ' + fmt(s.ping, ' ms') + ' · CPU ' + fmt(s.cpu, '%'),
+      status: s.name + ' · ' + fmt(s.ping, ' ms') + ' · Host CPU ' + fmt(s.cpu, '%', 1),
       help: s.proxy
         ? 'Available commands: status, list, help'
         : 'Available commands: tps, list, save-all, status, help',
@@ -464,14 +473,14 @@ export function useInstanceMenu(s: SampledInstance) {
       label: op + ' instance',
       icon: op.toLowerCase(),
       divider: true,
-      disabled: busy(s),
+      disabled: busy(s) || !!ops.live && !ops.live.writeReady,
       danger: op === 'Stop',
       run: () => ops.power(s, op),
     },
     {
       label: 'Restart instance',
       icon: 'restart',
-      disabled: !running(s),
+      disabled: !running(s) || !!ops.live && !ops.live.writeReady,
       run: () => ops.power(s, 'Restart'),
     },
     { label: 'Create backup snapshot', icon: 'snapshot', disabled: busy(s), run: () => ops.snapshot(s) },

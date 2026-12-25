@@ -89,7 +89,7 @@ Execute slices strictly in order on scoped feature branches (`slice-1-foundation
 ---
 
 ## Slice 6 — Velocity, optional measurements, operator navigation and deployment
-**Status:** `[x] Completed (not deployed)`
+**Status:** `[x] Completed` (superseded in production by v6/v7 releases)
 
 ### Scope
 - Velocity profile, protected forwarding configuration, public offline-mode warnings and Paper dimension snapshots.
@@ -108,3 +108,26 @@ The unified create flow, local supervisor, UDP discovery, console, settings, fil
 ## Unified Bedrock staging revision 2
 
 Local checks cover runtime ownership and installation rejection, Java fallback and offline recovery inspection. The production hold remains in place. Positive browser runs with system-managed fixtures, an approved private ARM64 lab, actual BDS and Box64, client joins, world restore validation and performance measurements are pending.
+
+
+## v7 — Activity Task View
+
+**Status:** `[x] Deployed`. Read-only bounded host process/service/instance observation, in-memory history, notifications event history, owner-only contracts. The separate Drive + desktop overlay PR is a verified candidate awaiting native host smoke and Google setup, not an already verified production integration.
+
+## V8.1 — Data trust and safety
+
+**Status:** `[ ] Candidate under verification`. Scope-aware managed inventory and independent pilot, host CPU normalization with aligned reconciliation, separate memory accounting, one-decimal MSPT and reporting Paper TPS, explicitly unavailable/stale samples, player-aware confirmation and hold-to-kill alternative. Contract payloads unchanged unless an identified data gap requires a fixture change.
+
+## V8.2 — Desktop density
+
+**Status:** `[ ] Planned`. Preserve navigation choices; expand shared desktop width up to 1600px, refine existing density preference and inspector layout. All five configured instances visible at 1920×959 in compact/default layout.
+
+## V8.3 — Mobile layout
+
+**Status:** `[ ] Planned`. Task rows become mobile cards and preserve sorting, search and detail. Dock and chat composer respect safe-area and keyboard; no page-level overflow or touch tooltip artifacts.
+
+## V8.4 — Charts, Chat and polish
+
+**Status:** `[ ] Planned`. Full-scale default and optional labelled zoom, truthful gaps and extrema, accessible table summaries, chat/roster date and scope, notification grouping, stable transitions. Preserve delivery safeguards and audit data.
+
+All V8 slices use scoped branches and require AGENTS verification gates, SKILL §9, explicit review before merging and no VPS deployment as part of V8.

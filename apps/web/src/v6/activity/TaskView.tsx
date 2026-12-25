@@ -26,13 +26,13 @@ function Summary({ sample }: { sample: TaskSnapshotData }) {
   const readouts = [
     [
       'cpu',
-      'CPU total',
+      'Host CPU total',
       percent(h.cpu_host_percent),
       h.core_count ? `Across ${h.core_count} vCPUs` : 'Across host CPUs',
     ],
     [
       'ram',
-      'Memory in use',
+      'Host memory in use',
       bytes(h.memory_used_bytes),
       h.memory_total_bytes === null
         ? 'Total unavailable'
@@ -89,7 +89,7 @@ function Coverage({ sample: s }: { sample: TaskSnapshotData }) {
     if (s.omitted_count) notes.push(`${s.omitted_count} omitted`);
   }
   if (!s.services_available) notes.push('Service discovery unavailable');
-  if (s.io_unavailable_count) notes.push(`I/O unavailable for ${s.io_unavailable_count}`);
+  if (s.io_unavailable_count) notes.push(`Disk I/O not collected for ${s.io_unavailable_count} observable processes`);
   return (
     <footer className="tv-coverage">
       <Icon name={notes.length ? 'warning' : 'check'} size={15} />
@@ -116,17 +116,17 @@ function Loading() {
   );
 }
 
-export function TaskView({ data }: Workspace) {
+export function TaskView({ data, scopeLabel }: Workspace) {
   if (!data.authoritative)
     return (
       <PageHeader title="Activity" subtitle="Host tasks require a live connection.">
         {null}
       </PageHeader>
     );
-  return <Monitor events={data.events} />;
+  return <Monitor events={data.events} scopeLabel={scopeLabel} />;
 }
 
-function Monitor({ events }: { events: Workspace['data']['events'] }) {
+function Monitor({ events, scopeLabel }: { events: Workspace['data']['events']; scopeLabel?: string }) {
   const [mode, choose] = useState<Mode>('instance');
   const feed = useTasks(events, mode);
   const { sample, paused, age, task, stale } = feed;
@@ -199,7 +199,7 @@ function Monitor({ events }: { events: Workspace['data']['events'] }) {
     <div className="task-view" data-stale={stale || !!feed.error}>
       <PageHeader
         title="Activity"
-        subtitle={ready ? `${status} host tasks • ${paused ? 'Snapshot frozen' : ageText}` : status}
+        subtitle={`${scopeLabel ? scopeLabel + " · " : ""}${ready ? `${status} host tasks · ${paused ? "Snapshot frozen" : ageText}` : status}`}
       >
         {ready && stamp && (
           <time dateTime={stamp} data-tip={new Date(stamp).toString()}>

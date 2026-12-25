@@ -197,3 +197,13 @@ replays an interrupted transfer. Local archives survive failure; cloud restore
 and the external Bedrock pilot's snapshot interface are out of scope. Use
 additive optional tables without a schema version change; see the activation
 and rollback guide in `deploy/GOOGLE_DRIVE.md`.
+
+## ADR-021 — V8 presentation truth, scoped resources and current design system
+
+**Status:** Accepted by the owner 2026-12-24; implementation sliced.
+
+- The registered instance inventory is the source for managed fleet aggregates. An observed independent Bedrock pilot is labeled separately, excluded from managed totals and Java chat. A duplicate managed ID must not create another pilot card. No Bedrock runtime, networking or gateway changes.
+- Raw per-process/container CPU uses one-core units; annotate retained raw observations and normalize UI card values to host capacity only with a valid core count. Activity already reports host-normalized CPU; its independently sampled container row is not an exact same-window residual. One host usage/idle bar remains. Reconciliation requires complete aligned backend data. Null, stale, missing core count and incompatible times are never zero.
+- Host memory is MemTotal minus MemAvailable. Managed process RSS, independent container usage and heap configuration are distinct. Show separate reporting scopes and no false exact residual. Proxy player counts are advertised, not additive to game occupancy. Mean TPS is over fresh reporting Paper servers; MSPT uses one decimal.
+- Preserve the approved v6/v7 shell, avatar, top navigation, optional sidebar and mobile dock; V8.2 targets a 1600px desktop cap with existing density options. CSS tokens, Inter/Manrope/JetBrains Mono, local SVG icons/custom SVG charts supersede the original mandatory Geist/Lucide/Recharts/Tailwind documentation. No parallel libraries. Full-scale chart remains default; optional labelled zoom is a later V8.4 task.
+- Preserve semantic disk bands and distinguish capacity coloring from sustained system alert thresholds. Do not color unknown state as healthy. Keep all live destructive actions confirmed; provide keyboard/pointer hold for kill and exact-name alternative, supported countdown for Java game servers only. No new permissions, listeners or production changes.

@@ -14,7 +14,7 @@ This repository contains a full-stack **Minecraft Server Management & VPS Teleme
 ```text
 /
 ├── apps/
-│   ├── web/                  # Vite + React + TypeScript + Tailwind SPA (embedded into Go binary)
+│   ├── web/                  # Vite + React + TypeScript + tokenized CSS SPA (embedded into Go binary)
 │   └── daemon/               # Go VPS supervisor, telemetry collector, SQLite store & HTTP/WS API
 ├── contracts/
 │   ├── README.md             # Golden fixture contract verification & enum rules
@@ -87,8 +87,8 @@ This application is a remote control plane for live VPS infrastructure, and the 
 - **State Separation:** Use TanStack Query for REST resources (instances, historical telemetry, files, audit logs) and one centralized WebSocket store (`useSyncExternalStore` or Zustand) for live streams.
 - **Charting & Visualization Standard (Reconciled with `SKILL.md`):**
   - Use **custom lightweight SVG components** for KPI sparklines (`40–56px`) and bounded radial/donut gauges (`96–128px`) so live updates stay featherweight and pixel-accurate.
-  - Use **Recharts** as the single charting library for all multi-series time-series lines/areas and stacked composition charts (binding every stroke, fill, gridline, and tooltip to CSS custom properties in `SKILL.md` with theme-change re-reads and `isAnimationActive={false}` on live updates). Do NOT add a second charting library (no ECharts, Chart.js, or uPlot alongside Recharts).
-- **Fonts & Icons:** Self-host **Geist Sans** and **Geist Mono** (`font-display: swap`), and use **`lucide-react`** exclusively at consistent `18px` stroke weight.
+  - Use the shipped **custom SVG telemetry charts** and existing chart math for live and historical plots. Bind strokes, fills, grids and tooltips to the shared tokens; preserve gaps and keyboard access. Do not introduce Recharts, ECharts, Chart.js or another chart dependency without an approved ADR.
+- **Fonts & Icons:** Preserve the shipped self-hosted **Inter, Manrope and JetBrains Mono** (`font-display: swap`) and the single local SVG Icon set. Use consistent icon dimensions/strokes; do not introduce parallel icon or font dependencies.
 - **Thresholds & Hysteresis:** Define all health thresholds from `SKILL.md` Section 2 in a single shared config module (never inline inside components), including the 15-second / 5% hysteresis clearing rule.
 
 ---

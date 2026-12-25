@@ -1,7 +1,8 @@
 /// <reference types="vite/client" />
 import { lazy,Suspense,useState,useEffect,useLayoutEffect,useMemo,useRef } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useLiveWorkspace } from './live';
+import { useLiveWorkspace, usePilotFeed } from './live';
+import { inventoryScope } from './data-trust';
 import { LiveLogin } from './LiveLogin';
 import {readWorkspaceRoute} from './routing';
 import { flushSync } from 'react-dom';
@@ -111,6 +112,7 @@ function App({preview}:{preview?:DemoSource}) {
   }, [hash]);
   const [page='', id='', tab=''] = hash.slice(1).split('/');
   const live=useLiveWorkspace({instanceId:page==='server'?id:undefined,enabled:!demo,cadence:prefs.cadence});
+  const pilot = usePilotFeed(!demo && !!live.owner, prefs.cadence === 'paused');
   const [localOptions, setLocalOptions]=useState(readInstanceOptions);
   const liveData=useMemo(()=>loadOptions(live.snapshot,localOptions),[live.snapshot,localOptions]);
   const data=demo?demoData:liveData;
@@ -207,7 +209,9 @@ function App({preview}:{preview?:DemoSource}) {
       (e) => e.serverId === 'vps' || data.servers.some((s) => s.id === e.serverId && !s.deleted),
     ),
   };
-  const workspace = { data: visible, all: readInstances(visible) };
+  const all = readInstances(visible);
+  const independentPilot = all.some(s => s.id === 'tonimbedrock') ? null : pilot;
+  const workspace = { data: visible, all, pilot, scopeLabel: inventoryScope(all.length, !!independentPilot, !!visible.instanceReadingsStale) };
   return (
     <Preferences.Provider value={prefs}>
       <ToastProvider>
@@ -249,7 +253,7 @@ function App({preview}:{preview?:DemoSource}) {
               </header>
               <div className="frame">
                 <main id="content" tabIndex={-1} ref={main}>
-                  {!demo&&live.phase!=='connected'&&<output className="panel" style={{padding:'12px',marginBottom:'12px',display:'block'}}>{live.error??(live.phase==='connecting'?'Connecting to the daemon…':'Live connection interrupted. Showing only the last reported readings.')} <button type="button" className="button" onClick={live.retry}>Retry connection</button></output>}
+                  {!demo&&live.phase!=='connected'&&<output className="panel" style={{padding:'12px',marginBottom:'12px',display:'block'}}>{live.error??(live.phase==='connecting'?'Connecting to the daemon…':'Live connection interrupted. Showing only the last reported readings.')} {live.reconnectAttempt > 0 && <>Attempt {live.reconnectAttempt}. </>}{visible.hostData?.rows.at(-1) && <>Last sample: {new Date(visible.hostData.rows.at(-1)!.at).toLocaleTimeString()}. </>}<button type="button" className="button" onClick={live.retry}>Retry connection</button></output>}
                   <div key={page + id} className="route">
                     {page === 'bedrock' && data.authoritative ? (
                       <PilotDetail consoleView={id === 'console'} />
@@ -262,7 +266,7 @@ function App({preview}:{preview?:DemoSource}) {
                     ) : page === 'activity' ? (
                       <Activity {...workspace} />
                     ) : page === 'chat' ? (
-                      <Chat enabled={!demo} writeReady={live.writeReady} />
+                      <Chat enabled={!demo} writeReady={live.writeReady} scopeLabel={workspace.scopeLabel} privatePilot={!!independentPilot} />
                     ) : page === 'preferences' ? (
                       demo ? <p>This preview has no signed-in sessions.</p> : <Suspense fallback={<output className="panel">Loading sessions…</output>}><OwnerSessions /></Suspense>
                     ) : page === 'create' ? (

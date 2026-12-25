@@ -293,6 +293,7 @@ export function liveSnapshot(options: {
   instanceId: string | undefined;
   now: number;
   stale: boolean;
+  instancesStale?: boolean;
 }): Snapshot {
   const { frame, instances, history, roster, instanceId, audit, logs, inventory, rollup, pressure, runtime, storage, details, now, stale } = options;
   const latest = frame ? frameRow(frame) : null;
@@ -312,6 +313,7 @@ export function liveSnapshot(options: {
   }));
   return {
     authoritative: true,
+    instanceReadingsStale: options.instancesStale,
     updatedAt: latest?.at ?? now,
     host: {
       cpu: latest?.cpu ?? Number.NaN,

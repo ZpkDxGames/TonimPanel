@@ -84,7 +84,7 @@ function PlayerRoster({ data, selected, stale }: { data: z.infer<typeof ApiChatS
   const servers = data?.targets.filter(item => selected === 'universal' || selected === item.id) ?? [];
   return (
     <aside className="chat-roster" aria-labelledby="chat-roster-title">
-      <header><Icon name="users" size={17} /><h2 id="chat-roster-title">Players</h2></header>
+      <header><Icon name="users" size={17} /><h2 id="chat-roster-title">Players by chat target</h2></header>
       {servers.length ? servers.map(server => <ServerPlayers key={server.id} server={server} stale={stale} />) :
         <p>{!data?.available ? 'Player lists are unavailable.' : 'No player roster for this destination.'}</p>}
     </aside>
@@ -191,7 +191,7 @@ function ChatMessage({ item, scope, retryReady, retryBusy, retry, clearReady, cl
   );
 }
 
-export function Chat({ enabled, writeReady }: { enabled: boolean; writeReady: boolean }) {
+export function Chat({ enabled, writeReady, scopeLabel, privatePilot }: { enabled: boolean; writeReady: boolean; scopeLabel?: string; privatePilot?: boolean }) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ['v6-chat'],
@@ -347,7 +347,7 @@ export function Chat({ enabled, writeReady }: { enabled: boolean; writeReady: bo
   return (
     <section className="panel chat-panel" aria-labelledby="chat-heading">
       <header className="chat-header">
-        <div><h1 id="chat-heading">Chat</h1><p>Minecraft conversations across your servers.</p></div>
+        <div><h1 id="chat-heading">Chat</h1><p>{scopeLabel ? scopeLabel + " · " : ""}Configured Java chat targets{privatePilot ? " · Private pilot not connected to chat" : ""}.</p></div>
         <output className="chat-connection"><Icon name="chat" />{qstatus}</output>
       </header>
       {query.isError && <div className="chat-retry"><button className="button" type="button" onClick={() => void query.refetch()}>Retry chat connection</button></div>}

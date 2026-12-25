@@ -3,12 +3,16 @@ import { usageBand } from './telemetry';
 import { CAPACITY } from './vps-metrics-fixture';
 import type { Server, Snapshot, Status, Event } from './fixtures';
 import { clamp } from './orbit-chart-math';
+import { hostCPU, measured, measuredSum } from './data-trust';
+import type { usePilotFeed } from './live';
 export type SampledInstance = Server & {
   proxy: boolean;
   diskCapacity: number;
   freeDisk: number;
   allocated: number | null;
   mspt: number | null;
+  cpuPerCore?: number | null;
+  telemetryStale?: boolean;
 };
 const tiers: Record<string, { allocation: number; mspt?: number }> = {
   survival: { allocation: 5, mspt: 33 },
@@ -35,6 +39,9 @@ export const clock = (at: number) =>
 export function readInstances(snapshot: Snapshot): SampledInstance[] {
   if(snapshot.authoritative)return snapshot.servers.map(server=>({
     ...server,
+    cpuPerCore: server.cpu,
+    cpu: hostCPU(server.cpu, snapshot.hostData?.vcpus),
+    telemetryStale: snapshot.instanceReadingsStale === true || snapshot.hostData?.stale === true,
     proxy:server.software.toLowerCase()==='velocity',
     diskCapacity:server.threshold??(Number.isFinite(server.disk)&&server.filesystemAvailableGiB!=null?server.disk+server.filesystemAvailableGiB:Number.NaN),
     freeDisk:server.filesystemAvailableGiB??Number.NaN,
@@ -69,32 +76,48 @@ export function readInstances(snapshot: Snapshot): SampledInstance[] {
 }
 
 export function resourceWarnings(s: SampledInstance) {
+  if (s.telemetryStale) return [];
   return [
     usageBand(s.cpu) === 'critical' && 'CPU',
     usageBand(s.memory, s.allocated ?? 0) === 'critical' && 'RAM',
     usageBand(s.disk, s.diskCapacity) === 'critical' && 'Disk',
+    !s.proxy && !s.bedrock && measured(s.tps) && s.tps < 19 && 'Low TPS',
+    !s.proxy && !s.bedrock && measured(s.mspt) && s.mspt > 40 && 'High MSPT',
   ].filter(Boolean);
 }
 
+export function healthUnknown(s: SampledInstance): boolean {
+  if (s.telemetryStale) return true;
+  if (s.state !== 'online') return false;
+  if (!measured(s.cpu) || !measured(s.memory) || !measured(s.disk) ||
+      !measured(s.diskCapacity) || s.diskCapacity <= 0) return true;
+  if (s.proxy || s.bedrock) return !measured(s.ping);
+  return !measured(s.tps) || !measured(s.mspt);
+}
 export const healthyInstance = (s: SampledInstance) =>
-  s.state === 'online' && !resourceWarnings(s).length;
+  s.state === 'online' && !healthUnknown(s) && !resourceWarnings(s).length &&
+  (s.proxy || s.bedrock || ((s.tps ?? 0) >= 19 && (s.mspt ?? Infinity) <= 40));
 
 export function totals(all: SampledInstance[]) {
-  const worlds = all.filter((s) => !s.proxy);
-  const sum = (key: 'players' | 'capacity' | 'memory') =>
-    (key==='memory'?all:worlds).reduce((a, s) => a + (s[key] ?? 0), 0);
-  const rates = worlds.flatMap((s) => (s.tps == null ? [] : [s.tps]));
+  const worlds = all.filter(s => !s.proxy);
+  const paper = worlds.filter(s => s.software.toLowerCase() === 'paper' && !s.bedrock);
+  const rates = paper.filter(s => !s.telemetryStale && measured(s.tps) &&
+    (s.state === 'online' || s.state === 'degraded')).map(s => s.tps ?? 0);
+  const stale = all.some(s => s.telemetryStale);
   return {
     worlds: worlds.length,
-    players: sum('players'),
-    slots: sum('capacity'),
-    ram: sum('memory'),
+    players: stale ? null : measuredSum(worlds.map(s => s.players)),
+    slots: stale ? null : measuredSum(worlds.map(s => s.capacity)),
+    ram: stale ? null : measuredSum(all.map(s => s.memory)),
     healthy: all.filter(healthyInstance).length,
+    unverified: all.filter(healthUnknown).length,
     tps: rates.length ? rates.reduce((a, b) => a + b) / rates.length : null,
+    tpsContributors: rates.length,
+    paperCount: paper.length,
   };
 }
-export type Workspace = { data: Snapshot; all: SampledInstance[] };
-export const fmt = (v: number | null | undefined, unit = '', n = 0) => (typeof v!=='number'||!Number.isFinite(v) ? 'Not available' : v.toFixed(n) + unit);
+export type Workspace = { data: Snapshot; all: SampledInstance[]; pilot?: ReturnType<typeof usePilotFeed>; scopeLabel?: string };
+export const fmt = (v: number | null | undefined, unit = '', n = 0) => (typeof v!=='number'||!Number.isFinite(v) ? '—' : v.toFixed(n) + unit);
 export const ago = (at: number) => {
   const minutes = Math.max(0, Math.floor((Date.now() - at) / 60000));
   return minutes < 1

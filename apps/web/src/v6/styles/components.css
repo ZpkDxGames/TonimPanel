@@ -1000,9 +1000,23 @@ button:disabled {
 
 /* Capacity uses semantic tints, independent of the instance accent and graph preferences. */
 [data-disk-usage] { --tone: var(--disk-fill); }
-[data-disk-usage='normal'] { --disk-fill: var(--good); --disk-ink: var(--good); }
+[data-disk-usage='normal'] { --disk-fill: var(--good); --disk-ink: var(--text-primary); }
 [data-disk-usage='elevated'] { --disk-fill: var(--usage-yellow); --disk-ink: var(--usage-yellow-ink); }
 :is([data-disk-usage='high'], [data-disk-usage='critical']) { --disk-fill: var(--usage-red); --disk-ink: var(--usage-critical-ink); }
 [data-disk-usage='unavailable'] { --disk-fill: var(--text-muted); --disk-ink: var(--text-secondary); }
 [data-disk-usage] :is(b, .disk-usage-status) { color: var(--disk-ink); }
 .disk-usage-status { display: block; color: var(--text-secondary); }
+
+/* V8.1: health text is neutral, capacity/status marks retain semantic color. */
+.instance[data-stale="true"] :is(.stats, .memory) { opacity: .7; }
+.metric-missing:focus-visible { border-radius: var(--xs); }
+.metric-scope-detail { margin-block: 8px 5px; gap: 8px; }
+
+
+.hold-confirm { position: relative; isolation: isolate; overflow: hidden; min-height: 44px; }
+.hold-confirm::before { content: ""; position: absolute; inset: 0; background: var(--bad); opacity: .25; transform-origin: left; transform: scaleX(0); z-index: -1; }
+.hold-confirm[data-holding="true"]::before { transform: scaleX(1); transition: transform 1500ms linear; }
+.countdown-option { display: flex; align-items: center; gap: var(--sm); min-height: 44px; }
+.countdown-option input { width: 20px; height: 20px; accent-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .hold-confirm[data-holding="true"]::before { transition: none; } }
+[data-motion="off"] .hold-confirm[data-holding="true"]::before { transition: none; }
