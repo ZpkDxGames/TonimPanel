@@ -243,3 +243,19 @@
   .chat-entry { max-width: min(83%, 840px); }
   .chat-options, .chat-send, .chat-composer > :is(p, output) { width: min(100%, 820px); }
 }
+
+/* Compose in document flow, with the soft keyboard's measured inset when
+   the browser overlays rather than resizes its layout viewport. */
+@media (max-width: 768px) {
+  .chat-option .picker { min-height: 44px; max-width: none; }
+  .chat-composer textarea { font-size: 16px; min-height: 44px; }
+  .chat-send { scroll-margin-block: 72px 12px; }
+  .chat-stream { height: clamp(160px, 36dvh, 400px); }
+  :root[data-chat-keyboard="true"] .chat-stream { height: clamp(112px, 28dvh, 280px); }
+}
+@media (max-width: 640px) {
+  .chat-roster { max-height: 104px; }
+}
+@media (min-width: 641px) and (max-width: 768px) {
+  :root[data-chat-keyboard="true"] main { padding-bottom: calc(16px + var(--chat-keyboard-inset, 0px)); }
+}

@@ -7,6 +7,7 @@ import { ApiChatClearResult, ApiChatMessage, type ApiChatSegment, ApiChatSnapsho
 import { Icon } from './Icon';
 import { liveErrorMessage } from './live';
 import { PlayerSkin } from './PlayerSkin';
+import { useChatViewport } from './chat-viewport';
 import { Modal, Picker, usePrompt } from './UI';
 
 type Message = z.infer<typeof ApiChatMessage>;
@@ -203,6 +204,8 @@ export function Chat({ enabled, writeReady, scopeLabel, privatePilot }: { enable
   });
   const ask = usePrompt();
   const ref = useRef<HTMLOListElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  useChatViewport(composer);
   const follow = useRef(true);
   const [target, setTarget] = useState('universal');
   const [requestedKind, setKind] = useState<'chat' | 'announcement'>('chat');
@@ -376,7 +379,7 @@ export function Chat({ enabled, writeReady, scopeLabel, privatePilot }: { enable
         </div>
         <div className="chat-send">
           <label>Message
-            <textarea value={draft} onChange={event => setDraft(event.target.value)} maxLength={400} rows={2} readOnly={submission.pending}
+            <textarea ref={composer} value={draft} onChange={event => setDraft(event.target.value)} maxLength={400} rows={2} readOnly={submission.pending}
               aria-describedby="chat-hint" placeholder={kind === 'announcement' ? 'Write a system announcement…' : 'Write a message to Minecraft…'} />
           </label>
           <button className="button primary chat-plane" type="submit" aria-label={submission.pending ? 'Sending…' : kind === 'announcement' ? 'Announce' : 'Send'} disabled={!ready || submission.pending || isClearing || !draft.trim()}>

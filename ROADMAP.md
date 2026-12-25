@@ -124,7 +124,7 @@ Local checks cover runtime ownership and installation rejection, Java fallback a
 
 ## V8.3 — Mobile layout
 
-**Status:** `[ ] Planned`. Task rows become mobile cards and preserve sorting, search and detail. Dock and chat composer respect safe-area and keyboard; no page-level overflow or touch tooltip artifacts.
+**Status:** `[ ] V8.3 candidate under verification`. Task rows become mobile cards and preserve sorting, search and detail. Dock and chat composer respect safe-area and keyboard; no page-level overflow or touch tooltip artifacts.
 
 ## V8.4 — Charts, Chat and polish
 

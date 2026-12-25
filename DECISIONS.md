@@ -211,3 +211,18 @@ and rollback guide in `deploy/GOOGLE_DRIVE.md`.
 ## V8.2 — Desktop density and workspace balance
 
 Preserve the chosen navigation and existing global density setting. Use a shared 1600px maximum content/header width with responsive gutters and five full Overview cards only where the container supports them; retain controls and values at narrower sizes. Make the existing density preference discoverable in the desktop Overview; no new setting or new view route. Expand the command search affordance without changing palette interactions. Fleet inspector resource mini charts use bounded observed history and report current, peak, sample delta and scale with explicit gaps and a latest point only when measured. Activity short lists and inspector panels size naturally; long lists retain existing virtualization. The chat conversation uses remaining desktop height, with its centered composer and independently scrollable roster/history. Keep the mobile task table, dock and chat safe-area improvements for V8.3; preserve existing narrow-screen behavior in V8.2. No daemon or data contract changes.
+
+## V8.3 — Mobile layout
+
+Render Activity's existing sorted/grouped task lines as labelled cards through the
+same inspector selection and expansion controls at the existing 768px drawer
+breakpoint. Long lists use measured row virtualization and stable task IDs;
+short lists keep natural document flow. RAM scope, host CPU, unknown metrics
+and actual read/write rates retain explicit labels. Desktop sorting/table and
+V8.2 chart/card layouts remain intact. Reserve floating-dock clearance and
+safe-area insets, and on focused mobile Chat input detect a reduction of the
+visual viewport to reveal the composer without the dock obscuring the send
+button. Reflow for content-resizing keyboards and account for overlay
+keyboards; no draft or send semantics change. Touch-induced focus does not
+show a hover tooltip, but keyboard focus and mouse hover remain supported.
+No API, daemon or runtime changes.

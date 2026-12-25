@@ -182,7 +182,7 @@ All colors, radii, shadows, spacing and durations MUST come from CSS variables. 
 ## 4. Layout and Visual Hierarchy
 
 ### Shell
-- The accepted v6/v7 shell uses a 60px sticky top bar: owner profile at left, centered tab navigation by default, search/notifications at right. Optional persisted expanded (220px) and compact (64px) sidebar modes remain available; no permanent bottom host pill or footer. Mobile uses a floating bottom dock with safe-area clearance.
+- The accepted v6/v7 shell uses a 60px sticky top bar: owner profile at left, centered tab navigation by default, search/notifications at right. Optional persisted expanded (220px) and compact (64px) sidebar modes remain available; no permanent bottom host pill or footer. Mobile uses a floating bottom dock with safe-area clearance. Activity uses labelled task cards at the 768px inspector-drawer breakpoint; keep the original grouping, sort and measured virtualization. A focused Chat composer may temporarily hide the dock only when the visual viewport confirms a keyboard, retaining the draft and accessible send controls.
 - Keep a single active marker, local SVG icons and accessible names; command navigation and notifications remain reachable. Preserve the approved profile identity.
 - **Page:** shared content cap in V8.2 is up to 1600px on wide screens with responsive gutters and the existing compact-density preference. A visible desktop Overview density control uses the same persisted preference; five complete cards fit in a row when their container can support them. Do not create per-page width jumps.
 - Console uses available width and height within the same workspace.

@@ -254,7 +254,8 @@ kbd {
 @media (max-width: 640px) {
   .inner,
   main {
-    width: calc(100% - 28px);
+    width: auto;
+    margin-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right));
   }
   .bar {
     backdrop-filter: none;
@@ -273,9 +274,12 @@ kbd {
   .navigation {
     position: fixed;
     bottom: max(12px, env(safe-area-inset-bottom));
-    width: min(400px, 100% - 24px);
-    left: 50%;
-    transform: translateX(-50%);
+    width: auto;
+    max-width: 400px;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    margin-inline: auto;
+    transform: none;
   }
   .tabs {
     background: var(--glass-surface);
@@ -293,7 +297,7 @@ kbd {
     padding: 0;
   }
   main {
-    padding-block: 20px 96px;
+    padding-block: 20px calc(76px + max(12px, env(safe-area-inset-bottom)));
   }
 }
 body:has(dialog[open]) {
@@ -929,4 +933,24 @@ html {
   .tools .bell { margin-inline-start: var(--xs); }
   /* Preserve the existing trigger-anchored command palette overlay. */
   .tools .search[aria-expanded='true'] { visibility: hidden; }
+}
+
+@media (max-width: 640px) {
+  :root[data-chat-keyboard="true"] .navigation { visibility: hidden; pointer-events: none; }
+  :root[data-chat-keyboard="true"] main { padding-bottom: calc(12px + var(--chat-keyboard-inset, 0px) + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 768px) {
+  .bar { height: calc(var(--shell-height) + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+}
+@media (min-width: 641px) and (max-width: 768px) {
+  .inner, main {
+    width: auto;
+    margin-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
+  }
+  [data-navigation]:not([data-navigation="top"]) .navigation {
+    top: calc(var(--shell-height) + env(safe-area-inset-top));
+    height: calc(100dvh - var(--shell-height) - env(safe-area-inset-top));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
 }
