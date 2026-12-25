@@ -128,6 +128,6 @@ Local checks cover runtime ownership and installation rejection, Java fallback a
 
 ## V8.4 — Charts, Chat and polish
 
-**Status:** `[ ] Planned`. Full-scale default and optional labelled zoom, truthful gaps and extrema, accessible table summaries, chat/roster date and scope, notification grouping, stable transitions. Preserve delivery safeguards and audit data.
+**Status:** `[ ] V8.4 candidate under verification`. Full-scale default and optional labelled zoom, truthful gaps and extrema, accessible table summaries, Chat date separators and deduplicated reporting-aware roster, notification date grouping, and incoming-only route transitions. Preserve delivery safeguards and audit data.
 
 All V8 slices use scoped branches and require AGENTS verification gates, SKILL §9, explicit review before merging and no VPS deployment as part of V8.

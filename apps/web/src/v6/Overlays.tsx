@@ -1,3 +1,5 @@
+import { Fragment } from 'react';
+import { dayLabel, localDay } from './presentation-groups';
 import { ActivityDialog } from './activity/ActivityDialog';
 import { notifications, filterEvents, initialFilters, notificationTarget, remember, severity } from './activity/notifications';
 import { categories, type Snapshot } from './fixtures';
@@ -649,13 +651,17 @@ export function Notifications({ data }: { data: Snapshot }) {
                 )}
               </div>
             )}
-            {filtered.map((event) => {
+            {filtered.map((event, index) => {
               const id = eventId(event),
                 read = ids.includes(id);
               const source = sources.find(([key]) => key === event.serverId)?.[1] ?? event.serverId;
               const date = new Date(event.at);
+              const previous = filtered[index - 1];
+              const newDay = !previous || localDay(previous.at) !== localDay(event.at);
               return (
-                <article key={id}>
+                <Fragment key={id}>
+                {newDay && <h3 className="tv-date-group">{dayLabel(event.at)}</h3>}
+                <article>
                   <a
                     href={notificationTarget(event.serverId)}
                     {...actions(event)}
@@ -693,6 +699,7 @@ export function Notifications({ data }: { data: Snapshot }) {
                     </button>
                   )}
                 </article>
+                </Fragment>
               );
             })}
           </div>

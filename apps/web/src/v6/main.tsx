@@ -140,20 +140,7 @@ function App({preview}:{preview?:DemoSource}) {
       const next=readWorkspaceRoute();
       if(next===currentHash.current)return;
       currentHash.current=next;
-      const commit=()=>{if(currentHash.current===next)flushSync(()=>route(next));};
-      if (
-        document.startViewTransition &&
-        document.documentElement.dataset.motion !== 'off' &&
-        !matchMedia('(prefers-reduced-motion:reduce)').matches &&
-        !document.hidden
-      ) {
-        const transition = document.startViewTransition(commit);
-        // A faster second navigation may supersede this transition before its first frame.
-        void transition.ready.catch((reason: unknown) => {
-          if (!(reason instanceof DOMException && reason.name === 'AbortError'))
-            console.warn(reason);
-        });
-      } else commit();
+      flushSync(() => route(next));
     };
     light.addEventListener('change', media);
     window.addEventListener('hashchange', update);

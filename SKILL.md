@@ -379,3 +379,17 @@ Run this before reporting any UI task as done. Verify in a rendered browser when
 - [ ] Contrast meets minimums; reduced motion respected.
 
 **Report format:** what changed; checklist failures or items not verified; missing data sources; any SHOULD rule you broke and why.
+
+### V8.4 chart, conversation and navigation refinements
+
+Use the shared zero-based full/observed scale with an explicit Zoom and Reset
+only where a capacity is defined, never shrink below sampled or retained bucket
+extrema. Show the current axis ceiling and unit; distinguish historical averages
+from individual samples. Retain gaps, isolated observations and available bucket
+extrema; omit missing extrema from summaries. The accessible sample table uses a
+labeled native modal, contains the same bounded time window, and restores focus
+on close. New chart controls use existing surface/touch/focus tokens. Group
+Chat and notification entries using the local date, with roster coverage named
+explicitly and individual message/audit identities preserved. No outgoing route
+snapshot/crossfade; keep a single short incoming animation or none under reduced
+motion. Verify these additions in dark/light and narrow reflow before release.

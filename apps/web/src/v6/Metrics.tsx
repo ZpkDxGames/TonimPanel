@@ -82,20 +82,16 @@ const meta: Record<VpsKey, Meta> = {
 		digits: 2,
 	},
 };
-// Keep real timestamps and retain an explicit null when thinning a bucket. Window statistics
-// continue to use the unthinned samples.
+// The live history is already bounded. Keep each real timestamp, gap and extremum.
 export function chartWindow(points: ChartPoint[]): ChartPoint[] {
-	if (points.length <= 900) return points;
-	const result = points.slice(0, 1);
-	const stride = Math.ceil(points.length / 900);
-	for (let i = 1; i < points.length - 1; i += stride) {
-		const bucket = points.slice(i, Math.min(i + stride, points.length - 1));
-		const point = bucket.find((p) => p.value === null) ?? bucket[0];
-		if (point) result.push(point);
-	}
-	const last = points.at(-1);
-	if (last) result.push(last);
-	return result;
+    return points.slice(-1800);
+}
+export function hostChartPoint(row: HostRow, kind: VpsKey): ChartPoint {
+    const rollup = row.rollup;
+    return { at: row.at, value: row[kind], ...(rollup ? { aggregated: true,
+        minimum: kind === "cpu" ? rollup.cpuMin : null,
+        maximum: kind === "cpu" ? rollup.cpuMax : kind === "memory" ? rollup.memoryMax : null,
+    } : {}) };
 }
 function CpuCapacity({ used, aligned, privatePilot }: { used: number | null; aligned?: ReturnType<typeof alignedCpuFootprint>; privatePilot: boolean }) {
 	const idle = cpuIdlePercent(used);
@@ -170,7 +166,7 @@ function Trend({
 	color: string;
 	children?: ReactNode;
 }) {
-	const points = rows.map((row) => ({ at: row.at, value: row[kind] })),
+	const points = rows.map((row) => hostChartPoint(row, kind)),
 		{ title, unit, digits, hint } = meta[kind],
 		summary = stats(points);
 	const network = kind === "networkRx" || kind === "networkTx";
@@ -209,14 +205,15 @@ function Trend({
 				key={kind}
 				points={chartWindow(points)}
 				series={kind}
+                capacity={kind === "memory" ? ramGiB : null}
 				label={title}
 				unit={unit}
 				digits={digits}
 			/>
 			<div className="rollup">
-				<Readout label="Avg">{value(summary.average)}</Readout>
-				<Readout label="Peak">{value(summary.peak)}</Readout>
-				<Readout label="Low">{value(summary.low)}</Readout>
+				<Readout label={points.some(p => p.aggregated) ? "Mean of readings" : "Avg"}>{value(summary.average)}</Readout>
+				<Readout label="Reported peak">{value(summary.peak)}</Readout>
+				<Readout label="Reported low">{value(summary.low)}</Readout>
 				<Readout label="Window">{windowLabel}</Readout>
 			</div>
 		</article>
@@ -420,7 +417,7 @@ export function Metrics({ data, all, pilot, scopeLabel }: Workspace) {
 			</div>
 			<p className="note">
 				Dashed amber segments indicate missing samples. Statistics use available
-				readings only.
+				readings only. Historical buckets show means and available extrema; missing bucket extrema are excluded from reported peaks and lows.
 			</p>
 		</>
 	);

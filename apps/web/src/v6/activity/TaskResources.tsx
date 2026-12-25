@@ -29,25 +29,15 @@ function Trend({
   const peak = Math.max(...samples.map((p) => p[metric] ?? 0));
   const power = cpu ? 0 : Math.min(5, Math.floor(Math.log2(Math.max(peak, 1)) / 10));
   const unit = cpu ? '%' : ` ${['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'][power]}${ram ? '' : '/s'}`;
-  // Only draw the current uninterrupted segment. Older readings remain in the table.
-  let start = 0;
-  for (let i = 1; i < samples.length; i++) {
-    const before = samples[i - 1],
-      after = samples[i];
-    if (
-      before &&
-      after &&
-      Date.parse(after.observed_at) - Date.parse(before.observed_at) > interval * 1.5
-    )
-      start = i;
-  }
-  const points = samples
-    .slice(start)
-    .map((p) => ({
-      at: Date.parse(p.observed_at),
-      value: p[metric] === null ? null : p[metric] / 1024 ** power,
-    }));
-  const canPlot = points.some((p, i) => p.value !== null && points[i + 1]?.value != null);
+  // Preserve every sample in this process lifetime, with explicit outage gaps.
+  const points = samples.flatMap((p, i) => {
+    const at = Date.parse(p.observed_at);
+    const previous = samples[i - 1];
+    const previousAt = previous ? Date.parse(previous.observed_at) : at;
+    const sample = { at, value: p[metric] === null ? null : p[metric] / 1024 ** power };
+    return at - previousAt > interval * 1.5 ? [{at: previousAt + interval, value: null}, sample] : [sample];
+  });
+  const canPlot = points.some(p => p.value !== null);
   const value = row[metric];
   return (
     <figure>
@@ -68,7 +58,7 @@ function Trend({
         />
       ) : (
         <p className="tv-no-trend">
-          {value === null ? reason(row) : 'Waiting for consecutive samples.'}
+          {value === null ? reason(row) : 'Waiting for a resource sample.'}
         </p>
       )}
     </figure>

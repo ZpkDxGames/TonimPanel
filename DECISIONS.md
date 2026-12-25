@@ -226,3 +226,29 @@ button. Reflow for content-resizing keyboards and account for overlay
 keyboards; no draft or send semantics change. Touch-induced focus does not
 show a hover tooltip, but keyboard focus and mouse hover remain supported.
 No API, daemon or runtime changes.
+
+## V8.4 — Honest chart scales, grouped conversations and stable navigation
+
+Keep chart axes zero-based. A measured capacity (host CPU and disk percentages,
+TPS target, reported RAM reference, or managed player slots) sets the full-scale
+default; uncapped signals use a labeled observed scale. The explicit Zoom control
+can reduce the maximum to the observed envelope, never clip a reported reading
+or extremum, and Reset restores the complete scale. The bounded 1,800-timestamp
+window preserves each sample and null gap, including isolated readings; show
+reported CPU minima/maxima and RAM maxima for historical buckets, without
+fabricating unreported extrema or a weighted time average. The table opens in a
+native labeled dialog with keyboard scrolling and focus restoration. The task
+inspector marks missing intervals in the current process lifetime instead of
+silently discarding earlier readings. No new telemetry fields or collection.
+
+Chat groups chronological messages by the operator's local date. Roster totals
+use unique player IDs across the selected configured Java chat targets; a
+15-second maximum observation age, query errors and offline targets exclude a
+roster from the current total. Missing coverage is labeled as observed, not an
+exact network total. The notification inbox and event history group their
+existing separately filtered rows by local date without changing IDs, read
+state, clear/undo behavior, delivery actions or persisted audit data. Route
+commits are synchronous and retain only a short incoming animation with reduced
+motion respected, avoiding screenshot crossfades and stale content ghosting.
+V8 remains review-only; the running V7 release and independent Bedrock pilot
+are outside this slice.

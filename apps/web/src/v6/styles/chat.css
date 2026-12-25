@@ -259,3 +259,9 @@
 @media (min-width: 641px) and (max-width: 768px) {
   :root[data-chat-keyboard="true"] main { padding-bottom: calc(16px + var(--chat-keyboard-inset, 0px)); }
 }
+
+.chat-date-divider { display: flex; align-items: center; gap: var(--sm); text-align: center; color: var(--text-secondary); font: var(--label); margin-block: var(--xs); }
+.chat-date-divider::before, .chat-date-divider::after { content: ""; flex: 1; border-top: var(--line); }
+.chat-date-divider span { padding: var(--xs) var(--sm); border-radius: var(--pill); background: var(--bg-elevated); border: var(--line); }
+.chat-roster-summary { display: grid; gap: var(--xs); padding: var(--sm); border-bottom: var(--line); overflow-wrap: anywhere; }
+.chat-roster-summary small { color: var(--text-secondary); }

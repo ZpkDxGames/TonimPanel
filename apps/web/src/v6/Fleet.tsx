@@ -670,6 +670,7 @@ function Cockpit({ s, data }: ServerView) {
             unit={unit}
             digits={digits}
             series={series}
+            capacity={series === "memory" && !s.bedrock ? s.allocated : null}
           />
           <div className="caption">
             <i className="dot" style={graph.style} />

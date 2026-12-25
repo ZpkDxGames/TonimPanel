@@ -21,7 +21,7 @@ import {
 import { clock, fmt, totals, type Workspace, type Prefs } from "./model";
 import { eventTarget } from "./model";
 import { TelemetryChart } from "./TelemetryChart";
-import { chartWindow } from "./Metrics";
+import { chartWindow, hostChartPoint } from "./Metrics";
 import { CAPACITY, WINDOWS, hostWindow, stats } from "./vps-metrics-fixture";
 import type { Series } from "./fixtures";
 function KpiCard({
@@ -103,7 +103,12 @@ export function Overview({
 			(p) => p.at >= data.updatedAt - range * 1000 && p.at <= data.updatedAt,
 		)
 		.slice(-1800);
-	const points = readings.map((p) => ({ at: p.at, value: p[series] }));
+	const hostByTime = new Map(data.hostData?.rows.map(row => [row.at, row]));
+    const points = readings.map((p) => {
+        const raw = hostByTime.get(p.at);
+        if (raw && (series === "cpu" || series === "memory")) return hostChartPoint(raw, series);
+        return { at: p.at, value: p[series], ...(raw?.rollup ? { aggregated: true } : {}) };
+    });
 	const summary = stats(points);
 	const cpuBand = usageBand(host.cpu);
 	const ramBand = usageBand(host.memory, host.ramGiB ?? 0);
@@ -268,6 +273,7 @@ export function Overview({
 						points={chartWindow(points)}
 						{...{ series, unit, digits }}
 						label={name}
+                        capacity={series === "memory" ? host.ramGiB : series === "players" ? slots : null}
 					/>
 					<div className="caption">
 						<i className="dot" style={graph.style} />
@@ -276,14 +282,14 @@ export function Overview({
 								Total <b>{formatRate(host.network)}</b>
 								<Traffic received={host.networkRx} sent={host.networkTx} />
 								<span>
-									Avg <b>{formatRate(summary.average)}</b>
+									{points.some(p => p.aggregated) ? "Mean of readings" : "Avg"} <b>{formatRate(summary.average)}</b>
 								</span>
 							</>
 						) : (
 							<>
 								{name} <b><CompactMetric value={current[series]} unit={unit} digits={digits}/></b>
 								<span>
-									Avg <b><CompactMetric value={summary.average} unit={unit} digits={digits}/></b>
+									{points.some(p => p.aggregated) ? "Mean of readings" : "Avg"} <b><CompactMetric value={summary.average} unit={unit} digits={digits}/></b>
 								</span>
 							</>
 						)}

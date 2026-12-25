@@ -1,4 +1,4 @@
-export type ChartPoint = { at: number; value: number | null };
+export type ChartPoint = { at: number; value: number | null; minimum?: number | null; maximum?: number | null; aggregated?: boolean };
 export type Coordinate = { x: number; y: number };
 export const clamp = (n: number, min: number, max: number) =>
 	Math.max(min, Math.min(max, n));
@@ -23,12 +23,15 @@ export function localPoint(
 		return null;
 	}
 }
+const validExtreme = (n: number | null | undefined) => n != null && Number.isFinite(n) && n >= 0 ? n : null;
+
 export function normalizePoints(entries: readonly ChartPoint[]) {
 	const byTime = new Map<number, ChartPoint>();
-	for (const p of entries.slice(-960)) {
+	for (const p of entries.slice(-1800)) {
 		if (!Number.isFinite(p.at) || Math.abs(p.at) > 8.64e15) continue;
 		byTime.set(p.at, {
 			at: p.at,
+            ...(p.aggregated ? { aggregated: true, minimum: validExtreme(p.minimum), maximum: validExtreme(p.maximum) } : {}),
 			value:
 				p.value != null && Number.isFinite(p.value) && p.value >= 0
 					? p.value
@@ -128,16 +131,28 @@ export function chartPaths(
 }
 
 /** Steps on a 1/2/5 ladder. A zero-scale or very small throughput uses a readable 1-unit step. */
-export function telemetryTicks(points: readonly ChartPoint[], series: string) {
-	const ceiling = Math.max(0, ...points.map((p) => p.value ?? 0));
-	if ((series === "cpu" || series === "disk") && ceiling <= 100)
-		return [0, 20, 40, 60, 80, 100];
+export function telemetryTicks(points: readonly ChartPoint[], series: string, zoom = false, capacity?: number | null): number[] {
+    const observed = Math.max(0, ...points.map((p) => Math.max(p.value ?? 0, p.maximum ?? 0)));
+    const fixed = series === "cpu" || series === "disk" ? 100 : series === "tps" ? 20 : capacity ?? 0;
+    const ceiling = Math.max(observed, zoom ? 0 : fixed);
+    if (!zoom && fixed > 0 && observed <= fixed && series !== "cpu" && series !== "disk" && series !== "tps") {
+        const limit = Math.ceil(fixed);
+        return [0,1,2,3,4].map(i => limit * i / 4);
+    }
+    if (!zoom && (series === "cpu" || series === "disk") && ceiling <= 100)
+        return [0, 20, 40, 60, 80, 100];
+    if (!zoom && series === "tps" && ceiling <= 20) return [0, 5, 10, 15, 20];
 	const minimum = series === "load" ? 0.1 : 1;
 	const goal = Math.max(minimum, ceiling / 4);
 	const base = 10 ** Math.floor(Math.log10(goal));
 	const step =
 		[1, 2, 5, 10].map((m) => m * base).find((v) => v >= goal) ?? goal;
-	return [0, 1, 2, 3, 4].map((i) => Number((step * i).toPrecision(10)));
+	const ticks = [0, 1, 2, 3, 4].map((i) => Number((step * i).toPrecision(10)));
+    if (zoom && fixed > 0) {
+        const full = telemetryTicks(points, series, false, capacity);
+        if ((ticks.at(-1) ?? 0) >= (full.at(-1) ?? 0)) return full;
+    }
+    return ticks;
 }
 
 /** Mark null runs on the floor; neighboring real values are never connected. */

@@ -376,8 +376,8 @@
   font: var(--label);
 }
 .tv-resources .plot {
-  min-height: 142px;
-  height: 142px;
+  min-height: 180px;
+  height: 180px;
 }
 .tv-resources summary {
   cursor: pointer;
@@ -623,7 +623,7 @@
 .tv-resources .plot text {
   font-size: 12px;
 }
-.tv-details .tv-resources .plot svg:focus-visible {
+.tv-details .tv-resources .plot > svg:focus-visible {
   outline-offset: -2px;
 }
 .task-view .tv-scroll td.tv-service {
@@ -1085,3 +1085,5 @@
 @media (min-width: 375px) and (max-width: 768px) {
   .tv-card-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.tv-date-group { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--sm) var(--gap); background: var(--bg-elevated); border-bottom: var(--line); color: var(--text-secondary); font: var(--label); }

@@ -12,6 +12,7 @@ import {
 } from './orbit-chart-math';
 import { usePrefs, type useGraph } from './Overlays';
 import { clock, fmt } from './model';
+import { Modal } from './UI';
 
 export function TelemetryChart({
   graph,
@@ -20,6 +21,7 @@ export function TelemetryChart({
   label,
   unit,
   digits = 1,
+  capacity = null,
 }: {
   graph: ReturnType<typeof useGraph>;
   points: ChartPoint[];
@@ -27,6 +29,7 @@ export function TelemetryChart({
   label: string;
   unit: string;
   digits?: number;
+  capacity?: number | null;
 }) {
   const id = useId(),
     box = useRef<HTMLDivElement>(null);
@@ -39,23 +42,29 @@ export function TelemetryChart({
     return () => observer.disconnect();
   }, []);
   const rows = normalizePoints(points);
+  const [zoom, setZoom] = useState(false);
+  const [table, setTable] = useState(false);
+  const hasSamples = rows.some(row => row.value !== null);
+  const hasRollups = rows.some(row => row.aggregated);
   const rate = series.startsWith('network')
-    ? rateScale(Math.max(...rows.map((row) => row.value ?? 0), 0))
+    ? rateScale(Math.max(...rows.map((row) => Math.max(row.value ?? 0, row.maximum ?? 0)), 0))
     : null;
   const factor = rate?.factor ?? 1;
+  const format = (n: number | null) => n === null ? 'Not collected' : rate ? formatRate(n) : fmt(n, unit, digits);
+  const canZoom = series === "cpu" || series === "disk" || series === "tps" || (capacity ?? 0) > 0;
   const ticks = telemetryTicks(
     rate
-      ? rows.map((row) => ({ ...row, value: row.value == null ? null : row.value * factor }))
+      ? rows.map((row) => ({ ...row, value: row.value == null ? null : row.value * factor, maximum: row.maximum == null ? null : row.maximum * factor }))
       : rows,
-    series,
+    series, zoom, capacity,
   );
   const left = rate ? 54 : unit === '%' ? 48 : 36,
     right = w - 20,
     floor = h - 32,
-    top = 19;
+    top = w < 400 ? 58 : 42;
   const first = rows[0]?.at ?? 0,
     last = rows.at(-1)?.at ?? 0;
-  const x = (at: number) => left + ((at - first) / (last - first || 1)) * (right - left);
+  const x = (at: number) => first === last ? (left + right) / 2 : left + ((at - first) / (last - first)) * (right - left);
   const axisY = (tick: number) => floor - ((floor - top) * tick) / (ticks.at(-1)??1);
   const y = (value: number) => axisY(value * factor);
   const coords = new Map(
@@ -63,14 +72,11 @@ export function TelemetryChart({
   );
   const { chartCurve } = usePrefs();
   const paths = chartPaths(rows, coords, floor, chartCurve);
-  const focus = locked ?? (cursor === null ? undefined : nearestPoint(rows, cursor));
+  const pinned = locked && rows.find(row => row.at === locked.at);
+  const focus = pinned || (cursor === null ? undefined : nearestPoint(rows, cursor));
   const lastValue=rows.at(-1)?.value;
   const dotValue=(focus??rows.at(-1))?.value;
-  const value = focus
-    ? rate
-      ? formatRate(focus.value)
-      : fmt(focus.value, unit, digits)
-    : 'Use arrow keys to explore. Enter pins a reading.';
+  const value = focus ? format(focus.value) : hasSamples ? 'Use arrow keys to explore. Enter pins a reading.' : 'No readings in this window.';
   const cx = focus ? clamp(x(focus.at), left, right) : left;
   const n = w < 410 ? 3 : w < 640 ? 5 : 7;
   const select = (svg: SVGSVGElement, clientX: number, clientY: number) => {
@@ -83,6 +89,15 @@ export function TelemetryChart({
   }
   return (
     <div className="plot" ref={box} {...graph.plot}>
+      <div className="chart-tools">
+        <small className="chart-scale">{zoom ? 'Zoomed' : canZoom ? 'Full scale' : 'Observed scale'} · 0–{ticks.at(-1)}{rate ? ' ' + rate.unit : unit}</small>
+        <div>
+          {canZoom && <button type="button" className="link chart-action" aria-pressed={zoom} disabled={!hasSamples}
+             aria-label={label + (zoom ? ' reset full scale' : ' zoom to readings')}
+             onClick={() => {clear();setZoom(!zoom);}}>{zoom ? 'Reset' : 'Zoom'}</button>}
+          <button type="button" className="link chart-action" aria-haspopup="dialog" aria-label={'View ' + label + ' as table'} onClick={() => setTable(true)}>Table</button>
+        </div>
+      </div>
       <svg
         width="100%"
         height="100%"
@@ -94,9 +109,10 @@ export function TelemetryChart({
         aria-valuemin={first}
         aria-valuemax={last}
         aria-valuenow={clamp(focus?.at ?? last, first, last)}
-        aria-valuetext={focus ? clock(focus.at) + ' ' + value : value}
+        aria-description={zoom ? 'Zoomed scale' : canZoom ? 'Full scale' : 'Observed scale'}
+        aria-valuetext={focus ? clock(focus.at) + ' ' + value + (focus.aggregated ? ' bucket average' : '') : value}
         onPointerMove={(e) => {
-          if (!locked && e.pointerType === 'mouse')
+          if (!pinned && e.pointerType === 'mouse')
             move(select(e.currentTarget, e.clientX, e.clientY)?.at ?? null);
         }}
         onPointerLeave={() => move(null)}
@@ -160,14 +176,22 @@ export function TelemetryChart({
           return (
             <text
               key={`axis-${x(at)}-${at}-${i===0?'start':i===n-1?'end':'middle'}`}
-              textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}
+              textAnchor={first === last ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}
               x={x(at)}
               y={h - 10}
             >
-              {clock(at).slice(0, last - first < 300000 ? 8 : 5)}
+              {rows.length ? clock(at).slice(0, last - first < 300000 ? 8 : 5) : ''}
             </text>
           );
         })}
+        {rows.flatMap(row => {
+          if (row.value === null || !row.aggregated || (row.minimum == null && row.maximum == null)) return [];
+          return <line key={'range-'+row.at} x1={x(row.at)} x2={x(row.at)}
+            y1={y(Math.min(row.value, row.minimum ?? row.value))}
+            y2={y(Math.max(row.value, row.maximum ?? row.value))} className="chart-extrema"/>;
+        })}
+        {rows.flatMap((row,index) => row.value !== null && (rows[index - 1]?.value ?? null) === null && (rows[index + 1]?.value ?? null) === null
+          ? [<circle key={'isolated-'+row.at} className="chart-single" cx={x(row.at)} cy={y(row.value)} r="3"/>] : [])}
         <path className="area" d={paths.fill} fill={'url(#' + id + ')'} />
         <path d={paths.line} className="stroke trace" pathLength={1} />
         {blankSpans(rows).map((b) => (
@@ -184,7 +208,7 @@ export function TelemetryChart({
           />
         )}
         {!focus && lastValue != null && (
-          <circle className="sample-pulse" cx={right} cy={y(lastValue)} />
+          <circle className="sample-pulse" cx={x(last)} cy={y(lastValue)} />
         )}
         {dotValue != null && (
           <circle
@@ -192,7 +216,7 @@ export function TelemetryChart({
             style={{
               transform:
                 'translate(' +
-                (focus ? cx : right) +
+                (focus ? cx : x(last)) +
                 'px,' +
                 y(dotValue) +
                 'px)',
@@ -201,16 +225,32 @@ export function TelemetryChart({
           />
         )}
       </svg>
+      {!hasSamples && <p className="chart-empty">No readings in this window.</p>}
       {focus && (
         <div
           className="glass tooltip"
-          style={{ left: clamp(cx > w / 2 ? cx - 148 : cx + 12, 4, w - 140) }}
+          style={{ left: clamp(cx > w / 2 ? cx - 220 : cx + 12, 4, Math.max(4,w - Math.min(220,w * .88) - 4)) }}
         >
           <time>{clock(focus.at)}</time>
           <strong>{focus.value == null ? 'No sample' : value}</strong>
-          {locked && <small>{focus.at < first ? 'Pinned · earlier' : 'Pinned'}</small>}
+          {focus.aggregated && <small>Bucket average{focus.maximum != null ? ' · peak ' + format(focus.maximum) : ''}{focus.minimum != null ? ' · low ' + format(focus.minimum) : ''}</small>}
+          {pinned && <small>Pinned</small>}
         </div>
       )}
+      {table && <Modal title={label + ' · samples'} kind="chart-table" dismiss={() => setTable(false)}>
+        {() => <>
+          <p>{rows.length} timestamps. Gaps are not zero.{hasRollups && ' Historical buckets show reported averages and available extrema; live readings are individual observations.'}</p>
+          {/* biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard access to the bounded scrollable data table. */}
+          <section className="chart-table-scroll" tabIndex={0} aria-label={label + ' sample table scroll area'}>
+            <table><caption>{label} · {unit.trim() || (rate ? 'network rate' : 'reported values')}</caption>
+              <thead><tr><th scope="col">Time</th><th scope="col">Reading</th>{hasRollups && <><th scope="col">Low</th><th scope="col">Peak</th></>}</tr></thead>
+              <tbody>{rows.map(row=><tr key={row.at}><td><time dateTime={new Date(row.at).toISOString()}>{new Date(row.at).toLocaleString()}</time>{row.aggregated && <small> · avg</small>}</td>
+                <td>{format(row.value)}</td>{hasRollups && <><td>{format(row.minimum ?? null)}</td><td>{format(row.maximum ?? null)}</td></>}</tr>)}</tbody>
+            </table>
+            {!rows.length && <p>No samples reported.</p>}
+          </section>
+        </>}
+      </Modal>}
     </div>
   );
 }
