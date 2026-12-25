@@ -10,6 +10,7 @@ import { useGraph, useMenu, usePrefs } from './Overlays';
 import { useOperations, bootTime } from './Operations';
 import { TelemetryChart } from './TelemetryChart';
 import { ResourceTrend } from './ResourceTrend';
+import { RESOURCE_TREND_SECONDS } from './resource-trend';
 import { address, busy, healthyInstance, healthUnknown, resourceWarnings, running } from './model';
 import { uptimeText } from './vps-metrics-fixture';
 import type { Log } from './fixtures';
@@ -40,7 +41,7 @@ const metric=(value:number|null|undefined,unit='',digits=0)=>
   typeof value==='number'&&Number.isFinite(value)?fmt(value,unit,digits):'—';
 
 function Health({ s }: { s: SampledInstance }) {
-  const { resourceHistory, windowSeconds } = useOperations();
+  const { resourceHistory } = useOperations();
   const limit = s.diskCapacity;
   const diskBand = diskUsageBand(s.disk, limit);
   return (
@@ -58,7 +59,7 @@ function Health({ s }: { s: SampledInstance }) {
             current={s.telemetryStale ? null : s[kind]} coreCPU={kind==='cpu'?s.cpuPerCore:undefined}
             capacity={kind==='cpu'?100:s.bedrock?null:s.allocated}
             points={resourceHistory.map(h=>({at:h.at,value:h.servers.find(r=>r.id===s.id)?.[kind]??null}))}
-            seconds={windowSeconds}/>
+            seconds={RESOURCE_TREND_SECONDS}/>
         ))}
       </div>
       <div className="disk" data-disk-usage={diskBand}>

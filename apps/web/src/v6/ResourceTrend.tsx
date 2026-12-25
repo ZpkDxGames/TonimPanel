@@ -23,7 +23,7 @@ export function ResourceTrend({id, label, kind, current, coreCPU, points, capaci
       </div>
       <div className="resource-stat"><small>Peak {formatted(data.peak)}</small><small>Δ sampled {change}</small></div>
       {data.count>0 ? <button type="button" className="graph-mini" {...graph.trigger}>
-        <svg viewBox="0 0 200 54" preserveAspectRatio="none" role="img" aria-label={label+' over '+seconds+' seconds; peak '+formatted(data.peak)}>
+        <svg viewBox="0 0 200 54" preserveAspectRatio="none" role="img" aria-label={label+' · observed history, up to '+seconds/60+' minutes; peak '+formatted(data.peak)}>
           <defs><linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="var(--tone)" stopOpacity=".24"/><stop offset="100%" stopColor="var(--tone)" stopOpacity="0"/></linearGradient></defs>
           <path d="M3 4H197 M3 26.5H197 M3 49H197" className="resource-gridline" fill="none"/>
           <path d={data.path.fill} fill={'url(#'+gradient+')'}/>
@@ -31,7 +31,7 @@ export function ResourceTrend({id, label, kind, current, coreCPU, points, capaci
           {data.latest && <circle className="resource-last" cx={data.latest.x} cy={data.latest.y} r="3" fill="var(--tone)"/>}
         </svg>
       </button>:<div className="resource-idle">Awaiting a resource sample</div>}
-      <div className="resource-stat"><small>0–{data.maximum.toFixed(cpu?0:1)}{cpu?'%':' GiB'}</small><small>{data.count} {data.count===1?"sample":"samples"} · {seconds}s window</small></div>
+      <div className="resource-stat"><small>0–{data.maximum.toFixed(cpu?0:1)}{cpu?'%':' GiB'}</small><small>{data.count} {data.count===1?"sample":"samples"} · up to {seconds / 60}m window</small></div>
     </section>
   );
 }

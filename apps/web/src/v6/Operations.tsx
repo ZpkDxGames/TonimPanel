@@ -13,6 +13,7 @@ import { InstanceOptions, storeOptions, type Config } from './InstanceOptions';
 import { Modal } from './UI';
 import type { Backup, Player, Snapshot, Server, Status, Log, Event } from './fixtures';
 import { plotWindow } from './fixtures';
+import { RESOURCE_TREND_SECONDS } from './resource-trend';
 import {
   vaultId,
   eventTarget,
@@ -395,7 +396,7 @@ export function Operations({
         playerActions,
         setBackups,
         history: plotWindow(history, data.updatedAt, windowSeconds),
-        resourceHistory: history.filter(row=>row.at>=data.updatedAt-windowSeconds*1000 && row.at<=data.updatedAt).slice(-960),
+        resourceHistory: history.filter(row=>row.at>=data.updatedAt-RESOURCE_TREND_SECONDS*1000 && row.at<=data.updatedAt).slice(-960),
         windowSeconds,
         setWindow,
         power,

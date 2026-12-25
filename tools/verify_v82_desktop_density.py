@@ -80,6 +80,7 @@ def check(page,lab,origin,instance):
           expect(page.locator(".desktop-inspector .resource-trend")).to_have_count(2)
           expect(page.locator(".desktop-inspector .resource-trend").first).to_contain_text("Peak")
           expect(page.locator(".desktop-inspector .resource-trend").first).to_contain_text("Δ sampled")
+          expect(page.locator(".desktop-inspector .resource-trend").first).to_contain_text("up to 15m window")
           expect(page.locator(".desktop-inspector .resource-trend").first.locator("svg").first).to_be_visible(timeout=10000)
           boxes=page.locator(".fleet-workspace .instances .instance").evaluate_all("(els)=>els.map(e=>e.getBoundingClientRect().toJSON())")
           assert len(boxes)==5 and len({round(x["y"]) for x in boxes})==2,boxes

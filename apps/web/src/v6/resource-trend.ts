@@ -1,5 +1,7 @@
 import { chartPaths, normalizePoints, type ChartPoint } from './orbit-chart-math';
 
+export const RESOURCE_TREND_SECONDS = 15 * 60;
+
 export function resourceTrend(points: readonly ChartPoint[], capacity: number | null, percent: boolean) {
   const rows = normalizePoints(points);
   const values = rows.flatMap(p => p.value === null ? [] : [p.value]);
