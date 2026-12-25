@@ -206,8 +206,8 @@ export function Fleet({ all, data, pilot = null, scopeLabel }: Workspace) {
     <div ref={layout}>
       <PageHeader title="Fleet" subtitle={scopeLabel ?? "Java, Bedrock & Velocity instances"}>
         <span className="live">
-          <i className="dot good" />
-          {prefs.cadence === 'paused' ? 'Paused' : 'Updating'} ·{' '}
+          <i className={data.instanceReadingsStale || data.hostData?.stale ? "dot warn" : "dot good"} />
+          {data.instanceReadingsStale || data.hostData?.stale ? "Stale · last reported" : prefs.cadence === 'paused' ? 'Paused' : 'Updating'} ·{' '}
           <time>{clock(data.updatedAt)}</time>
         </span>
         <a className="button" href="#metrics">

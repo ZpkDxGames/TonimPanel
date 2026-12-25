@@ -35,10 +35,12 @@ def check(page, lab, origin, instance):
         row["resources"]["cpu_percent"] = 8 if index != 1 else None
         row["game_metrics"].update(tps=20 if index < 3 else None, mspt_avg=.14 if index < 3 else None)
         rows.append(row)
-    state = {"pilot":True, "missing_players":False, "partial_cpu":False}
+    state = {"pilot":True, "missing_players":False, "partial_cpu":False, "inventory_error":False}
     powers = []
     def instances(route):
         assert route.request.method == "GET"
+        if state["inventory_error"]:
+            return route.fulfill(status=503,json={"error":"unavailable"})
         output = copy.deepcopy(rows)
         if state["missing_players"]:
             output[1]["players"]["online"] = None
@@ -160,7 +162,30 @@ def check(page, lab, origin, instance):
     hold.focus(); page.keyboard.down("Space");page.wait_for_timeout(1700);page.keyboard.up("Space")
     page.wait_for_timeout(250)
     assert len(powers)==3 and powers[-1]["confirm_name"]=="Disposable v6 Java"
-    verify_v6.report("countdown, cancel, short hold, wrong name, typed fallback and 1.5s keyboard hold checked; no real power actions")
+    d=kill_dialog()
+    hold=d.get_by_role("button",name="Hold Force kill for 1.5 seconds, or type the exact name below")
+    rect=hold.bounding_box()
+    assert rect
+    page.mouse.move(rect["x"]+rect["width"]/2,rect["y"]+rect["height"]/2)
+    page.mouse.down();page.wait_for_timeout(200);page.mouse.up()
+    page.wait_for_timeout(1600)
+    assert len(powers)==3
+    page.mouse.down();page.wait_for_timeout(1700);page.mouse.up()
+    page.wait_for_timeout(250)
+    assert len(powers)==4 and powers[-1]["confirm_name"]=="Disposable v6 Java"
+    verify_v6.report("countdown, cancel, short holds, wrong name, typed fallback and keyboard/pointer hold checked; no real power actions")
+    # Retained instance state is not permission to submit power after a failed refresh.
+    page.get_by_role("button",name="Restart",exact=True).first.click()
+    dialog=page.get_by_role("dialog",name="Restart Disposable v6 Java?")
+    state["inventory_error"]=True
+    expect(page.get_by_role("button",name="Retry connection",exact=True)).to_be_visible(timeout=12000)
+    dialog.get_by_role("button",name="Restart",exact=True).click()
+    page.wait_for_timeout(500)
+    assert len(powers)==4
+    expect(page.get_by_role("button",name="Restart",exact=True).first).to_be_disabled()
+    state["inventory_error"]=False
+    page.get_by_role("button",name="Retry connection",exact=True).click()
+    verify_v6.report("failed instance refresh blocks a previously opened power confirmation")
     state["pilot"]=False
     page.reload()
     page.get_by_role("navigation",name="Workspace").get_by_role("link",name="Overview",exact=True).click()

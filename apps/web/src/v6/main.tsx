@@ -253,7 +253,7 @@ function App({preview}:{preview?:DemoSource}) {
               </header>
               <div className="frame">
                 <main id="content" tabIndex={-1} ref={main}>
-                  {!demo&&live.phase!=='connected'&&<output className="panel" style={{padding:'12px',marginBottom:'12px',display:'block'}}>{live.error??(live.phase==='connecting'?'Connecting to the daemon…':'Live connection interrupted. Showing only the last reported readings.')} {live.reconnectAttempt > 0 && <>Attempt {live.reconnectAttempt}. </>}{visible.hostData?.rows.at(-1) && <>Last sample: {new Date(visible.hostData.rows.at(-1)!.at).toLocaleTimeString()}. </>}<button type="button" className="button" onClick={live.retry}>Retry connection</button></output>}
+                  {!demo&&(live.phase!=='connected'||visible.instanceReadingsStale)&&<output className="panel" style={{padding:'12px',marginBottom:'12px',display:'block'}}>{live.error??(live.phase==='connecting'?'Connecting to the daemon…':live.phase==='connected'?'Managed instance readings are unavailable or stale. Power controls are disabled.':'Live connection interrupted. Showing only the last reported readings.')} {live.reconnectAttempt > 0 && <>Attempt {live.reconnectAttempt}. </>}{visible.hostData?.rows.at(-1) && <>Last sample: {new Date(visible.hostData.rows.at(-1)!.at).toLocaleTimeString()}. </>}<button type="button" className="button" onClick={live.retry}>Retry connection</button></output>}
                   <div key={page + id} className="route">
                     {page === 'bedrock' && data.authoritative ? (
                       <PilotDetail consoleView={id === 'console'} />

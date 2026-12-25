@@ -367,7 +367,7 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
   }), [frame, rows, instances, audit, roster, inventory, rollup, pressure, runtime, storage, details, rawId, consoleState, stale, instanceReadingsStale]);
 
   const writeReady = authorized && transportPhase === 'connected' && !stale
-    && instancesQuery.isSuccess && !instancesQuery.isRefetchError;
+    && !instanceReadingsStale && instancesQuery.isSuccess && !instancesQuery.isRefetchError;
   const phase: Phase = session.isError ? 'disconnected' : session.isPending ? 'checking'
     : !authorized ? 'signed-out' : transportPhase === 'connected' && stale ? 'reconnecting' : transportPhase;
   const failure = session.error ?? instancesQuery.error ?? auditQuery.error ?? historyQuery.error;

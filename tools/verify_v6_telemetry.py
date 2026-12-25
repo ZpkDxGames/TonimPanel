@@ -152,7 +152,7 @@ def check_telemetry(page, lab, env, binary, origin, instance, adapter_port, api,
         page.goto(origin + "/#server/" + instance)
         telemetry = page.locator("section.performance").filter(has=page.get_by_role("heading", name="Instance telemetry"))
         expect(telemetry.get_by_text("19.8 TPS", exact=True)).to_be_visible(timeout=15000)
-        expect(page.get_by_text("24.5 ms per tick", exact=True)).to_be_visible()
+        expect(page.get_by_text("24.5 ms per tick (mean)", exact=True)).to_be_visible()
         runtime_panel = page.locator("section.runtime")
         expect(fact(runtime_panel, "Java version")).to_have_text(expected_java or "Not available")
         expect(fact(runtime_panel, "JVM launch flags")).to_have_text("-Xms64M · -Xmx256M")
