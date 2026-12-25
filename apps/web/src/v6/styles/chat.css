@@ -225,3 +225,21 @@
 .chat-info-totals, .chat-info-peers { margin: 8px 0 0; padding: 0; list-style: none; }
 .chat-info-totals { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .chat-info-peers li { padding-block: 6px; border-block-start: var(--line); }
+
+/* Desktop chat uses the available working height; small/touch layouts remain unchanged until V8.3. */
+@media (min-width: 1024px) and (min-height: 640px) {
+  .chat-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 520px;
+    height: calc(100dvh - var(--shell-height) - 64px);
+  }
+  .chat-room { flex: 1; min-height: 0; grid-template-columns: minmax(200px, 255px) minmax(0, 1fr); }
+  .chat-conversation { min-height: 0; display: flex; flex-direction: column; }
+  .chat-stream { flex: 1; min-height: 180px; height: auto; }
+  .chat-roster { max-height: none; min-height: 0; }
+  .chat-stream:has(> .chat-empty:only-child) { align-content: center; }
+  .chat-composer { flex: none; }
+  .chat-entry { max-width: min(83%, 840px); }
+  .chat-options, .chat-send, .chat-composer > :is(p, output) { width: min(100%, 820px); }
+}

@@ -39,6 +39,7 @@ type Services = {
   playerActions: (p: Player) => Action[];
   setBackups: (id: string, items: Backup[]) => void;
   history: Frame[];
+  resourceHistory: Frame[];
   windowSeconds: number;
   setWindow: (seconds: number) => void;
   power: (s: SampledInstance, op: Power) => void;
@@ -394,6 +395,7 @@ export function Operations({
         playerActions,
         setBackups,
         history: plotWindow(history, data.updatedAt, windowSeconds),
+        resourceHistory: history.filter(row=>row.at>=data.updatedAt-windowSeconds*1000 && row.at<=data.updatedAt).slice(-960),
         windowSeconds,
         setWindow,
         power,

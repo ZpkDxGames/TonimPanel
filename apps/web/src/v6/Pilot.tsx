@@ -48,7 +48,7 @@ export function PilotCard({feed, selected, select, cores}: Props & {selected?: b
     </div>
     <div className="bottom">
       <div className="memory" data-usage={usageBand(memory,limit ?? 0)}>
-        <div className="row"><small>Container RAM</small><b><CompactMetric value={memory} digits={1}/> / <CompactMetric value={limit} digits={1} unit=" GiB"/></b></div>
+        <div className="row"><small data-tip="Bedrock container RAM">Container<span className="visually-hidden"> RAM</span></small><b><CompactMetric value={memory} digits={1}/> / <CompactMetric value={limit} digits={1} unit=" GiB"/></b></div>
         {memory !== null && limit !== null ? <Bar value={memory} limit={limit}/> : <div className="meter" aria-hidden="true"/>}
       </div>
       <a className="square" href="#bedrock/console" aria-label="TonimBedrock console"><Icon name="console" size={17}/></a>

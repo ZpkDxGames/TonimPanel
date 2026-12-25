@@ -594,7 +594,9 @@ export function Tools({ children, data, prefs, patch, signOut, owner }: Props) {
             aria-expanded={expanded}
             onClick={() => open(!expanded)}
           >
-            <Icon name="search" size={21} />
+            <Icon name="search" size={19} />
+            <span aria-hidden="true" className="desktop-search-label">Search</span>
+            <kbd className="desktop-search-shortcut">{typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
           </button>
           {expanded && <Palette data={data} dismiss={dismiss} />}
         </div>

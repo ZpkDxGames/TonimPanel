@@ -137,7 +137,7 @@ function TaskName({
         aria-pressed={selected}
         onClick={(e) => select(e.currentTarget)}
         data-tip={
-          task.availability_reason ? reason(task) : task.label.length > 18 ? task.label : undefined
+          task.availability_reason ? reason(task) : task.label.length > 18 ? `${task.label} · ${describe(task.kind)}${task.pid !== null ? ` · PID ${task.pid}` : ""}` : undefined
         }
       >
         <strong>{task.label}</strong>

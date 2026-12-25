@@ -1027,3 +1027,12 @@
     display: none;
   }
 }
+
+/* Long task lists retain a full-height virtualized region; short lists and
+   inspectors use their actual content height instead of empty stretched panels. */
+@container workspace (min-width: 1250px) {
+  .task-view .tv-split { grid-template-columns: minmax(0, 1fr) clamp(330px, 25cqw, 410px); }
+  .task-view .tv-split[data-short-list="true"] { height: auto; align-items: start; }
+  .task-view .tv-split[data-short-list="true"] :is(.tv-list, .tv-inspector) { max-height: var(--pane-height); }
+  .task-view .tv-split[data-short-list="true"] :is(.tv-scroll, .tv-details) { min-height: 0; flex: 0 1 auto; }
+}

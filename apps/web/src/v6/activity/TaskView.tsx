@@ -239,7 +239,7 @@ function Monitor({ events, scopeLabel }: { events: Workspace['data']['events']; 
             </div>
           )}
           <Summary sample={sample} />
-          <div className="tv-split">
+          <div className="tv-split" data-short-list={lines.length <= 8}>
             <section className="tv-list" aria-label="Task browser">
               <div className="tv-controls">
                 <SegmentedControl label="Task view" value={mode} options={modes} change={changeMode} />

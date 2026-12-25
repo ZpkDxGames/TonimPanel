@@ -1124,3 +1124,65 @@ td .player-name + small {
   overflow-wrap: anywhere;
 }
 .pilot-console time { color: var(--text-secondary); }
+
+/* V8.2 wide overview: use a fifth column only when each complete card has room. */
+.overview-instance-tools { display: flex; align-items: center; gap: var(--gap); flex-wrap: wrap; }
+.overview-density { display: none; }
+@container workspace (min-width: 1051px) {
+  .overview-density { display: block; }
+  .overview-hero { grid-template-columns: minmax(0, 2.35fr) minmax(0, 1fr); }
+  .overview-hero .feed { align-content: start; }
+}
+@container workspace (min-width: 1480px) {
+  .overview-instances[data-wide-fleet="true"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .overview-hero { height: 340px; }
+  .overview-hero :is(.performance, .alerts) { min-height: 0; gap: var(--md); }
+  .overview-hero .performance .plot { min-height: 200px; }
+  .overview-hero .feed { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .overview-instances .instance { padding-block: var(--md); }
+  .overview-instances .stats { margin-block: var(--md); }
+  .overview-instances .bottom { padding-top: var(--sm); }
+  .overview-instance-heading { margin-block-start: var(--lg); }
+  .fleet-workspace .split { grid-template-columns: minmax(0, 1fr) minmax(400px, 455px); gap: var(--gap); }
+  .fleet-workspace .split .instances { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container workspace (min-width: 1300px) {
+  [data-density="compact"] .overview-instances[data-wide-fleet="true"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  [data-density="compact"] .overview-hero { height: 318px; }
+  [data-density="compact"] .overview-hero :is(.performance, .alerts) { min-height: 0; gap: var(--md); }
+  [data-density="compact"] .overview-hero .performance .plot { min-height: 188px; }
+  [data-density="compact"] .overview-hero .feed { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+}
+@container workspace (min-width: 1051px) and (max-width: 1479px) {
+  .fleet-workspace .split { grid-template-columns: minmax(0, 1.8fr) minmax(355px, 1fr); gap: var(--gap); }
+}
+.fleet-workspace .desktop-inspector > h2 { color: var(--text-secondary); font: var(--sub); margin-bottom: var(--gap); }
+.fleet-workspace .inspector { gap: var(--gap); }
+/* These are transparent time-series marks in an inset resource well, not nested cards. */
+.resource-trend { padding: var(--md); display: grid; gap: var(--xs); min-width: 0; }
+.resource-trend .readout { padding: 0; background: transparent; }
+.resource-trend .readout b { font-size: 17px; }
+.resource-trend .resource-stat { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--xs) var(--sm); }
+.resource-trend .resource-stat small { color: var(--text-secondary); font: var(--label); }
+.resource-trend .graph-mini { display: block; min-width: 0; width: 100%; }
+.resource-trend .graph-mini svg { height: 48px; }
+.resource-trend .resource-gridline { stroke: var(--border-strong); stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.resource-trend .resource-last { stroke: var(--bg-recessed); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.resource-trend .resource-idle { min-height: 48px; display: grid; place-items: center; text-align: center; border: 1px dashed var(--border-subtle); border-radius: var(--control); color: var(--text-secondary); }
+
+/* Keep bottom actions on a common baseline even when a card subtitle wraps. */
+@container workspace (min-width: 1051px) {
+  :is(.overview-instances, .fleet-workspace .instances) .instance {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+  :is(.overview-instances, .fleet-workspace .instances) .stats { align-content: center; }
+  :is(.overview-instances, .fleet-workspace .instances) .bottom { align-self: end; }
+  :is(.overview-instances, .fleet-workspace .instances) .memory .row { gap: var(--xs); }
+  :is(.overview-instances, .fleet-workspace .instances) .memory b { white-space: nowrap; }
+  .fleet-workspace .strip b small { display: block; margin-top: var(--xs); }
+}
+@container card (max-width: 246px) {
+  .overview-instances .instance .memory .row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--xs); }
+  .overview-instances .instance .memory b { font-size: 12px; white-space: normal; }
+}

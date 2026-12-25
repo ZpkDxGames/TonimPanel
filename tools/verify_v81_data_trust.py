@@ -22,7 +22,7 @@ def fixture(name):
 def stamp():
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
-def check(page, lab, origin, instance):
+def check(page, lab, origin, instance, desktop_setup_only=False):
     assert origin.startswith("https://127.0.0.1:"), "isolated HTTPS only"
     base = fixture("api_instance_summary")
     names = [(instance, "Disposable v6 Java", 1, 10), ("smp", "Fixture SMP", 0, 20),
@@ -82,6 +82,8 @@ def check(page, lab, origin, instance):
     page.route(origin+"/api/instances/"+instance+"/action",power)
     page.goto(origin+"/#overview")
     page.reload()
+    if desktop_setup_only:
+        return state
     scope = "5 instances · 4 managed + 1 private pilot"
     expect(page.get_by_text(scope, exact=True)).to_be_visible(timeout=20000)
     expect(page.locator(".instance")).to_have_count(5)
@@ -192,6 +194,7 @@ def check(page, lab, origin, instance):
     expect(page.get_by_text("4 managed instances",exact=True)).to_be_visible(timeout=12000)
     expect(page.locator(".instance")).to_have_count(4)
     verify_v6.report("disabled private pilot excluded without duplicate card")
+    return state
 
 if __name__=="__main__":
     verify_v7_overlays.check_overlays=check

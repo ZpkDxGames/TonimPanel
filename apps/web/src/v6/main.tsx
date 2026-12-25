@@ -272,7 +272,7 @@ function App({preview}:{preview?:DemoSource}) {
                     ) : page === 'create' ? (
                       demo ? <p>Creating instances is available only on a connected TonimPanel.</p> : <Suspense fallback={<output className="panel">Loading instance setup…</output>}><CreateInstance /></Suspense>
                     ) : (
-                      <Overview {...workspace} {...{ range, resize, series, change }} />
+                      <Overview {...workspace} {...{ range, resize, series, change }} changeDensity={density => patch({density})} />
                     )}
                   </div>
                 </main>

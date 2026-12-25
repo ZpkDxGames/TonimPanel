@@ -384,7 +384,7 @@ export function InstanceCard({
       )}
       <Identity s={s} />
       <div className="stats">
-        <Readout label={s.proxy||s.bedrock?'Advertised slots':'Players'}><CompactMetric value={s.players}/>/<CompactMetric value={s.capacity}/></Readout>
+        <Readout label={s.proxy?'Proxy slots':s.bedrock?'Advertised slots':'Players'}><CompactMetric value={s.players}/>/<CompactMetric value={s.capacity}/></Readout>
         <Readout label={s.bedrock ? 'Local UDP RTT' : s.proxy ? 'VPS-to-proxy RTT' : 'TPS · MSPT'}>
           {s.proxy || s.bedrock ? (
             <span className={s.state === 'degraded' ? 'warn' : undefined}><CompactMetric value={s.ping} digits={2} unit=" ms"/></span>

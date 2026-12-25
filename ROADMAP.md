@@ -120,7 +120,7 @@ Local checks cover runtime ownership and installation rejection, Java fallback a
 
 ## V8.2 — Desktop density
 
-**Status:** `[ ] Planned`. Preserve navigation choices; expand shared desktop width up to 1600px, refine existing density preference and inspector layout. All five configured instances visible at 1920×959 in compact/default layout.
+**Status:** `[ ] V8.2 candidate under verification`. Preserve navigation choices; expand shared desktop width up to 1600px, refine existing density preference and inspector layout. All five configured instances visible at 1920×959 in compact/default layout.
 
 ## V8.3 — Mobile layout
 

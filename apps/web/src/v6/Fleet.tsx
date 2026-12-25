@@ -9,6 +9,7 @@ import { PlayerSkin } from './PlayerSkin';
 import { useGraph, useMenu, usePrefs } from './Overlays';
 import { useOperations, bootTime } from './Operations';
 import { TelemetryChart } from './TelemetryChart';
+import { ResourceTrend } from './ResourceTrend';
 import { address, busy, healthyInstance, healthUnknown, resourceWarnings, running } from './model';
 import { uptimeText } from './vps-metrics-fixture';
 import type { Log } from './fixtures';
@@ -39,11 +40,7 @@ const metric=(value:number|null|undefined,unit='',digits=0)=>
   typeof value==='number'&&Number.isFinite(value)?fmt(value,unit,digits):'—';
 
 function Health({ s }: { s: SampledInstance }) {
-  const { history, windowSeconds } = useOperations();
-  const graphs = {
-    cpu: useGraph('instance:' + s.id + ':cpu', 'CPU · host capacity', 'towny', true),
-    memory: useGraph('instance:' + s.id + ':memory', s.bedrock ? 'Resident RAM' : 'RAM', 'lobby', !s.bedrock && !!s.allocated),
-  };
+  const { resourceHistory, windowSeconds } = useOperations();
   const limit = s.diskCapacity;
   const diskBand = diskUsageBand(s.disk, limit);
   return (
@@ -55,46 +52,14 @@ function Health({ s }: { s: SampledInstance }) {
         <Readout label={s.bedrock ? 'Local UDP RTT' : s.proxy ? 'Proxy-advertised slots' : 'World TPS'}>
           {s.bedrock ? metric(s.ping," ms",2) : s.proxy ? `${metric(s.players)} / ${metric(s.capacity)}` : metric(s.tps, '', 1)}
         </Readout>
-        {(['cpu', 'memory'] as const).map((kind) => {
-          const points = history.map((h) => h.servers.find((r) => r.id === s.id)?.[kind] ?? null);
-          const resident = kind === 'memory' && s.bedrock;
-          const max = kind === 'cpu' ? 100 : resident
-            ? points.reduce<number>((peak,point)=>Math.max(peak,point??0),.001)
-            : (s.allocated ?? Number.NaN);
-          const path = points
-            .map((v, i) => (i * 200) / Math.max(1, points.length - 1) + ',' + (57 - (54 * (v??0)) / max))
-            .join(' ');
-          return (
-            <div
-              className="resource"
-              data-usage={resident ? undefined : usageBand(s[kind], max)}
-              key={kind}
-              style={tone(kind === 'cpu' ? 'towny' : 'lobby')}
-            >
-              <Readout label={kind === 'cpu' ? 'CPU · host capacity' : resident ? 'Resident RAM' : 'RAM'}>
-                {metric(s[kind], kind === 'cpu' ? '%' : ' GiB', 1)}
-              </Readout>
-              {points.length&&points.every(v=>v!==null)&&Number.isFinite(max)?
-              <button type="button" className="graph-mini" style={graphs[kind].style} {...graphs[kind].trigger}>
-              <svg
-                role="img"
-                aria-label={kind + ' over ' + windowSeconds + ' seconds'}
-                viewBox="0 0 200 60"
-                preserveAspectRatio="none"
-              >
-                <polygon points={'0,60 ' + path + ' 200,60'} fill="var(--tone)" opacity=".14" />
-                <polyline
-                  points={path}
-                  stroke="var(--tone)"
-                  strokeWidth="2"
-                  fill="none"
-                  vectorEffect="non-scaling-stroke"
-                />
-              </svg>
-              </button>:<small>History not available</small>}
-            </div>
-          );
-        })}
+        {(['cpu', 'memory'] as const).map(kind => (
+          <ResourceTrend key={kind} id={s.id} kind={kind}
+            label={kind==='cpu'?'CPU · host capacity':'Resident RAM'}
+            current={s.telemetryStale ? null : s[kind]} coreCPU={kind==='cpu'?s.cpuPerCore:undefined}
+            capacity={kind==='cpu'?100:s.bedrock?null:s.allocated}
+            points={resourceHistory.map(h=>({at:h.at,value:h.servers.find(r=>r.id===s.id)?.[kind]??null}))}
+            seconds={windowSeconds}/>
+        ))}
       </div>
       <div className="disk" data-disk-usage={diskBand}>
         <div className="row">
@@ -203,7 +168,7 @@ export function Fleet({ all, data, pilot = null, scopeLabel }: Workspace) {
     </section>
   );
   return (
-    <div ref={layout}>
+    <div ref={layout} className="fleet-workspace">
       <PageHeader title="Fleet" subtitle={scopeLabel ?? "Java, Bedrock & Velocity instances"}>
         <span className="live">
           <i className={data.instanceReadingsStale || data.hostData?.stale ? "dot warn" : "dot good"} />

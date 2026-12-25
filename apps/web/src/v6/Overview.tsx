@@ -18,7 +18,7 @@ import {
 	Signal,
 	tone,
 } from "./UI";
-import { clock, fmt, totals, type Workspace } from "./model";
+import { clock, fmt, totals, type Workspace, type Prefs } from "./model";
 import { eventTarget } from "./model";
 import { TelemetryChart } from "./TelemetryChart";
 import { chartWindow } from "./Metrics";
@@ -71,12 +71,13 @@ export function Overview({
 	series,
 	change,
 	range,
-	resize,
+	resize, changeDensity,
 }: Workspace & {
 	series: Series;
 	change: (s: Series) => void;
 	range: number;
 	resize: (n: number) => void;
+	changeDensity: (density: Prefs["density"]) => void;
 }) {
 	const menu = useEventMenu(),
 		prefs = usePrefs();
@@ -229,7 +230,7 @@ export function Overview({
 					)}
 				</KpiCard>
 			</div>
-			<div className="hero">
+			<div className="hero overview-hero">
 				<section
 					className="panel performance"
 					style={tone(color)}
@@ -340,13 +341,16 @@ export function Overview({
 					</div>
 				</section>
 			</div>
-			<div className="section row">
+			<div className="section row overview-instance-heading">
 				<h2>Instances</h2>
-				<a className="link" href="#fleet">
-					Open fleet <Icon name="arrow" size={15} />
-				</a>
+				<div className="overview-instance-tools">
+					<div className="overview-density">
+						<SegmentedControl label="Workspace density" options={[["comfortable", "Comfortable"], ["compact", "Compact"]]} value={prefs.density} change={changeDensity}/>
+					</div>
+					<a className="link" href="#fleet">Open fleet <Icon name="arrow" size={15} /></a>
+				</div>
 			</div>
-			<div className="instances">
+			<div className="instances overview-instances" data-wide-fleet={all.length + (pilot && !all.some(s => s.id === "tonimbedrock") ? 1 : 0) >= 5}>
 				{all.map((s) => (
 					<InstanceCard key={s.id} s={s} />
 				))}

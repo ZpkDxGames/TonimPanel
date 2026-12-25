@@ -82,7 +82,7 @@ main:focus {
 }
 .inner,
 main {
-  width: min(1320px, 100% - 64px);
+  width: min(var(--workspace-max), calc(100% - 2 * var(--workspace-gutter)));
   margin-inline: auto;
 }
 main {
@@ -93,7 +93,7 @@ main {
   height: 100%;
   display: grid;
   align-items: center;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 }
 .tools,
 .tabs a,
@@ -911,3 +911,22 @@ html {
 }
 .account-portrait img[data-ready='true'] { opacity: 1; }
 .profile-pop .account-portrait { width: 36px; height: 36px; }
+
+/* V8.2: one shared wide canvas. Expand search affordance, not header height. */
+.desktop-search-label, .desktop-search-shortcut { display: none; }
+@media (min-width: 1280px) {
+  .tools .search {
+    width: auto;
+    min-width: 146px;
+    gap: var(--sm);
+    padding-inline: var(--md);
+    border: var(--line);
+    background: var(--bg-surface);
+    justify-content: start;
+  }
+  .desktop-search-label { display: inline; }
+  .desktop-search-shortcut { display: inline-block; margin-inline-start: auto; }
+  .tools .bell { margin-inline-start: var(--xs); }
+  /* Preserve the existing trigger-anchored command palette overlay. */
+  .tools .search[aria-expanded='true'] { visibility: hidden; }
+}

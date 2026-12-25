@@ -184,7 +184,7 @@ All colors, radii, shadows, spacing and durations MUST come from CSS variables. 
 ### Shell
 - The accepted v6/v7 shell uses a 60px sticky top bar: owner profile at left, centered tab navigation by default, search/notifications at right. Optional persisted expanded (220px) and compact (64px) sidebar modes remain available; no permanent bottom host pill or footer. Mobile uses a floating bottom dock with safe-area clearance.
 - Keep a single active marker, local SVG icons and accessible names; command navigation and notifications remain reachable. Preserve the approved profile identity.
-- **Page:** current shared content cap is 1320px; V8.2 targets up to 1600px on wide screens with responsive gutters and the existing compact-density preference. Do not create per-page width jumps.
+- **Page:** shared content cap in V8.2 is up to 1600px on wide screens with responsive gutters and the existing compact-density preference. A visible desktop Overview density control uses the same persisted preference; five complete cards fit in a row when their container can support them. Do not create per-page width jumps.
 - Console uses available width and height within the same workspace.
 
 ### Bento grid
