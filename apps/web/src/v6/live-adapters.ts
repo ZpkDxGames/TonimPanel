@@ -53,6 +53,7 @@ export type HostRow = {
   networkRx: number | null;
   networkTx: number | null;
   players: number | null;
+  rollup?: { cpuMin: number | null; cpuMax: number | null; memoryMax: number | null };
 };
 
 export function mib(bytes: number | null): number | null {
@@ -91,6 +92,7 @@ export function hostRows(history: readonly Frame[], rollup: Rollup | null): Host
     .map((point): HostRow => ({
       at: Date.parse(point.timestamp),
       cpu: point.cpu_avg_percent,
+      rollup: { cpuMin: point.cpu_min_percent, cpuMax: point.cpu_max_percent, memoryMax: gib(point.ram_used_max_bytes) },
       load: null,
       memory: gib(point.ram_used_avg_bytes),
       disk: null,
@@ -293,6 +295,7 @@ export function liveSnapshot(options: {
   instanceId: string | undefined;
   now: number;
   stale: boolean;
+  instancesStale?: boolean;
 }): Snapshot {
   const { frame, instances, history, roster, instanceId, audit, logs, inventory, rollup, pressure, runtime, storage, details, now, stale } = options;
   const latest = frame ? frameRow(frame) : null;
@@ -312,6 +315,7 @@ export function liveSnapshot(options: {
   }));
   return {
     authoritative: true,
+    instanceReadingsStale: options.instancesStale,
     updatedAt: latest?.at ?? now,
     host: {
       cpu: latest?.cpu ?? Number.NaN,

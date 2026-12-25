@@ -347,6 +347,7 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
 
   const transportPhase = useStream((stream) => stream.status);
   const stale = useStream((stream) => stream.stale);
+  const reconnectAttempt = useStream((stream) => stream.attempt);
   const frame = frames.at(-1) ?? null;
   const instances = authorized ? instancesQuery.data ?? emptyInstances : emptyInstances;
   const tickEvents = useTickEvents(authorized, instances, instancesQuery.dataUpdatedAt);
@@ -359,13 +360,14 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
   const inventory = authorized && !inventoryQuery.isError ? inventoryQuery.data ?? null : null;
   const rollup = authorized ? historyQuery.data ?? null : null;
   const rows = useMemo(() => hostRows(frames, rollup), [frames, rollup]);
+  const instanceReadingsStale = !instancesQuery.isSuccess || instancesQuery.isRefetchError || Date.now() - instancesQuery.dataUpdatedAt >= 9000;
   const snapshot = useMemo(() => liveSnapshot({
     frame, history: rows, instances, audit, roster, inventory, rollup, pressure, runtime, storage, details, instanceId: rawId,
-    logs: consoleState?.logs ?? noLogs, now: Date.now(), stale,
-  }), [frame, rows, instances, audit, roster, inventory, rollup, pressure, runtime, storage, details, rawId, consoleState, stale]);
+    logs: consoleState?.logs ?? noLogs, now: Date.now(), stale, instancesStale: instanceReadingsStale,
+  }), [frame, rows, instances, audit, roster, inventory, rollup, pressure, runtime, storage, details, rawId, consoleState, stale, instanceReadingsStale]);
 
   const writeReady = authorized && transportPhase === 'connected' && !stale
-    && instancesQuery.isSuccess && !instancesQuery.isRefetchError;
+    && !instanceReadingsStale && instancesQuery.isSuccess && !instancesQuery.isRefetchError;
   const phase: Phase = session.isError ? 'disconnected' : session.isPending ? 'checking'
     : !authorized ? 'signed-out' : transportPhase === 'connected' && stale ? 'reconnecting' : transportPhase;
   const failure = session.error ?? instancesQuery.error ?? auditQuery.error ?? historyQuery.error;
@@ -391,6 +393,7 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
     snapshot,
     owner: authorized ? owner : null,
     phase,
+    reconnectAttempt,
     error,
     writeReady,
     inventoryError: inventoryQuery.isError ? liveErrorMessage(inventoryQuery.error) : null,
@@ -448,7 +451,7 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
   };
 }
 
-// Fetch only while the live Fleet is mounted. A disabled or older daemon
+// Fetch once for the signed-in workspace. A disabled or older daemon
 // needs no periodic requests. Session invalidation clears this query too.
 export function usePilotFeed(enabled: boolean, paused: boolean) {
   const query = useQuery<z.infer<typeof BedrockPilot> | null>({

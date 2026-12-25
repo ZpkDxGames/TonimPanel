@@ -98,6 +98,7 @@ export type Backup = {
 };
 export type Snapshot = {
   authoritative?: true;
+  instanceReadingsStale?: boolean;
   hostData?: {
     rows: HostRow[];
     hostname: string | null;

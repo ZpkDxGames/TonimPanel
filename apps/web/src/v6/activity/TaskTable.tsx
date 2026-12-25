@@ -34,7 +34,7 @@ function cell(key: Column, row: Task, stacked: boolean) {
   }
   switch (key) {
     case 'cpu':
-      return metric(percent(row.cpu_host_percent));
+      return metric(percent(row.cpu_host_percent), "Share of total host CPU capacity");
     case 'ram':
       return metric(bytes(memory(row)), memoryLabel(row));
     case 'disk':
@@ -137,7 +137,7 @@ function TaskName({
         aria-pressed={selected}
         onClick={(e) => select(e.currentTarget)}
         data-tip={
-          task.availability_reason ? reason(task) : task.label.length > 18 ? task.label : undefined
+          task.availability_reason ? reason(task) : task.label.length > 18 ? `${task.label} · ${describe(task.kind)}${task.pid !== null ? ` · PID ${task.pid}` : ""}` : undefined
         }
       >
         <strong>{task.label}</strong>
@@ -164,7 +164,107 @@ type Props = {
   filtered: boolean;
   retry: () => void;
 };
-export function TaskTable({
+function EmptyTasks({ filtered, reset, retry }: Pick<Props, 'filtered' | 'reset' | 'retry'>) {
+  return (
+    <div className="tv-empty">
+      <Icon name={filtered ? 'search' : 'layers'} size={24} />
+      <h3>{filtered ? 'No matching tasks' : 'No tasks reported in this view'}</h3>
+      <button type="button" className="link" onClick={filtered ? reset : retry}>
+        {filtered ? 'Clear filters' : 'Retry'}
+      </button>
+    </div>
+  );
+}
+
+// Keep explicit labels on touch screens, where a tooltip or scrolled-off table
+// heading cannot explain the reading. Grouped process rows omit inapplicable values.
+function TaskCard({ line, mode, selected, select, toggle }: {
+  line: Line;
+  mode: Mode;
+  selected: Props['selected'];
+  select: Props['select'];
+  toggle: Props['toggle'];
+}) {
+  const task = line.task;
+  return (
+    <article className="tv-card" data-active={task.task_id === selected} data-child={line.child}>
+      <TaskName line={line} mode={mode} selected={task.task_id === selected}
+        select={(trigger) => select(task, trigger)} toggle={() => toggle(task.task_id)} />
+      <dl className="tv-card-metrics">
+        {headings[mode].filter(key => key !== 'name' &&
+          !(task.kind === 'process' && ['restarts', 'players', 'performance'].includes(key))).map(key => {
+          const label = key === 'performance'
+            ? task.software === 'velocity' || task.edition === 'bedrock' ? 'Local RTT' : 'TPS / MSPT'
+            : key === 'ram' ? memoryLabel(task) : key === 'cpu' ? 'Host CPU' : title(key);
+          return (
+            <div className={`tv-card-metric tv-${key}`} key={key}>
+              <dt>{label}</dt>
+              <dd>{cell(key, task, false)}</dd>
+            </div>
+          );
+        })}
+      </dl>
+    </article>
+  );
+}
+
+function TaskCards({ mode, lines, selected, select, toggle, sort, filtered, reset, retry }: Props) {
+  const scroller = useRef<HTMLElement>(null);
+  const virtual = lines.length > 80;
+  const list = useVirtualizer({
+    count: lines.length,
+    enabled: virtual,
+    getScrollElement: () => scroller.current,
+    estimateSize: () => 232,
+    overscan: 4,
+    getItemKey: (i) => lines[i]?.task.task_id ?? i,
+  });
+  const lastSort = useRef(sort);
+  useLayoutEffect(() => {
+    if (lastSort.current !== sort) scroller.current?.scrollTo({ top: 0 });
+    lastSort.current = sort;
+  }, [sort]);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || !virtual) return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth !== width) {
+        width = el.clientWidth;
+        list.measure();
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [list, virtual]);
+  const items = list.getVirtualItems();
+  const card = (line: Line, index: number, start?: number) => (
+    <li key={line.task.task_id} data-index={index}
+      aria-posinset={index + 1} aria-setsize={lines.length}
+      ref={virtual ? list.measureElement : undefined}
+      style={start === undefined ? undefined : { position: 'absolute', top: 0, insetInline: 0, transform: `translateY(${start}px)` }}>
+      <TaskCard line={line} mode={mode} selected={selected} select={select} toggle={toggle} />
+    </li>
+  );
+  return (
+    <section className="tv-scroll tv-card-scroll" ref={scroller} aria-label="Task cards" tabIndex={virtual ? 0 : undefined}>
+      <ul className="tv-cards" aria-label="Host tasks"
+        style={virtual ? { position: 'relative', height: list.getTotalSize() } : undefined}>
+        {virtual ? items.map(item => {
+          const line = lines[item.index];
+          return line ? card(line, item.index, item.start) : null;
+        }) : lines.map((line, index) => card(line, index))}
+      </ul>
+      {!lines.length && <EmptyTasks filtered={filtered} reset={reset} retry={retry} />}
+    </section>
+  );
+}
+
+export function TaskTable(props: Props) {
+  return props.narrow ? <TaskCards {...props} /> : <DesktopTaskTable {...props} />;
+}
+
+function DesktopTaskTable({
   narrow,
   mode,
   lines,

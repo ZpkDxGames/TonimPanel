@@ -1,3 +1,5 @@
+import { Fragment } from 'react';
+import { dayLabel, localDay } from './presentation-groups';
 import { ActivityDialog } from './activity/ActivityDialog';
 import { notifications, filterEvents, initialFilters, notificationTarget, remember, severity } from './activity/notifications';
 import { categories, type Snapshot } from './fixtures';
@@ -41,6 +43,7 @@ export function Tooltip() {
   useEffect(() => {
     let timer = 0,
       element: HTMLElement | null = null;
+    let modality: 'pointer' | 'touch' | 'keyboard' = 'keyboard';
     const clear = () => {
       clearTimeout(timer);
       element = null;
@@ -51,11 +54,17 @@ export function Tooltip() {
         e.target instanceof Element
           ? e.target.closest<HTMLElement>('[data-tip],.square[aria-label]')
           : null;
-      if (el === element) return;
-      if (e instanceof PointerEvent && e.pointerType === 'touch') {
+      if (e instanceof PointerEvent) {
+        modality = e.pointerType === 'touch' ? 'touch' : 'pointer';
+        if (modality === 'touch') {
+          clear();
+          return;
+        }
+      } else if (e.type === 'focusin' && modality === 'touch') {
         clear();
         return;
       }
+      if (el === element) return;
       clear();
       if (
         !el ||
@@ -84,14 +93,20 @@ export function Tooltip() {
       ['focusin', check],
       ['focusout', clear],
       ['pointerout', exit],
-      ['pointerdown', clear],
+      ['pointerdown', (e) => {
+        if (e instanceof PointerEvent) modality = e.pointerType === 'touch' ? 'touch' : 'pointer';
+        clear();
+      }],
       [
         'scroll',
         () => {
           if (!element?.closest('.bar')) clear();
         },
       ],
-      ['keydown', clear],
+      ['keydown', () => {
+        modality = 'keyboard';
+        clear();
+      }],
       ['contextmenu', clear],
     ];
     actions.forEach(([k, f]) => {document.addEventListener(k,f,true);});
@@ -636,13 +651,17 @@ export function Notifications({ data }: { data: Snapshot }) {
                 )}
               </div>
             )}
-            {filtered.map((event) => {
+            {filtered.map((event, index) => {
               const id = eventId(event),
                 read = ids.includes(id);
               const source = sources.find(([key]) => key === event.serverId)?.[1] ?? event.serverId;
               const date = new Date(event.at);
+              const previous = filtered[index - 1];
+              const newDay = !previous || localDay(previous.at) !== localDay(event.at);
               return (
-                <article key={id}>
+                <Fragment key={id}>
+                {newDay && <h3 className="tv-date-group">{dayLabel(event.at)}</h3>}
+                <article>
                   <a
                     href={notificationTarget(event.serverId)}
                     {...actions(event)}
@@ -680,6 +699,7 @@ export function Notifications({ data }: { data: Snapshot }) {
                     </button>
                   )}
                 </article>
+                </Fragment>
               );
             })}
           </div>

@@ -1,4 +1,4 @@
-import { usePilotFeed } from './live';
+import { measuredSum } from './data-trust';
 import { matchesPilot, PilotCard, PilotInspector } from './Pilot';
 import {useVirtualizer} from '@tanstack/react-virtual';
 import { diskUsageBand, diskUsageLabel, usageBand } from './telemetry';
@@ -9,7 +9,9 @@ import { PlayerSkin } from './PlayerSkin';
 import { useGraph, useMenu, usePrefs } from './Overlays';
 import { useOperations, bootTime } from './Operations';
 import { TelemetryChart } from './TelemetryChart';
-import { address, busy, healthyInstance, resourceWarnings, running } from './model';
+import { ResourceTrend } from './ResourceTrend';
+import { RESOURCE_TREND_SECONDS } from './resource-trend';
+import { address, busy, healthyInstance, healthUnknown, resourceWarnings, running } from './model';
 import { uptimeText } from './vps-metrics-fixture';
 import type { Log } from './fixtures';
 import { lazy, Suspense, useLayoutEffect, useEffect, useRef, useState } from 'react';
@@ -38,22 +40,8 @@ const InstanceAdmin = lazy(async()=>({default:(await import('./Admin')).Instance
 const metric=(value:number|null|undefined,unit='',digits=0)=>
   typeof value==='number'&&Number.isFinite(value)?fmt(value,unit,digits):'—';
 
-function measuredSum(values:readonly (number|null|undefined)[]){
- if(!values.length) return null;
- let total=0;
- for(const value of values){
-  if(typeof value!=='number'||!Number.isFinite(value))return null;
-  total+=value;
- }
- return total;
-}
-
 function Health({ s }: { s: SampledInstance }) {
-  const { history, windowSeconds } = useOperations();
-  const graphs = {
-    cpu: useGraph('instance:' + s.id + ':cpu', 'Process CPU', 'towny', true),
-    memory: useGraph('instance:' + s.id + ':memory', s.bedrock ? 'Resident RAM' : 'RAM', 'lobby', !s.bedrock && !!s.allocated),
-  };
+  const { resourceHistory } = useOperations();
   const limit = s.diskCapacity;
   const diskBand = diskUsageBand(s.disk, limit);
   return (
@@ -65,46 +53,14 @@ function Health({ s }: { s: SampledInstance }) {
         <Readout label={s.bedrock ? 'Local UDP RTT' : s.proxy ? 'Proxy-advertised slots' : 'World TPS'}>
           {s.bedrock ? metric(s.ping," ms",2) : s.proxy ? `${metric(s.players)} / ${metric(s.capacity)}` : metric(s.tps, '', 1)}
         </Readout>
-        {(['cpu', 'memory'] as const).map((kind) => {
-          const points = history.map((h) => h.servers.find((r) => r.id === s.id)?.[kind] ?? null);
-          const resident = kind === 'memory' && s.bedrock;
-          const max = kind === 'cpu' ? 100 : resident
-            ? points.reduce<number>((peak,point)=>Math.max(peak,point??0),.001)
-            : (s.allocated ?? Number.NaN);
-          const path = points
-            .map((v, i) => (i * 200) / Math.max(1, points.length - 1) + ',' + (57 - (54 * (v??0)) / max))
-            .join(' ');
-          return (
-            <div
-              className="resource"
-              data-usage={resident ? undefined : usageBand(s[kind], max)}
-              key={kind}
-              style={tone(kind === 'cpu' ? 'towny' : 'lobby')}
-            >
-              <Readout label={kind === 'cpu' ? 'Process CPU' : resident ? 'Resident RAM' : 'RAM'}>
-                {metric(s[kind], kind === 'cpu' ? '%' : ' GiB', 1)}
-              </Readout>
-              {points.length&&points.every(v=>v!==null)&&Number.isFinite(max)?
-              <button type="button" className="graph-mini" style={graphs[kind].style} {...graphs[kind].trigger}>
-              <svg
-                role="img"
-                aria-label={kind + ' over ' + windowSeconds + ' seconds'}
-                viewBox="0 0 200 60"
-                preserveAspectRatio="none"
-              >
-                <polygon points={'0,60 ' + path + ' 200,60'} fill="var(--tone)" opacity=".14" />
-                <polyline
-                  points={path}
-                  stroke="var(--tone)"
-                  strokeWidth="2"
-                  fill="none"
-                  vectorEffect="non-scaling-stroke"
-                />
-              </svg>
-              </button>:<small>History not available</small>}
-            </div>
-          );
-        })}
+        {(['cpu', 'memory'] as const).map(kind => (
+          <ResourceTrend key={kind} id={s.id} kind={kind}
+            label={kind==='cpu'?'CPU · host capacity':'Resident RAM'}
+            current={s.telemetryStale ? null : s[kind]} coreCPU={kind==='cpu'?s.cpuPerCore:undefined}
+            capacity={kind==='cpu'?100:s.bedrock?null:s.allocated}
+            points={resourceHistory.map(h=>({at:h.at,value:h.servers.find(r=>r.id===s.id)?.[kind]??null}))}
+            seconds={RESOURCE_TREND_SECONDS}/>
+        ))}
       </div>
       <div className="disk" data-disk-usage={diskBand}>
         <div className="row">
@@ -137,7 +93,7 @@ function Recent({ data, id, heading = true }: { data: Snapshot; id: string; head
     </div>
   );
 }
-export function Fleet({ all, data }: Workspace) {
+export function Fleet({ all, data, pilot = null, scopeLabel }: Workspace) {
   const [filter, setFilter] = useState('all'),
     [chosen, choose] = useState(all[0]?.id);
   const [sheet, show] = useState(false);
@@ -158,20 +114,18 @@ export function Fleet({ all, data }: Workspace) {
       observer.disconnect();
     };
   }, []);
-  const pilot = usePilotFeed(!!data.authoritative, prefs.cadence === 'paused');
   const conflict = !!pilot && all.some(s => s.id === 'tonimbedrock');
-  const visiblePilot = !conflict && matchesPilot(pilot, filter) ? pilot : null;
+  const visiblePilot = !conflict && matchesPilot(pilot, filter, data.hostData?.vcpus) ? pilot : null;
   const summary = totals(all);
-  const game = all.filter((server)=>!server.proxy);
   const active = all.filter(running);
-  const ram = data.authoritative ? measuredSum(active.map((server)=>server.memory)) : summary.ram;
-  const players = data.authoritative ? measuredSum(game.filter(running).map((server)=>server.players)) : summary.players;
-  const slots = data.authoritative ? measuredSum(game.map((server)=>server.capacity)) : summary.slots;
+  const ram = data.instanceReadingsStale || data.hostData?.stale ? null : data.authoritative ? measuredSum(active.map((server)=>server.memory)) : summary.ram;
+  const players = summary.players;
+  const slots = summary.slots;
   const hostRam = data.authoritative ? data.hostData?.ramGiB ?? null : CAPACITY.ramGiB;
   const ramShare = ram!==null&&hostRam!==null&&hostRam>0 ? ram/hostRam*100 : null;
   const list = all.filter((server) => filter === 'all' ||
     (filter === 'online' && healthyInstance(server)) ||
-    (filter === 'attention' && (server.state === 'degraded' || server.state === 'crashed' || resourceWarnings(server).length > 0)));
+    (filter === 'attention' && (server.state === 'degraded' || server.state === 'crashed' || resourceWarnings(server).length > 0 || healthUnknown(server) || (server.state === 'online' && !healthyInstance(server)))));
   const pilotChosen = chosen === '@pilot' || (!list.length && !!visiblePilot);
   const selected = pilotChosen ? undefined : list.find(s => s.id === chosen) ?? list[0];
   function selectInstance(id: string) {
@@ -202,7 +156,7 @@ export function Fleet({ all, data }: Workspace) {
         <button type="button"
           className="button"
           data-tip={data.authoritative?'Restart the live instance':'Restart the simulated process'}
-          disabled={!running(selected) || !!selected.runtimeIssue}
+          disabled={!!ops.live && !ops.live.writeReady || !running(selected) || !!selected.runtimeIssue}
           onClick={() => {
             show(false);
             ops.power(selected, 'Restart');
@@ -215,11 +169,11 @@ export function Fleet({ all, data }: Workspace) {
     </section>
   );
   return (
-    <div ref={layout}>
-      <PageHeader title="Fleet" subtitle="Java, Bedrock & Velocity instances">
+    <div ref={layout} className="fleet-workspace">
+      <PageHeader title="Fleet" subtitle={scopeLabel ?? "Java, Bedrock & Velocity instances"}>
         <span className="live">
-          <i className="dot good" />
-          {prefs.cadence === 'paused' ? 'Paused' : 'Updating'} ·{' '}
+          <i className={data.instanceReadingsStale || data.hostData?.stale ? "dot warn" : "dot good"} />
+          {data.instanceReadingsStale || data.hostData?.stale ? "Stale · last reported" : prefs.cadence === 'paused' ? 'Paused' : 'Updating'} ·{' '}
           <time>{clock(data.updatedAt)}</time>
         </span>
         <a className="button" href="#metrics">
@@ -230,16 +184,16 @@ export function Fleet({ all, data }: Workspace) {
       {conflict && <p className="warning">The pilot ID is already managed locally. The external reading is hidden.</p>}
       {pilot && !conflict && <p className="pilot-summary">Managed instances · Private pilot excluded from totals</p>}
       <div className="panel strip">
-        <Readout label="Players online">
+        <Readout label="Managed game players">
           {metric(players)} / {metric(slots)}
         </Readout>
-        <Readout label="Fleet RAM share">
+        <Readout label="Managed RSS / host capacity">
           {metric(ram, ' GiB', 1)} · {metric(ramShare, '%')}
         </Readout>
-        <Readout label="Health">
-          {summary.healthy} / {all.length} healthy
+        <Readout label="Managed health">
+          {summary.healthy} / {all.length} healthy{summary.unverified > 0 && <small>{summary.unverified} unverified</small>}
         </Readout>
-        <Readout label="Average TPS">{metric(summary.tps, '', 1)}</Readout>
+        <Readout label="Mean reported Paper TPS">{metric(summary.tps, '', 1)} <small>{summary.tpsContributors}/{summary.paperCount} reporting · 1m TPS</small></Readout>
       </div>
       <div className="split">
         <section>
@@ -268,7 +222,7 @@ export function Fleet({ all, data }: Workspace) {
                 select={() => selectInstance(s.id)}
               />
             ))}
-            {visiblePilot && <PilotCard feed={visiblePilot} selected={pilotChosen} select={() => selectInstance('@pilot')}/>}
+            {visiblePilot && <PilotCard feed={visiblePilot} cores={data.hostData?.vcpus} selected={pilotChosen} select={() => selectInstance('@pilot')}/>}
           </div>
           {!list.length && !visiblePilot && <p>No matching instances.</p>}
         </section>
@@ -558,7 +512,7 @@ function PowerBar({ s }: { s: SampledInstance }) {
       <div className="actions">
         <button type="button"
           className="button"
-          disabled={busy(s)||(!active&&!!s.runtimeIssue)}
+          disabled={!!ops.live && !ops.live.writeReady || busy(s)||(!active&&!!s.runtimeIssue)}
           onClick={() => ops.power(s, active ? 'Stop' : 'Start')}
           data-tip={active ? 'Stop this process' : 'Start this process'}
         >
@@ -567,7 +521,7 @@ function PowerBar({ s }: { s: SampledInstance }) {
         </button>
         <button type="button"
           className="button"
-          disabled={!active||!!s.runtimeIssue}
+          disabled={!!ops.live && !ops.live.writeReady || !active||!!s.runtimeIssue}
           onClick={() => ops.power(s, 'Restart')}
           data-tip="Restart this process"
         >
@@ -604,7 +558,7 @@ function Cockpit({ s, data }: ServerView) {
   const [title, unit, digits] = (
     {
       tps: ['Tick rate', ' TPS', 1],
-      cpu: ['Process CPU', '%', 1],
+      cpu: ['CPU · host capacity', '%', 1],
       memory: ['Memory', ' GiB', 2],
       ping: [rttLabel, ' ms', 2],
     } as const
@@ -618,7 +572,7 @@ function Cockpit({ s, data }: ServerView) {
       <div className="kpis cockpit-kpis">
         <article
           className="panel kpi"
-          data-tip={s.bedrock ? 'Local Bedrock discovery round trip on the VPS' : s.proxy ? 'RTT measured from the VPS to Velocity; not player latency' : 'World ticks per second · target 20'}
+          data-tip={s.bedrock ? 'Local Bedrock discovery round trip on the VPS' : s.proxy ? 'RTT measured from the VPS to Velocity; not player latency' : 'Paper-reported TPS (1 minute) · target 20'}
         >
           <div className="kpi-name">
             <Icon name="activity" size={16} />
@@ -628,7 +582,7 @@ function Cockpit({ s, data }: ServerView) {
             {localPing ? metric(s.ping, ' ms',2) : metric(s.tps, '', 1)}
             {!s.proxy && s.tps!=null && <small> / 20.0</small>}
           </b>
-          <small>{localPing ? 'Loopback status probe' : metric(s.mspt, ' ms per tick', 1)}</small>
+          <small>{localPing ? 'Loopback status probe' : metric(s.mspt, ' ms per tick (mean)', 1)}</small>
         </article>
         <article className="panel kpi" data-tip="Current player occupancy">
           <div className="kpi-name">
@@ -649,7 +603,7 @@ function Cockpit({ s, data }: ServerView) {
           className="panel kpi"
           data-usage={memoryBand}
           style={tone('lobby')}
-          data-tip={s.bedrock?"Resident process memory on the VPS":"GC pressure estimate based on allocated memory"}
+          data-tip={s.bedrock?"Resident process memory on the VPS":"Process resident memory (RSS) compared with configured JVM heap; not GC pressure"}
         >
           <div className="kpi-name">
             <Icon name="ram" size={16} />
@@ -663,7 +617,7 @@ function Cockpit({ s, data }: ServerView) {
                     ? 'High usage'
                     : memoryBand === 'elevated'
                       ? 'Elevated'
-                      : s.memory == null || !Number.isFinite(s.memory) ? 'Not collected' : data.authoritative ? 'Within limit' : 'GC stable'}
+                      : s.memory == null || !Number.isFinite(s.memory) ? 'Not collected' : data.authoritative ? 'RSS / heap' : 'GC stable'}
             </small>
           </div>
           <b>
@@ -701,7 +655,7 @@ function Cockpit({ s, data }: ServerView) {
               label="Instance series"
               options={[
                 [localPing ? 'ping' : 'tps', s.bedrock ? 'UDP RTT' : s.proxy ? 'Proxy RTT' : 'TPS'],
-                ['cpu', 'CPU %'],
+                ['cpu', 'CPU · host'],
                 ['memory', 'Memory'],
               ]}
               value={series}
@@ -716,6 +670,7 @@ function Cockpit({ s, data }: ServerView) {
             unit={unit}
             digits={digits}
             series={series}
+            capacity={series === "memory" && !s.bedrock ? s.allocated : null}
           />
           <div className="caption">
             <i className="dot" style={graph.style} />

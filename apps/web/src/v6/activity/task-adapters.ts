@@ -1,3 +1,4 @@
+import { cpuText } from '../data-trust';
 import type { TaskRowData as Task, TaskSnapshotData, TaskHistoryData } from '../../contracts';
 
 export type Mode = Task['kind'];
@@ -32,10 +33,7 @@ export function bytes(value: number | null, rate = false) {
   const i = Math.min(units.length - 1, Math.floor(Math.log2(Math.max(1, value)) / 10));
   return `${(value / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}${rate ? '/s' : ''}`;
 }
-export function percent(value: number | null) {
-  if (value === null) return '—';
-  return value > 0 && value < 0.01 ? '<0.01%' : `${value.toFixed(value > 0 && value < 1 ? 2 : 1)}%`;
-}
+export function percent(value: number | null) { return cpuText(value); }
 export function duration(s: number | null) {
   if (s === null) return '—';
   if (s >= 86400) return `${Math.floor(s / 86400)}d ${Math.floor(s / 3600) % 24}h`;

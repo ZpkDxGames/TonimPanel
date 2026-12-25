@@ -24,8 +24,12 @@ export function alignedCpuFootprint(
 	if (!sample || !sample.window_seconds || !Number.isFinite(age) || age < -3000 || age >= CPU_FOOTPRINT_MAX_AGE_MS) return null;
 	const instances = new Map(sample.instances.map(({ instance_id, cpu_percent }) => [instance_id, cpu_percent]));
 	if (instances.size !== sample.instances.length) return null;
+	const total = [...instances.values()].reduce<number>((sum, v) => sum + (v ?? 0), 0);
+	const exactInventory = instanceIds.length === instances.size && new Set(instanceIds).size === instanceIds.length;
+	const reconciles = sample.host_percent != null && sample.untracked_percent != null &&
+		Math.abs(total + sample.untracked_percent - sample.host_percent) < 0.000001;
 	const complete =
-		sample.complete && sample.host_percent !== null && sample.untracked_percent !== null
+		exactInventory && reconciles && sample.complete && sample.host_percent !== null && sample.untracked_percent !== null
 		&& instanceIds.every((id) => instances.has(id))
 		&& [...instances.values()].every((value) => value !== null);
 	return {

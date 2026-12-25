@@ -24,6 +24,9 @@ import (
 	"tonimpanel/daemon/internal/telemetry"
 )
 
+// ReleaseVersion identifies the shipped panel, not game or plugin versions.
+const ReleaseVersion = "8.5.0"
+
 type Panel struct {
 	Pilot            pilot.Reader
 	PilotPublisher   bool
@@ -469,7 +472,7 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.cookie(w, "", -1, time.Unix(1, 0))
 		w.WriteHeader(204)
 	case path == "/api/shell/health" && r.Method == "GET":
-		output(w, 200, contracts.ApiShellHealth{Status: "running", Hostname: p.hostname, Version: "0.2.0", UptimeSeconds: uint64(now.Sub(p.start).Seconds())})
+		output(w, 200, contracts.ApiShellHealth{Status: "running", Hostname: p.hostname, Version: ReleaseVersion, UptimeSeconds: uint64(now.Sub(p.start).Seconds())})
 	default:
 		reject(w, 404)
 	}

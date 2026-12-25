@@ -1,4 +1,5 @@
-import { OverviewPilot } from './Pilot';
+import { PilotCard } from './Pilot';
+import { cpuText } from './data-trust';
 import { formatRate, usageBand } from "./telemetry";
 import { useEventMenu } from "./Operations";
 import { useGraph, usePrefs } from "./Overlays";
@@ -17,21 +18,12 @@ import {
 	Signal,
 	tone,
 } from "./UI";
-import { clock, fmt, totals, type Workspace } from "./model";
+import { clock, fmt, totals, type Workspace, type Prefs } from "./model";
 import { eventTarget } from "./model";
 import { TelemetryChart } from "./TelemetryChart";
-import { chartWindow } from "./Metrics";
+import { chartWindow, hostChartPoint } from "./Metrics";
 import { CAPACITY, WINDOWS, hostWindow, stats } from "./vps-metrics-fixture";
 import type { Series } from "./fixtures";
-function completeTotal(
-	instances: Workspace["all"],
-	key: "players" | "capacity",
-) {
-	return instances.length &&
-		instances.every((instance) => instance[key] !== null)
-		? instances.reduce((sum, instance) => sum + (instance[key] ?? 0), 0)
-		: null;
-}
 function KpiCard({
 	icon,
 	label,
@@ -75,28 +67,22 @@ const signals = {
 export function Overview({
 	data,
 	all,
+	pilot, scopeLabel,
 	series,
 	change,
 	range,
-	resize,
+	resize, changeDensity,
 }: Workspace & {
 	series: Series;
 	change: (s: Series) => void;
 	range: number;
 	resize: (n: number) => void;
+	changeDensity: (density: Prefs["density"]) => void;
 }) {
 	const menu = useEventMenu(),
 		prefs = usePrefs();
-	const { worlds, healthy } = totals(all),
+	const { worlds, healthy, unverified, players, slots } = totals(all),
 		proxy = all.find((s) => s.proxy);
-	const players = completeTotal(
-		all.filter((s) => !s.proxy),
-		"players",
-	);
-	const slots = completeTotal(
-		all.filter((s) => !s.proxy),
-		"capacity",
-	);
 	const demo = import.meta.env.DEV && !data.authoritative;
 	const sample = demo
 		? hostWindow(data, WINDOWS[0]).at(-1)
@@ -117,7 +103,12 @@ export function Overview({
 			(p) => p.at >= data.updatedAt - range * 1000 && p.at <= data.updatedAt,
 		)
 		.slice(-1800);
-	const points = readings.map((p) => ({ at: p.at, value: p[series] }));
+	const hostByTime = new Map(data.hostData?.rows.map(row => [row.at, row]));
+    const points = readings.map((p) => {
+        const raw = hostByTime.get(p.at);
+        if (raw && (series === "cpu" || series === "memory")) return hostChartPoint(raw, series);
+        return { at: p.at, value: p[series], ...(raw?.rollup ? { aggregated: true } : {}) };
+    });
 	const summary = stats(points);
 	const cpuBand = usageBand(host.cpu);
 	const ramBand = usageBand(host.memory, host.ramGiB ?? 0);
@@ -141,19 +132,19 @@ export function Overview({
 					(40 - p.value * 0.38),
 		)
 		.join(" ");
-	const stopped = all.filter((instance) => instance.state === "offline").length;
- const attention = all.filter((instance) => instance.state === "degraded" || instance.state === "crashed" ||
-   (instance.state === "online" && resourceWarnings(instance).length > 0)).length;
+	const stopped = all.filter((instance) => !instance.telemetryStale && instance.state === "offline").length;
+ const attention = all.filter((instance) => !instance.telemetryStale && (instance.state === "degraded" || instance.state === "crashed" ||
+   (instance.state === "online" && resourceWarnings(instance).length > 0))).length;
 	const proxyWarning =
 		proxy?.state === "degraded" || proxy?.state === "crashed";
 	return (
 		<>
-			<PageHeader title="Overview" subtitle="VPS host & Minecraft fleet">
+			<PageHeader title="Overview" subtitle={scopeLabel ?? "VPS host & Minecraft fleet"}>
 				<span className="live">
 					<i
 						className={`dot ${all.length && healthy === all.length ? "good" : ""}`}
 					/>
-					{healthy}/{all.length} healthy
+					{healthy}/{all.length} managed healthy{unverified > 0 ? ` · ${unverified} unverified` : ""}
 				</span>
 				<span className="live">
 					<i className={`dot ${proxyWarning ? "warn" : ""}`} />
@@ -175,12 +166,12 @@ export function Overview({
 					icon="cpu"
 					band={cpuBand}
 					label="Host CPU"
-					value={<CompactMetric value={host.cpu} unit="%"/>}
+					value={cpuText(host.cpu)}
 					detail={
 						(host.vcpus === null
 							? "vCPUs unavailable"
 							: `${host.vcpus} vCPUs`) +
-						" · 1m load " +
+						" · host capacity · 1m load " +
 						(host.load === null ? "—" : fmt(host.load, "", 2))
 					}
 					color="accent"
@@ -213,9 +204,9 @@ export function Overview({
 				</KpiCard>
 				<KpiCard
 					icon="users"
-					label="Players online"
+					label="Managed players online"
 					value={<CompactMetric value={players}/>}
-					detail={`${slots === null ? "—" : fmt(slots)} slots · ${worlds} game instances`}
+					detail={`${slots === null ? "—" : fmt(slots)} slots · ${worlds} managed games (no proxy)`}
 					color="survival"
 				>
 					{players !== null && slots !== null && (
@@ -244,7 +235,7 @@ export function Overview({
 					)}
 				</KpiCard>
 			</div>
-			<div className="hero">
+			<div className="hero overview-hero">
 				<section
 					className="panel performance"
 					style={tone(color)}
@@ -282,6 +273,7 @@ export function Overview({
 						points={chartWindow(points)}
 						{...{ series, unit, digits }}
 						label={name}
+                        capacity={series === "memory" ? host.ramGiB : series === "players" ? slots : null}
 					/>
 					<div className="caption">
 						<i className="dot" style={graph.style} />
@@ -290,14 +282,14 @@ export function Overview({
 								Total <b>{formatRate(host.network)}</b>
 								<Traffic received={host.networkRx} sent={host.networkTx} />
 								<span>
-									Avg <b>{formatRate(summary.average)}</b>
+									{points.some(p => p.aggregated) ? "Mean of readings" : "Avg"} <b>{formatRate(summary.average)}</b>
 								</span>
 							</>
 						) : (
 							<>
 								{name} <b><CompactMetric value={current[series]} unit={unit} digits={digits}/></b>
 								<span>
-									Avg <b><CompactMetric value={summary.average} unit={unit} digits={digits}/></b>
+									{points.some(p => p.aggregated) ? "Mean of readings" : "Avg"} <b><CompactMetric value={summary.average} unit={unit} digits={digits}/></b>
 								</span>
 							</>
 						)}
@@ -347,25 +339,28 @@ export function Overview({
 					<div className="summary row">
 						<small>Fleet health</small>
 						<div className="live">
-							<i className="dot good" />
-							{healthy} healthy
+							<i className={healthy && healthy === all.length ? "dot good" : "dot"} />
+							{healthy} managed healthy{unverified > 0 && <span> · {unverified} unverified</span>}
 							{stopped > 0 && <span><i className="dot"/> {stopped} stopped</span>}
                             {attention > 0 && <span className="warn"><i className="dot warn"/> {attention} {attention === 1 ? "needs" : "need"} attention</span>}
 						</div>
 					</div>
 				</section>
 			</div>
-			<div className="section row">
+			<div className="section row overview-instance-heading">
 				<h2>Instances</h2>
-				<a className="link" href="#fleet">
-					Open fleet <Icon name="arrow" size={15} />
-				</a>
+				<div className="overview-instance-tools">
+					<div className="overview-density">
+						<SegmentedControl label="Workspace density" options={[["comfortable", "Comfortable"], ["compact", "Compact"]]} value={prefs.density} change={changeDensity}/>
+					</div>
+					<a className="link" href="#fleet">Open fleet <Icon name="arrow" size={15} /></a>
+				</div>
 			</div>
-			<div className="instances">
+			<div className="instances overview-instances" data-wide-fleet={all.length + (pilot && !all.some(s => s.id === "tonimbedrock") ? 1 : 0) >= 5}>
 				{all.map((s) => (
 					<InstanceCard key={s.id} s={s} />
 				))}
-				<OverviewPilot enabled={!!data.authoritative && !all.some((s) => s.id === 'tonimbedrock')} />
+				{pilot && !all.some(s => s.id === 'tonimbedrock') && <PilotCard feed={pilot} cores={host.vcpus}/>}
 			</div>
 		</>
 	);

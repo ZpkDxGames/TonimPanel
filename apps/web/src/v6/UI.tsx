@@ -15,9 +15,10 @@ import {
 } from 'react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { Icon } from './Icon';
-import { eventTarget, ago, fmt, states, resourceWarnings, type SampledInstance } from './model';
+import { eventTarget, ago, fmt, states, resourceWarnings, healthUnknown, healthyInstance, type SampledInstance } from './model';
 import type { Event, Status } from './fixtures';
 import { clamp } from './orbit-chart-math';
+import { cpuText } from './data-trust';
 
 export const tone = (id: string) => ({ '--tone': 'var(--' + id + ')' }) as CSSProperties;
 export function PageHeader({
@@ -275,26 +276,43 @@ export function Readout({
   );
 }
 export function InstanceStatus({ s }: { s: SampledInstance }) {
+  if (s.telemetryStale) return <span className="badge" data-tip="Last reported process state; current health is unknown">Stale<span className="visually-hidden"> · current health unknown</span></span>;
   const warnings = s.state === 'offline' ? [] : resourceWarnings(s);
   return warnings.length ? (
     <output
       className="badge resource-warning"
-      data-tip={warnings.join(', ') + ' at 91% or above · ' + states[s.state]}
+      data-tip={warnings.join(', ') + ' · ' + states[s.state]}
     >
       <i className="dot" />
       Warning
     </output>
+  ) : s.state === 'online' && !healthyInstance(s) ? (
+    <span className="badge" data-tip={healthUnknown(s) ? 'Running; some health measurements are not collected' : 'Running; tick performance needs attention'}>Running<span className="visually-hidden"> · health unverified</span></span>
   ) : (
     <StatusPill state={s.state} />
   );
 }
 /** Keep missing telemetry as compact as the preview without removing its spoken meaning. */
-export function CompactMetric({value, unit = '', digits = 0}: {
-  value: number | null | undefined; unit?: string; digits?: number;
+export function CompactMetric({value, unit = '', digits = 0, reason = 'Not collected in the current sample'}: {
+  value: number | null | undefined; unit?: string; digits?: number; reason?: string;
 }) {
   return typeof value === 'number' && Number.isFinite(value)
     ? fmt(value,unit,digits)
-    : <><span aria-hidden="true">—</span><span className="visually-hidden">Not available</span></>;
+    : (
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: Missing metric reasons must be available to keyboard focus as well as mouse hover.
+      <span className="metric-missing" tabIndex={0} data-tip={reason}><span aria-hidden="true">—</span><span className="visually-hidden">{reason}</span></span>
+    );
+}
+export function HostCpuMetric({ value, coreValue }: { value: number | null | undefined; coreValue?: number | null }) {
+  const detail = typeof coreValue === 'number' && Number.isFinite(coreValue)
+    ? `Share of total host CPU capacity · ${coreValue.toFixed(1)}% of one vCPU`
+    : 'Share of total host CPU capacity';
+  return value == null
+    ? <CompactMetric value={null} reason="Host CPU share unavailable: process sample or host core count missing"/>
+    : (
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: Focus exposes the alternate CPU basis without adding an unrelated control.
+      <span data-tip={detail} tabIndex={0}>{cpuText(value)}<span className="visually-hidden"> · {detail}</span></span>
+    );
 }
 export function instanceRole(s: SampledInstance) {
   if (s.proxy) return 'velocity';
@@ -323,7 +341,7 @@ export function RAM({ s }: { s: SampledInstance }) {
   return (
     <div className="memory" data-usage={usageBand(s.memory, s.allocated ?? 0)}>
       <div className="row">
-        <small>RAM</small>
+        <small data-tip="Process resident memory; Java denominator is configured heap, not a hard RSS limit">RAM · RSS</small>
         <b>
           <CompactMetric value={s.memory} digits={1} unit={s.bedrock?" GiB":""}/>{!s.bedrock && <> / <CompactMetric value={s.allocated} digits={1} unit=" GiB"/></>}
         </b>
@@ -344,7 +362,7 @@ export function InstanceCard({
   const href = '#server/' + s.id;
   const actions = useInstanceMenu(s);
   return (
-    <article {...actions} className="panel instance" style={tone(instanceRole(s))} data-selected={selected}>
+    <article {...actions} className="panel instance" style={tone(instanceRole(s))} data-selected={selected} data-stale={s.telemetryStale || undefined}>
       {select ? (
         <button type="button"
           className="cover"
@@ -366,16 +384,16 @@ export function InstanceCard({
       )}
       <Identity s={s} />
       <div className="stats">
-        <Readout label={s.proxy||s.bedrock?'Advertised slots':'Players'}><CompactMetric value={s.players}/>/<CompactMetric value={s.capacity}/></Readout>
+        <Readout label={s.proxy?'Proxy slots':s.bedrock?'Advertised slots':'Players'}><CompactMetric value={s.players}/>/<CompactMetric value={s.capacity}/></Readout>
         <Readout label={s.bedrock ? 'Local UDP RTT' : s.proxy ? 'VPS-to-proxy RTT' : 'TPS · MSPT'}>
           {s.proxy || s.bedrock ? (
             <span className={s.state === 'degraded' ? 'warn' : undefined}><CompactMetric value={s.ping} digits={2} unit=" ms"/></span>
           ) : (
-            <><CompactMetric value={s.tps} digits={1}/> · <CompactMetric value={s.mspt} unit="ms"/></>
+            <><CompactMetric value={s.tps} digits={1}/> · <CompactMetric value={s.mspt} unit="ms" digits={1} reason="Mean MSPT not collected by the game adapter"/></>
           )}
         </Readout>
-        <Readout label="CPU" band={usageBand(s.cpu)}>
-          <CompactMetric value={s.cpu} unit="%"/>
+        <Readout label="CPU · host" band={usageBand(s.cpu)}>
+          <HostCpuMetric value={s.cpu} coreValue={s.cpuPerCore}/>
         </Readout>
       </div>
       <div className="bottom">
@@ -435,12 +453,64 @@ type PromptOptions = {
   exactInput?: boolean;
   initial?: string;
   danger?: boolean;
+  /** Only force-kill uses a hold action; exact-name typing remains an alternative. */
+  holdName?: string;
+  countdown?: boolean;
 };
 type PromptRequest = PromptOptions & { resolve: (answer: string | null) => void };
 const PromptContext = createContext<(config: PromptOptions) => Promise<string | null>>(
   async () => null,
 );
 export const usePrompt = () => useContext(PromptContext);
+function HoldConfirmation({ confirm }: { confirm: () => void }) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeRef = useRef(false);
+  const [holding, setHolding] = useState(false);
+  function cancel() {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    activeRef.current = false;
+    setHolding(false);
+  }
+  function begin() {
+    if (activeRef.current) return;
+    activeRef.current = true;
+    setHolding(true);
+    timer.current = setTimeout(() => {
+      if (!activeRef.current) return;
+      timer.current = null;
+      activeRef.current = false;
+      setHolding(false);
+      confirm();
+    }, 1500);
+  }
+  useEffect(() => {
+    const stop = () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+      timer.current = null;
+      activeRef.current = false;
+      setHolding(false);
+    };
+    window.addEventListener('blur', stop);
+    document.addEventListener('visibilitychange', stop);
+    return () => {
+      window.removeEventListener('blur', stop);
+      document.removeEventListener('visibilitychange', stop);
+      if (timer.current !== null) clearTimeout(timer.current);
+      activeRef.current = false;
+    };
+  }, []);
+  return <button type="button" className="button danger hold-confirm" data-holding={holding}
+    onPointerDown={e => { if (e.button !== 0 || !e.isPrimary) return; e.preventDefault(); e.currentTarget.focus(); e.currentTarget.setPointerCapture(e.pointerId); begin(); }}
+    onPointerMove={e => { const r = e.currentTarget.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) cancel(); }}
+    onPointerUp={cancel} onPointerCancel={cancel} onLostPointerCapture={cancel} onBlur={cancel}
+    onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) begin(); } else if (e.key === 'Escape') cancel(); }}
+    onKeyUp={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); cancel(); } }}
+    onClick={e => e.preventDefault()}
+    aria-label="Hold Force kill for 1.5 seconds, or type the exact name below">
+    <span>{holding ? 'Keep holding…' : 'Hold to force kill (1.5 s)'}</span>
+  </button>;
+}
 function PromptDialog({
   request,
   finish,
@@ -449,6 +519,7 @@ function PromptDialog({
   finish: (result: string | null) => void;
 }) {
   const [text, set] = useState(request.initial ?? '');
+  const [countdown, setCountdown] = useState(false);
   return (
     <Modal title={request.title} dismiss={() => finish(null)}>
       {(close) => (
@@ -456,16 +527,18 @@ function PromptDialog({
           className="prompt-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!request.input || text.trim()) finish(request.input ? (request.exactInput?text:text.trim()) : 'yes');
+            if (request.holdName && text !== request.holdName) return;
+            if (!request.input || text.trim()) finish(request.input ? (request.exactInput?text:text.trim()) : countdown ? 'countdown' : 'yes');
           }}
         >
           <p>{request.detail}</p>
+          {request.holdName && <><HoldConfirmation confirm={() => finish(request.holdName ?? null)}/><p>Alternatively, type the exact instance name below.</p></>}
+          {request.countdown && <label className="countdown-option"><input type="checkbox" checked={countdown} onChange={e=>setCountdown(e.target.checked)}/> Warn in chat and wait 30 seconds before stopping</label>}
           {request.input && (
             <label>
               {request.input}
               <span className="field">
                 <input
-                  data-first
                   value={text}
                   maxLength={100}
                   onChange={(e) => set(e.target.value)}
@@ -477,7 +550,7 @@ function PromptDialog({
           <div className="actions">
             <button
               type="button"
-              data-first={request.input ? undefined : true}
+              data-first
               className="button"
               onClick={close}
             >
@@ -485,7 +558,7 @@ function PromptDialog({
             </button>
             <button type="submit"
               className={request.danger ? 'button danger' : 'primary'}
-              disabled={!!request.input && !text.trim()}
+              disabled={request.holdName ? text !== request.holdName : !!request.input && !text.trim()}
             >
               {request.accept}
             </button>

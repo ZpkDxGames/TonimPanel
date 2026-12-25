@@ -197,3 +197,58 @@ replays an interrupted transfer. Local archives survive failure; cloud restore
 and the external Bedrock pilot's snapshot interface are out of scope. Use
 additive optional tables without a schema version change; see the activation
 and rollback guide in `deploy/GOOGLE_DRIVE.md`.
+
+## ADR-021 — V8 presentation truth, scoped resources and current design system
+
+**Status:** Accepted by the owner 2026-12-24; implementation sliced.
+
+- The registered instance inventory is the source for managed fleet aggregates. An observed independent Bedrock pilot is labeled separately, excluded from managed totals and Java chat. A duplicate managed ID must not create another pilot card. No Bedrock runtime, networking or gateway changes.
+- Raw per-process/container CPU uses one-core units; annotate retained raw observations and normalize UI card values to host capacity only with a valid core count. Activity already reports host-normalized CPU; its independently sampled container row is not an exact same-window residual. One host usage/idle bar remains. Reconciliation requires complete aligned backend data. Null, stale, missing core count and incompatible times are never zero.
+- Host memory is MemTotal minus MemAvailable. Managed process RSS, independent container usage and heap configuration are distinct. Show separate reporting scopes and no false exact residual. Proxy player counts are advertised, not additive to game occupancy. Mean TPS is over fresh reporting Paper servers; MSPT uses one decimal.
+- Preserve the approved v6/v7 shell, avatar, top navigation, optional sidebar and mobile dock; V8.2 targets a 1600px desktop cap with existing density options. CSS tokens, Inter/Manrope/JetBrains Mono, local SVG icons/custom SVG charts supersede the original mandatory Geist/Lucide/Recharts/Tailwind documentation. No parallel libraries. Full-scale chart remains default; optional labelled zoom is a later V8.4 task.
+- Preserve semantic disk bands and distinguish capacity coloring from sustained system alert thresholds. Do not color unknown state as healthy. Keep all live destructive actions confirmed; provide keyboard/pointer hold for kill and exact-name alternative, supported countdown for Java game servers only. No new permissions, listeners or production changes.
+
+## V8.2 — Desktop density and workspace balance
+
+Preserve the chosen navigation and existing global density setting. Use a shared 1600px maximum content/header width with responsive gutters and five full Overview cards only where the container supports them; retain controls and values at narrower sizes. Make the existing density preference discoverable in the desktop Overview; no new setting or new view route. Expand the command search affordance without changing palette interactions. Fleet inspector resource mini charts use bounded observed history and report current, peak, sample delta and scale with explicit gaps and a latest point only when measured. Activity short lists and inspector panels size naturally; long lists retain existing virtualization. The chat conversation uses remaining desktop height, with its centered composer and independently scrollable roster/history. Keep the mobile task table, dock and chat safe-area improvements for V8.3; preserve existing narrow-screen behavior in V8.2. No daemon or data contract changes.
+
+## V8.3 — Mobile layout
+
+Render Activity's existing sorted/grouped task lines as labelled cards through the
+same inspector selection and expansion controls at the existing 768px drawer
+breakpoint. Long lists use measured row virtualization and stable task IDs;
+short lists keep natural document flow. RAM scope, host CPU, unknown metrics
+and actual read/write rates retain explicit labels. Desktop sorting/table and
+V8.2 chart/card layouts remain intact. Reserve floating-dock clearance and
+safe-area insets, and on focused mobile Chat input detect a reduction of the
+visual viewport to reveal the composer without the dock obscuring the send
+button. Reflow for content-resizing keyboards and account for overlay
+keyboards; no draft or send semantics change. Touch-induced focus does not
+show a hover tooltip, but keyboard focus and mouse hover remain supported.
+No API, daemon or runtime changes.
+
+## V8.4 — Honest chart scales, grouped conversations and stable navigation
+
+Keep chart axes zero-based. A measured capacity (host CPU and disk percentages,
+TPS target, reported RAM reference, or managed player slots) sets the full-scale
+default; uncapped signals use a labeled observed scale. The explicit Zoom control
+can reduce the maximum to the observed envelope, never clip a reported reading
+or extremum, and Reset restores the complete scale. The bounded 1,800-timestamp
+window preserves each sample and null gap, including isolated readings; show
+reported CPU minima/maxima and RAM maxima for historical buckets, without
+fabricating unreported extrema or a weighted time average. The table opens in a
+native labeled dialog with keyboard scrolling and focus restoration. The task
+inspector marks missing intervals in the current process lifetime instead of
+silently discarding earlier readings. No new telemetry fields or collection.
+
+Chat groups chronological messages by the operator's local date. Roster totals
+use unique player IDs across the selected configured Java chat targets; a
+15-second maximum observation age, query errors and offline targets exclude a
+roster from the current total. Missing coverage is labeled as observed, not an
+exact network total. The notification inbox and event history group their
+existing separately filtered rows by local date without changing IDs, read
+state, clear/undo behavior, delivery actions or persisted audit data. Route
+commits are synchronous and retain only a short incoming animation with reduced
+motion respected, avoiding screenshot crossfades and stale content ghosting.
+V8 remains review-only; the running V7 release and independent Bedrock pilot
+are outside this slice.

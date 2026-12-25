@@ -25,7 +25,12 @@ describe("same-window CPU footprint", () => {
 		expect(cpu?.instances.has("offline")).toBe(false);
 		expect(alignedCpuFootprint(sample, ["tonimsmp", "new-server"], at)?.complete).toBe(false);
 	});
-	it("rejects absent, expired, future and duplicate reports", () => {
+	it("withholds reconciliation for an extra instance or mismatched remainder", () => {
+        expect(alignedCpuFootprint(sample, ["tonimsmp"], at)?.complete).toBe(false);
+        expect(alignedCpuFootprint(sample, ["tonimsmp","tonimsmp"], at)?.complete).toBe(false);
+        expect(alignedCpuFootprint({...sample, untracked_percent:21}, ["tonimsmp","lobby"], at)?.untracked).toBeNull();
+    });
+    it("rejects absent, expired, future and duplicate reports", () => {
 		expect(alignedCpuFootprint(undefined, [], at)).toBeNull();
 		expect(alignedCpuFootprint(sample, [], at + 6000)).toBeNull();
 		expect(alignedCpuFootprint(sample, [], at - 3100)).toBeNull();

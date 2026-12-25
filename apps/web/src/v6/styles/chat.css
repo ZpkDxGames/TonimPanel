@@ -225,3 +225,43 @@
 .chat-info-totals, .chat-info-peers { margin: 8px 0 0; padding: 0; list-style: none; }
 .chat-info-totals { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .chat-info-peers li { padding-block: 6px; border-block-start: var(--line); }
+
+/* Desktop chat uses the available working height; small/touch layouts remain unchanged until V8.3. */
+@media (min-width: 1024px) and (min-height: 640px) {
+  .chat-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 520px;
+    height: calc(100dvh - var(--shell-height) - 64px);
+  }
+  .chat-room { flex: 1; min-height: 0; grid-template-columns: minmax(200px, 255px) minmax(0, 1fr); }
+  .chat-conversation { min-height: 0; display: flex; flex-direction: column; }
+  .chat-stream { flex: 1; min-height: 180px; height: auto; }
+  .chat-roster { max-height: none; min-height: 0; }
+  .chat-stream:has(> .chat-empty:only-child) { align-content: center; }
+  .chat-composer { flex: none; }
+  .chat-entry { max-width: min(83%, 840px); }
+  .chat-options, .chat-send, .chat-composer > :is(p, output) { width: min(100%, 820px); }
+}
+
+/* Compose in document flow, with the soft keyboard's measured inset when
+   the browser overlays rather than resizes its layout viewport. */
+@media (max-width: 768px) {
+  .chat-option .picker { min-height: 44px; max-width: none; }
+  .chat-composer textarea { font-size: 16px; min-height: 44px; }
+  .chat-send { scroll-margin-block: 72px 12px; }
+  .chat-stream { height: clamp(160px, 36dvh, 400px); }
+  :root[data-chat-keyboard="true"] .chat-stream { height: clamp(112px, 28dvh, 280px); }
+}
+@media (max-width: 640px) {
+  .chat-roster { max-height: 104px; }
+}
+@media (min-width: 641px) and (max-width: 768px) {
+  :root[data-chat-keyboard="true"] main { padding-bottom: calc(16px + var(--chat-keyboard-inset, 0px)); }
+}
+
+.chat-date-divider { display: flex; align-items: center; gap: var(--sm); text-align: center; color: var(--text-secondary); font: var(--label); margin-block: var(--xs); }
+.chat-date-divider::before, .chat-date-divider::after { content: ""; flex: 1; border-top: var(--line); }
+.chat-date-divider span { padding: var(--xs) var(--sm); border-radius: var(--pill); background: var(--bg-elevated); border: var(--line); }
+.chat-roster-summary { display: grid; gap: var(--xs); padding: var(--sm); border-bottom: var(--line); overflow-wrap: anywhere; }
+.chat-roster-summary small { color: var(--text-secondary); }

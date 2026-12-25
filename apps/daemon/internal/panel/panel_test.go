@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/base32"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"tonimpanel/daemon/internal/contracts"
 	"tonimpanel/daemon/internal/storage"
 )
 
@@ -93,7 +95,11 @@ func TestBoundaries(t *testing.T) {
 			}
 		}
 	}
-	check("GET", "/api/shell/health", origin, "same-origin", 200)
+	health := check("GET", "/api/shell/health", origin, "same-origin", 200)
+	var version contracts.ApiShellHealth
+	if err := json.Unmarshal(health.Body.Bytes(), &version); err != nil || version.Version != "8.5.0" {
+		t.Fatalf("release identity mismatch: %v %s", err, version.Version)
+	}
 	check("GET", "/api/shell/health", "", "same-origin", 200)
 	if err := db.DB.QueryRow("SELECT idle FROM sessions").Scan(&after); err != nil || before != after {
 		t.Fatal("passive poll extended session")

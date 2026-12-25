@@ -104,11 +104,13 @@ export function seriesPoints(rows: Row[], key: VpsKey): ChartPoint[] {
 }
 export function stats(points: readonly ChartPoint[]) {
   const n = points.flatMap(({ value }) => (value === null ? [] : [value]));
+  const lows = points.flatMap(p => p.value === null ? [] : p.aggregated ? p.minimum == null ? [] : [p.minimum] : [p.value]);
+  const highs = points.flatMap(p => p.value === null ? [] : p.aggregated ? p.maximum == null ? [] : [p.maximum] : [p.value]);
   return {
     latest: points.at(-1)?.value ?? null,
     average: n.length ? n.reduce((a, b) => a + b, 0) / n.length : null,
-    low: n.length ? Math.min(...n) : null,
-    peak: n.length ? Math.max(...n) : null,
+    low: lows.length ? Math.min(...lows) : null,
+    peak: highs.length ? Math.max(...highs) : null,
     count: n.length,
     total: points.length,
   };

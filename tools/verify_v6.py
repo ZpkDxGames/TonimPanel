@@ -426,10 +426,10 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=Fa
                 for(const hidden of value.querySelectorAll('.visually-hidden')) hidden.remove();
                 return [metric.querySelector('small').textContent, value.textContent.trim()];
               }))""")
-            assert visible_values["CPU"] == "—", visible_values
+            assert visible_values["CPU · host"] == "—", visible_values
             assert visible_values["Players"].startswith("—"), visible_values
             assert visible_values["TPS · MSPT"] == "— · —", visible_values
-            assert visible_values["RAM"].startswith("— / ") and visible_values["RAM"].endswith("GiB"), visible_values
+            assert visible_values["RAM · RSS"].startswith("— / ") and visible_values["RAM · RSS"].endswith("GiB"), visible_values
             report("offline card uses compact unknown-value dashes and a nonvisual accessible View link")
 
             option_writes = []
@@ -492,9 +492,9 @@ def run(lab, logout_only, telemetry_only=False, chat_only=False, bedrock_only=Fa
             page.get_by_role("option", name="Kill task · Disposable v6 Java", exact=False).click()
             kill = page.get_by_role("dialog", name="Force kill Disposable v6 Java?", exact=True)
             kill.get_by_label("Exact instance name", exact=True).fill("Disposable v6 Java ")
-            kill.get_by_role("button", name="Force kill", exact=True).click()
+            expect(kill.get_by_role("button", name="Force kill", exact=True)).to_be_disabled()
+            kill.get_by_role("button", name="Cancel", exact=True).click()
             kill.wait_for(state="hidden")
-            page.get_by_text("Instance name does not match", exact=True).wait_for()
             status("online")
             assert not power_writes, "wrong-name force kill reached the server"
             report("force-kill exact-name mismatch was rejected without a server request")
