@@ -1,22 +1,33 @@
-# TonimPanel v7
+# TonimPanel v8.5
 
 **A self-hosted control panel for a Minecraft fleet and its Linux host.**
 
 TonimPanel gives one operator a place to watch host and game-server health, supervise instances, work in their consoles, and manage worlds and backups. It targets Ubuntu 24.04 on ARM64, including ARM VPS deployments. The dashboard ships inside the Go daemon: you do not need a separate frontend service or Node.js in production. Shared desktop overlays and dropdowns use the same accessible control system across the workspace.
 
+> **V8.5 release candidate:** integrates V8.1–V8.4 into one versioned update, retaining V7’s optional Drive backups and desktop overlays. A green CI build is not a live production deployment; see the [release checklist](docs/V8_5_RELEASE.md).
+
 ## What you can do
 
 | Workspace | What it shows or lets you do |
 | --- | --- |
-| **Overview & Metrics** | See fleet health, CPU and memory pressure, disk and network activity, and historical trends. One CPU capacity bar shows colored host usage and gray idle capacity from the same sample. Unavailable readings are labeled rather than shown as zero. |
-| **Fleet & Console** | Supervise supported Minecraft Java instances (Vanilla, Paper, Fabric, NeoForge), Velocity proxies and optionally Bedrock Dedicated Server instances. Inspect crashes, control processes, and search a virtualized console that retains up to 10,000 lines. |
+| **Overview & Metrics** | See fleet health, CPU and memory pressure, disk and network activity, and historical trends. One CPU capacity bar shows colored host usage and gray idle capacity from the same sample. Host-normalized instance percentages, scope-aware memory, full-scale or explicitly zoomed charts, reported extrema, sample tables and gaps make the readings interpretable. |
+| **Fleet & Console** | Supervise supported Minecraft Java instances (Vanilla, Paper, Fabric, NeoForge), Velocity proxies and optionally Bedrock Dedicated Server instances. Inspect crashes, use player-aware power controls and hold-to-confirm force kill (or exact-name confirmation), and search a virtualized console that retains up to 10,000 lines. Comfortable/compact layouts preserve quick console and inspector actions. |
 | **Players, Files & Worlds** | Use player management on compatible Java servers through the native Minecraft Management Protocol. Work with instance settings, files and JARs; manage world snapshots and perform offline restores. |
 | **Google Drive backups · optional** | Keep verified local world snapshots and, after granting the linked owner’s separate Drive permission, explicitly copy an archive into a private dedicated folder. Upload jobs track bytes and verification; failures preserve the local snapshot. |
-| **Activity · Task View** | Inspect live Minecraft instances, system services and observable processes with searchable, sortable resource readings and short per-task history. Pause the view, expand groups and inspect related events. The monitor is read-only; unavailable counters and incomplete visibility are explicit. |
-| **Notifications & Account** | Review and filter recorded events, mark notifications read or clear the inbox without deleting audit records. Manage signed-in sessions, use a TonimPanel password and authenticator code, or optionally link the one approved Google owner account. |
-| **Dashboard Chat · optional** | With a compatible PlexonChats Paper plugin, read eligible public messages and send chat or announcements to participating servers. Private and restricted channels are excluded. |
+| **Activity · Task View** | Inspect live Minecraft instances, system services and observable processes with searchable, sortable resource readings and short per-task history. Pause the view, expand groups and inspect related events. The monitor is read-only; unavailable counters and incomplete visibility are explicit. On mobile, the same task rows become searchable, sortable cards. |
+| **Notifications & Account** | Review and filter recorded events grouped by local date, mark notifications read or clear the inbox without deleting audit records. Manage signed-in sessions, use a TonimPanel password and authenticator code, or optionally link the one approved Google owner account. |
+| **Dashboard Chat · optional** | With a compatible PlexonChats Paper plugin, read eligible public messages grouped by local date and send chat or announcements to participating servers. A destination-scoped roster deduplicates player IDs and labels partial or stale coverage. Private and restricted channels are excluded. |
 
-Paper's optional telemetry adapter adds details such as TPS, MSPT, loaded chunks and world observations where supported. Velocity routes players rather than hosting worlds; its loopback probe measures VPS-to-proxy latency, not player ping. The dashboard also supports [Bedrock instances](docs/v6/BEDROCK_INSTANCES.md) to the same Fleet. Enable a verified host profile before creating one. Real Bedrock and ARM64 compatibility require a staging test on the target VPS.
+Paper's optional telemetry adapter adds details such as TPS, MSPT, loaded chunks and world observations where supported. Velocity routes players rather than hosting worlds; its loopback probe measures VPS-to-proxy latency, not player ping. The dashboard also supports [Bedrock instances](docs/v6/BEDROCK_INSTANCES.md) in the same Fleet. Enable a verified host profile before creating one. The independent private Bedrock pilot remains read-only with separate container accounting, no Java chat, and no claims of Paper-style TPS/MSPT or reliable player counts. Real managed Bedrock compatibility requires staging on the target host.
+
+## V8.5 highlights
+
+- **Data trust:** explicit managed/pilot scopes, CPU normalized to total host capacity, reported Paper TPS/MSPT, honest unavailable values and safer operator actions.
+- **Desktop:** shared responsive workspace width, comfortable/compact density, real instance resource mini-trends.
+- **Mobile:** safe-area dock, keyboard-aware Chat composer, virtualized Activity cards.
+- **Polish:** optional labeled chart zoom, accessible tables, local-day chat and audit grouping, single incoming route animation and reduced motion.
+
+The release adds no new dependency, storage schema, privilege, listener or Bedrock runtime requirement.
 
 ## How it works
 
