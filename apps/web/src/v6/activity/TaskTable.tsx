@@ -209,7 +209,7 @@ function TaskCard({ line, mode, selected, select, toggle }: {
 }
 
 function TaskCards({ mode, lines, selected, select, toggle, sort, filtered, reset, retry }: Props) {
-  const scroller = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLElement>(null);
   const virtual = lines.length > 80;
   const list = useVirtualizer({
     count: lines.length,
@@ -247,8 +247,7 @@ function TaskCards({ mode, lines, selected, select, toggle, sort, filtered, rese
     </li>
   );
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: focusable scroll region allows keyboard traversal of virtualized cards.
-    <div className="tv-scroll tv-card-scroll" ref={scroller} role="region" aria-label="Task cards" tabIndex={virtual ? 0 : undefined}>
+    <section className="tv-scroll tv-card-scroll" ref={scroller} aria-label="Task cards" tabIndex={virtual ? 0 : undefined}>
       <ul className="tv-cards" aria-label="Host tasks"
         style={virtual ? { position: 'relative', height: list.getTotalSize() } : undefined}>
         {virtual ? items.map(item => {
@@ -257,7 +256,7 @@ function TaskCards({ mode, lines, selected, select, toggle, sort, filtered, rese
         }) : lines.map((line, index) => card(line, index))}
       </ul>
       {!lines.length && <EmptyTasks filtered={filtered} reset={reset} retry={retry} />}
-    </div>
+    </section>
   );
 }
 
