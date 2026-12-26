@@ -124,3 +124,27 @@
 @media (pointer:coarse) {
   .directory-server-filter,.directory-name { min-height:44px; }
 }
+/* Optional access providers are deliberately isolated from the roster hot path. */
+.access-dialog { width:min(620px,calc(100vw - 24px)); max-width:620px; max-height:calc(100dvh - 24px); }
+.access-dialog .modal-body { min-width:0; }
+.access-content { display:grid; gap:var(--md); min-width:0; }
+.access-content > .row { flex-wrap:wrap; gap:var(--sm); }
+.access-content .directory-profile .skin { width:48px;height:48px; flex:none; }
+.access-content code { overflow-wrap:anywhere; min-width:0; font-family:var(--mono); }
+.access-add { display:flex; gap:var(--sm); align-items:end; flex-wrap:wrap; }
+.access-add label { min-width:min(200px,100%); flex:1; display:grid; gap:var(--xs); color:var(--text-secondary); }
+.access-add .field,.access-content .field input { min-width:0; width:100%; }
+.access-role { display:grid; gap:var(--sm); padding:var(--md); background:var(--bg-recessed); border:var(--line); border-radius:var(--well); }
+.access-role .picker,.access-role .primary { justify-content:space-between; width:100%; }
+.access-list,.access-nodes { list-style:none; padding:0; margin:0; max-height:min(38dvh,350px); overflow:auto; border:var(--line); border-radius:var(--well); scrollbar-gutter:stable; overscroll-behavior:contain; }
+.access-list li { display:flex; align-items:center; min-width:0; padding:var(--sm) var(--md); gap:var(--sm); border-bottom:var(--line); }
+.access-list li:last-child,.access-nodes li:last-child { border-bottom:0; }
+.access-list li strong { flex:1; min-width:0; overflow-wrap:anywhere; }
+.access-list .skin { width:30px; height:30px; }
+.access-nodes li { display:grid; gap:var(--xs); padding:var(--sm) var(--md); border-bottom:var(--line); overflow-wrap:anywhere; }
+.access-nodes li > div { display:flex; gap:var(--xs); flex-wrap:wrap; }
+.access-pager { justify-content:space-between; }
+.access-notice { border-inline-start-color:var(--border-strong); }
+.access-verified { border-inline-start-color:var(--good); }
+.access-error { border-inline-start-color:var(--bad); }
+@media(max-width:480px) { .access-dialog { width:calc(100vw - 16px); max-height:calc(100dvh - 16px); } .access-add > .primary { width:100%; } }

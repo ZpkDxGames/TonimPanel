@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { Instance } from './live-adapters';
-import { usePlayerRuntimeDetail, useRosterQueries } from './live';
+import { useAccessQuery, usePlayerRuntimeDetail, useRosterQueries } from './live';
 import {
   activeBackend, buildDirectory, coverage, detailFor, filterDirectory, javaBackends, observation,
   rosterStateLabel, rosterGeneration,
@@ -13,6 +13,8 @@ import { PlayerSkin } from './PlayerSkin';
 import { SkeletonRows } from './Skeleton';
 import { useMenu, usePrefs } from './Overlays';
 import { useOperations } from './Operations';
+import { AccessCapabilities } from './access-contracts';
+import { NetworkAccess, PlayerPermissions } from './PlayerAccess';
 
 export type PlayersViewState = {
   mode: DirectoryMode;
@@ -36,6 +38,8 @@ type DirectoryProps = {
   change: (view: PlayersViewState) => void;
 };
 type SelectPlayer = (player:DirectoryPlayer)=>void;
+type AccessActions={network?: (player?: DirectoryPlayer)=>void; permissions?: (player:DirectoryPlayer)=>void; permissionsName?:string; ready:boolean};
+function eligible(player:DirectoryPlayer){return !player.conflictingName&&player.names.length===1&&player.memberships.some(m=>m.current)}
 function formatAt(at: number) {
   return at>0 ? new Date(at).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : 'Not collected';
 }
@@ -75,22 +79,24 @@ function RowName({player,selected,onSelect,menu}:{player:DirectoryPlayer;selecte
     <Icon name="chevron" size={15}/>
   </button>;
 }
-function rowMenu(menu:ReturnType<typeof useMenu>,player:DirectoryPlayer,select:SelectPlayer,copy:(text:string,what:string)=>void) {
+function rowMenu(menu:ReturnType<typeof useMenu>,player:DirectoryPlayer,select:SelectPlayer,copy:(text:string,what:string)=>void,access:AccessActions) {
   const target=player.online.length===1&&!player.conflictingName?player.online[0]:undefined;
   return menu([
     {label:'Info',icon:'chat-info',run:()=>select(player)},
     {label:'Copy UUID',icon:'copy',run:()=>copy(player.id,'Player UUID')},
     {label:'Copy nickname',icon:'copy',run:()=>copy(player.name,'Nickname')},
+    ...(access.network?[{label:'Network whitelist',icon:'users',disabled:!access.ready,run:()=>access.network?.(player)}]:[]),
+    ...(access.permissions?[{label:`${access.permissionsName??'Towny'} permissions`,icon:'settings',disabled:!access.ready||!eligible(player),run:()=>access.permissions?.(player)}]:[]),
     ...(target ? [{label:`Open ${target.serverName} players`,icon:'users',run:()=>{location.hash=`#server/${target.serverId}/players`}}] : []),
   ]);
 }
 type ListProps = {
   rows:DirectoryPlayer[]; selected?:string; complete:boolean; narrow:boolean;
   sort:PlayersViewState['sort']; descending:boolean;
-  select:SelectPlayer; sortBy:(sort:PlayersViewState['sort'])=>void; resetKey:string;
+  select:SelectPlayer; sortBy:(sort:PlayersViewState['sort'])=>void; resetKey:string; access:AccessActions;
 };
 const columns=4;
-function PlayerList({rows,selected,complete,narrow,sort,descending,select,sortBy,resetKey}:ListProps) {
+function PlayerList({rows,selected,complete,narrow,sort,descending,select,sortBy,resetKey,access}:ListProps) {
   const menu=useMenu(),ops=useOperations();
   const scroller=useRef<HTMLElement>(null);
   const virtual=rows.length>80;
@@ -109,7 +115,7 @@ function PlayerList({rows,selected,complete,narrow,sort,descending,select,sortBy
     {narrow ? <ul className="directory-cards" aria-label="Players">
       {before>0&&<li style={{height:before}} aria-hidden="true"/>}
       {visible.map((player,i)=>{
-        const rowActions=rowMenu(menu,player,select,ops.copy);
+        const rowActions=rowMenu(menu,player,select,ops.copy,access);
         return <li key={player.id} className="directory-card" data-selected={player.id===selected} onContextMenu={rowActions.onContextMenu} tabIndex={-1}
            data-index={first+i} aria-setsize={rows.length} aria-posinset={first+i+1} ref={virtual?list.measureElement:undefined}>
           <div className="directory-card-head"><RowName player={player} selected={player.id===selected} onSelect={select} menu={rowActions}/><Presence player={player} complete={complete}/></div>
@@ -123,7 +129,7 @@ function PlayerList({rows,selected,complete,narrow,sort,descending,select,sortBy
       <tbody>
         {before>0&&<tr data-spacer="true"><td colSpan={columns} style={{height:before,padding:0,border:0}}/></tr>}
         {visible.map((player,i)=>{
-          const rowActions=rowMenu(menu,player,select,ops.copy);
+          const rowActions=rowMenu(menu,player,select,ops.copy,access);
           return <tr key={player.id} data-selected={player.id===selected} data-player-id={player.id} aria-rowindex={first+i+2} data-index={first+i}
             onContextMenu={rowActions.onContextMenu} tabIndex={-1} ref={virtual?list.measureElement:undefined}>
             <td><RowName player={player} selected={player.id===selected} onSelect={select} menu={rowActions}/></td>
@@ -136,7 +142,7 @@ function PlayerList({rows,selected,complete,narrow,sort,descending,select,sortBy
   </section>;
 }
 
-function PlayerInspector({player,complete,ready,now,instances,poll,close}:{player:DirectoryPlayer;complete:boolean;ready:boolean;now:number;instances:readonly Instance[];poll:boolean;close?:()=>void}) {
+function PlayerInspector({player,complete,ready,now,instances,poll,access,close}:{player:DirectoryPlayer;complete:boolean;ready:boolean;now:number;instances:readonly Instance[];poll:boolean;access:AccessActions;close?:()=>void}) {
   const ops=useOperations();
   const serverId=player.online.length===1&&!player.conflictingName?player.online[0]?.serverId:undefined;
   const backend=instances.find(s=>s.id===serverId);
@@ -160,8 +166,8 @@ function PlayerInspector({player,complete,ready,now,instances,poll,close}:{playe
     <section className="directory-inspector-section"><h3>Player identity</h3>
       <div className="directory-readout"><small>Minecraft UUID</small><div className="directory-uuid"><code>{player.id}</code><button type="button" className="square" onClick={()=>ops.copy(player.id,'Player UUID')} aria-label="Copy UUID"><Icon name="copy" size={15}/></button></div></div>
       {player.names.length>1&&<div className="directory-readout"><small>Reported names</small><p>{player.names.join(', ')}</p></div>}
-      <div className="directory-readout"><small>Network whitelist</small><p>Not collected · Velocity access is separate</p></div>
-      <div className="directory-readout"><small>LuckPerms rank</small><p>Not collected · permission integration is a later slice</p></div>
+      <div className="directory-readout"><small>Network whitelist</small>{access.network?<button type="button" className="button" disabled={!access.ready} onClick={()=>access.network?.(player)}>View nickname access <Icon name="chevron" size={14}/></button>:<p>Not collected · Velocity access is separate</p>}</div>
+      <div className="directory-readout"><small>LuckPerms rank</small>{access.permissions?<button type="button" className="button" disabled={!access.ready||!eligible(player)} onClick={()=>access.permissions?.(player)}>View {access.permissionsName??"Towny"} permissions <Icon name="chevron" size={14}/></button>:<p>Not collected · optional permission integration disabled</p>}</div>
     </section>
     <section className="directory-inspector-section"><h3>Backend records</h3><p className="directory-muted">Recorded Paper/Java permissions are not the network whitelist or a LuckPerms rank.</p>
       {player.memberships.map(member=><div key={member.serverId} className="directory-membership">
@@ -195,6 +201,15 @@ function emptyMessage(mode:DirectoryMode,summary:Coverage,filtered:boolean,loadi
 }
 
 export function Players({instances,enabled,ready,connecting,privatePilot,view,change}:DirectoryProps) {
+  const capabilities=useAccessQuery(AccessCapabilities,'/api/access/capabilities',enabled&&ready);
+  const [accessDialog,setAccessDialog]=useState<{kind:'network';name?:string}|{kind:'permissions';player:DirectoryPlayer}|null>(null);
+  const accessConfig=capabilities.isError?undefined:capabilities.data;
+  const whitelistServer=instances.find(s=>s.id===accessConfig?.whitelist_instance_id&&s.software==='velocity');
+  const permissionServer=instances.find(s=>s.id===accessConfig?.permissions_instance_id&&s.software==='paper'&&s.edition==='java');
+  const access:AccessActions={ready:enabled&&ready&&!capabilities.isFetching,
+    network:whitelistServer?(player)=>setAccessDialog({kind:'network',name:player?.name}):undefined,
+    permissions:permissionServer?(player)=>setAccessDialog({kind:'permissions',player}):undefined,
+    permissionsName:permissionServer?.name};
   const prefs=usePrefs();
   const poll=prefs.cadence!=='paused';
   const backends=useMemo(()=>javaBackends(instances),[instances]);
@@ -216,6 +231,7 @@ export function Players({instances,enabled,ready,connecting,privatePilot,view,ch
   const reports=backends.map((server,index)=>observation(server,queries[index],lastGood.current.get(server.id),now,ready&&enabled));
   const directory=buildDirectory(reports);
   const summary=coverage(reports,directory);
+  const permissionTarget=accessDialog?.kind==='permissions'?directory.find(p=>p.id===accessDialog.player.id):undefined;
   const effectiveServer=backends.some(s=>s.id===view.serverId)?view.serverId:'all';
   const visible=directorySort(filterDirectory(directory,view.mode,effectiveServer,view.search),view.sort,view.descending,summary.complete);
   const selected=visible.find(p=>p.id===view.selected)??(view.selected?undefined:visible[0]);
@@ -233,11 +249,12 @@ export function Players({instances,enabled,ready,connecting,privatePilot,view,ch
   function patch(next:Partial<PlayersViewState>) {change({...view,...next})}
   function select(player:DirectoryPlayer) {patch({selected:player.id});if(!inline)setDrawer(true)}
   function sortBy(sort:PlayersViewState['sort']) {patch({sort,descending:sort===view.sort?!view.descending:false})}
-  function refresh() {for(const [i,s] of backends.entries())if(ready&&enabled&&activeBackend(s))void queries[i]?.refetch()}
+  function refresh() {if(ready&&enabled)void capabilities.refetch();for(const [i,s] of backends.entries())if(ready&&enabled&&activeBackend(s))void queries[i]?.refetch()}
   const activeFilter=effectiveServer!=='all'||!!view.search.trim();
   return <div className="players-workspace" ref={root}>
     <PageHeader title="Players" subtitle="Java network · live player directory">
       <span className="live"><i className={`dot ${ready&&summary.complete&&summary.reporting?'good':!ready||!summary.complete?'warn':''}`}/>{!enabled?'Live data required':!ready?(connecting?'Connecting':directory.length?'Last reported data':'Connection unavailable'):!poll?'Polling paused':summary.complete?(summary.reporting?'Roster reporting':'All backends stopped'):'Partial coverage'}</span>
+      {access.network&&<button className="button" type="button" disabled={!access.ready} onClick={()=>access.network?.()}><Icon name="users" size={15}/> Network whitelist</button>}
       <button type="button" className="button" disabled={!ready||!enabled||!backends.some(activeBackend)||queries.some(q=>q.isFetching)} onClick={refresh}><Icon name="restart" size={15}/> Refresh</button>
     </PageHeader>
     <dl className="panel directory-summary" aria-label="Player coverage">
@@ -265,14 +282,16 @@ export function Players({instances,enabled,ready,connecting,privatePilot,view,ch
           {narrow&&<button type="button" className="square" aria-label={view.descending?'Sort ascending':'Sort descending'} onClick={()=>patch({descending:!view.descending})}>{view.descending?'↓':'↑'}</button>}
         </header>
         <div className="directory-list-note"><small>{view.mode==='records'?'Backend allowlist, operator and ban entries. Central Velocity access is not verified here.':'Fresh online players and explicitly labeled last-reported observations.'}</small><small>{visible.length} shown</small></div>
-        {visible.length?<PlayerList rows={visible} selected={selected?.id} complete={summary.complete} narrow={narrow} sort={view.sort} descending={view.descending} select={select} sortBy={sortBy}
+        {visible.length?<PlayerList rows={visible} selected={selected?.id} complete={summary.complete} narrow={narrow} sort={view.sort} descending={view.descending} select={select} sortBy={sortBy} access={access}
           resetKey={`${view.mode}|${effectiveServer}|${view.search}|${view.sort}|${view.descending}`}/>:
           loading&&!summary.known&&!activeFilter?<div className="directory-empty"><SkeletonRows label={connecting?'Connecting to live player rosters…':'Loading Java player rosters…'} rows={4}/></div>:
           <div className="directory-empty"><Icon name={activeFilter?'search':'users'} size={25}/><h3>{emptyMessage(view.mode,summary,activeFilter,loading)}</h3>{activeFilter?<button className="link" type="button" onClick={()=>patch({serverId:'all',search:'',selected:undefined})}>Clear filters</button>:!summary.complete&&ready&&enabled&&<button type="button" className="link" onClick={refresh}>Refresh roster</button>}</div>}
       </section>
-      {inline&&<aside className="panel directory-inspector" aria-label="Player inspector" tabIndex={selected?0:undefined}><h2>Player inspector</h2>{selected?<PlayerInspector player={selected} complete={summary.complete} instances={instances} now={now} ready={ready&&enabled} poll={poll}/>:<p className="directory-muted">Select a player to inspect current information and backend records.</p>}</aside>}
+      {inline&&<aside className="panel directory-inspector" aria-label="Player inspector" tabIndex={selected?0:undefined}><h2>Player inspector</h2>{selected?<PlayerInspector player={selected} complete={summary.complete} instances={instances} now={now} ready={ready&&enabled} poll={poll} access={access}/>:<p className="directory-muted">Select a player to inspect current information and backend records.</p>}</aside>}
     </div>
-    {drawer&&!inline&&selected&&<Modal title="Player inspector" kind="sheet directory-sheet" dismiss={()=>setDrawer(false)}>{close=><PlayerInspector player={selected} complete={summary.complete} instances={instances} now={now} ready={ready&&enabled} poll={poll} close={close}/>}</Modal>}
-    <p className="directory-footer">Read-only directory. Player actions remain on existing instance pages; LuckPerms and network-wide access management are not enabled in this release.</p>
+    {drawer&&!inline&&selected&&<Modal title="Player inspector" kind="sheet directory-sheet" dismiss={()=>setDrawer(false)}>{close=><PlayerInspector player={selected} complete={summary.complete} instances={instances} now={now} ready={ready&&enabled} poll={poll} access={access} close={close}/>}</Modal>}
+    {accessDialog?.kind==='network'&&whitelistServer&&<NetworkAccess ready={enabled&&ready} instanceId={whitelistServer.id} initialName={accessDialog.name} dismiss={()=>setAccessDialog(null)}/>}
+    {accessDialog?.kind==='permissions'&&permissionServer&&<PlayerPermissions key={accessDialog.player.id} ready={enabled&&ready&&!!permissionTarget&&eligible(permissionTarget)} player={permissionTarget??accessDialog.player} instanceId={permissionServer.id} instanceName={permissionServer.name} dismiss={()=>setAccessDialog(null)}/>}
+    <p className="directory-footer">The directory reports observed identities. Optional network access and LuckPerms ranks are separate from native backend operations. {capabilities.isError?'Access capabilities could not be checked.':!whitelistServer&&!permissionServer?'Access integrations are disabled.':''}</p>
   </div>;
 }

@@ -307,3 +307,32 @@ Backend allowlist/operator/ban entries are labeled as records, not verified
 network admission or LuckPerms groups. Velocity access and LuckPerms
 mutation remain proposed V9.3 integrations; under no circumstances does a
 roster entry authorize a password bypass, UUID rewrite, or access grant.
+
+## ADR-024 — V9.3 scoped optional player administration
+
+**Status:** Accepted by the owner 2026-12-26 for isolated development; no live
+activation or production rank/admission changes authorized in this slice.
+
+Extend the native-protocol-first boundary only with two independently disabled
+access capabilities. Velocity nickname admission is managed through its
+explicitly configured authoritative TonimNameWhitelist file, not through
+backend allowlists or identity/auth changes. Exact fixed path, safe existing
+regular files, protected owner nicknames, bounded validation, case-insensitive
+uniqueness, revision check, serialized atomic replacement/re-read, and audit
+intent/outcome are required. A list write does not prove live authentication or
+plugin state; external editors must not race the panel.
+
+Towny role membership uses a separate optional Paper LuckPerms bridge over
+bounded authenticated IPv4 loopback, with exact configured instance and
+existing UUID/name verified by LuckPerms. Protect owner/operator and other
+unreviewed privilege-bearing memberships; explicitly map only Visitor, Friend
+and BestFriend. Inspect direct and inherited nodes, contexts and expiry, but
+never send arbitrary permission nodes or console commands. Review changes,
+check revisions at both API and provider, verify authoritative results, audit
+intent/outcome and do not retry uncertain dispatches. Do not rewrite identity
+or open a public management listener. The original telemetry adapter remains
+strictly read-only. See [optional access runbook](deploy/PLAYER_ACCESS.md).
+
+The server's existing authenticated owner/same-origin boundary handles all new
+routes. Frontend keeps access queries memory-only and on demand; protected,
+conflicting or unavailable states block mutation; the roster remains truthful.

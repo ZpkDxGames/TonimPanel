@@ -11,6 +11,7 @@ import (
 
 func TestFixtures(t *testing.T) {
 	for name, target := range map[string]interface{}{
+		"api_access_capabilities":        &AccessCapabilities{},
 		"api_drive_status":               &DriveStatus{},
 		"api_drive_job":                  &DriveJob{},
 		"api_drive_jobs":                 &DriveJobs{},

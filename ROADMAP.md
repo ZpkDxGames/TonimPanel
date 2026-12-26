@@ -157,3 +157,13 @@ instance-specific player routes and V9.1 theme/geometry. Verify exact UUID
 deduplication, nickname conflicts, switching-server ambiguity, optional
 fresh Paper detail, offline/partial/failed rosters, mobile and long lists,
 shared cache and session expiry. No LuckPerms or central whitelist writes.
+
+### V9.3 — Optional player access candidate
+
+Owner approved the scoped ADR-024 exception to the existing protocol boundary.
+Add optional Velocity nickname access and Towny LuckPerms rank management to the
+Players workspace. Keep role changes separate from nickname admission, protect
+owner/operators, validate exact existing identity, require confirmation and
+revision, audit and verify. Direct/inherited nodes with contexts and expiry are
+read-only in this slice. Deployment and activation require a separate reviewed
+runbook and exact target-host checks; both integrations default disabled.

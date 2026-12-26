@@ -116,7 +116,7 @@ def check(page, lab, origin, instance):
     expect(inspector.get_by_text("creative",exact=True)).to_be_visible(timeout=12000)
     expect(inspector.get_by_text("42 ms",exact=True)).to_be_visible()
     expect(inspector.get_by_text("Not collected · Velocity access is separate")).to_be_visible()
-    expect(inspector.get_by_text("Not collected · permission integration is a later slice")).to_be_visible()
+    expect(inspector.get_by_text("Not collected · optional permission integration disabled")).to_be_visible()
     button=page.get_by_role("button",name=f"Inspect Builder ({builder['id']})")
     button.click(button="right")
     menu=page.get_by_role("menu",name="Actions")

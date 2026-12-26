@@ -120,3 +120,14 @@ Before marking ANY vertical slice, PR, or Codex run complete, run and pass every
 - NEVER scrape Minecraft console regex output for player lists or server state available via the native Management Protocol or Linux `/proc`.
 - NEVER use `innerHTML` for log lines, player names, or plugin output.
 - NEVER silently swallow WebSocket disconnects or API failures—surface typed error states and explicit retry/reconnect controls.
+
+### ADR-024 limited V9.3 access integration (owner approved)
+Boundary Rule 3 remains authoritative. The only additional exceptions are the
+fixed, explicitly configured Velocity TonimNameWhitelist file capability and
+separate, disabled-by-default `packages/luckperms-bridge` role API described in
+ADR-024. These must not reuse the metrics adapter for writes, expose arbitrary
+commands or SQL, bind publicly, bypass authentication, change backend allowlists,
+or grant/remove Owner/operator privilege. The owner-only same-origin API,
+exact identity, explicit confirmation, audit, revision and verification gates
+apply to each mutation. Optional integration remains unavailable if its trusted
+configuration/provider is not verified. Keep the Bedrock runtime unchanged.
