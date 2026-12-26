@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accessFixtures } from "./v6/access-contracts";
 
 // The production proxy forbids eval. Zod validates without its optional JIT.
 z.config({ jitless: true });
@@ -792,6 +793,7 @@ export const ApiDriveDisconnectRequest = z.object({ confirm: z.literal(true) }).
 export type DriveJobData = z.infer<typeof ApiDriveJob>;
 
 export const fixtures = {
+    ...accessFixtures,
 	api_drive_status: ApiDriveStatus,
 	api_drive_job: ApiDriveJob,
 	api_drive_jobs: ApiDriveJobs,

@@ -411,3 +411,16 @@ motion. Verify these additions in dark/light and narrow reflow before release.
   Fleet selection. New routes start at top; restore focus synchronously and
   clear session view state on sign-out. Avoid remounting all routes merely to
   preserve state. Respect reduced motion.
+
+### V9.3 player access controls
+
+Keep the directory's live observations separate from optional provider state.
+Use the existing native dialog and context overlay, with keyboard/touch actions
+also discoverable in the inspector. Access lists are searchable/paged; show
+case-insensitive nickname scope, protected accounts, exact UUID plus backend,
+current and proposed roles, and direct/inherited nodes with context and expiry.
+Unavailable or ambiguous identity never becomes editable. Review each add,
+remove or rank transition in a cancel-first confirmation; lock while pending,
+show the verified result or an explicit conflict/uncertain state, never
+optimistically claim success, and never automatically resubmit. Keep secrets
+and access records out of persistent browser storage.

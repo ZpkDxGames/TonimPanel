@@ -87,4 +87,5 @@ The ARM64 executable is written to `apps/daemon/mcpanel-linux-arm64`. For a nati
 - [Optional Google sign-in](docs/v6/GOOGLE_SIGN_IN_ROLLOUT.md): linking starts from an authenticated owner session; Google credentials are entered only on Google's site.
 - [Optional Google Drive backup destination](deploy/GOOGLE_DRIVE.md): separately authorize the linked owner and keep local backups intact.
 - [Optional Dashboard Chat bridge](docs/ops/dashboard-chat.md): install the paired PlexonChats plugin separately. The dashboard keeps up to 100 recent items in memory, not a chat archive. A dispatch acknowledgement is not a read receipt.
+- [Optional V9 player access integrations (review candidate)](deploy/PLAYER_ACCESS.md): separate Velocity nickname admission and scoped LuckPerms rank management, disabled until explicitly configured and verified.
 - [Engineering decisions](DECISIONS.md) and [repository guardrails](AGENTS.md)

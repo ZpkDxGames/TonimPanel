@@ -122,6 +122,30 @@ export function usePlayerRuntimeDetail(id: string | undefined, enabled: boolean,
   return useQuery(runtimeDetailOptions(id,enabled,poll,generation),liveClient);
 }
 
+// Access data stays in the shared authenticated, memory-only cache. Never poll
+// or retry a mutation; each action is based on a fresh reviewed revision.
+export function useAccessQuery<T>(schema:z.ZodType<T>, path:string, enabled:boolean) {
+  return useQuery({queryKey:[...scope,'access',path],enabled,staleTime:0,gcTime:0,retry:false,
+    refetchOnWindowFocus:false,refetchOnReconnect:false,
+    queryFn:async({signal})=>{
+      try {return await api(schema,path,{signal:AbortSignal.any([signal,AbortSignal.timeout(10_000)])});}
+      catch(error){if(sessionError(error)&&!signal.aborted)clearSession();throw error;}
+    },
+  },liveClient);
+}
+export async function submitAccess<T>(schema:z.ZodType<T>, path:string, data:unknown):Promise<T> {
+  try {
+    const result=await api(schema,path,{method:'POST',data,signal:AbortSignal.timeout(15_000)});
+    return result;
+  } catch(error) {
+    if(sessionError(error))clearSession();
+    throw error;
+  } finally {
+    void liveClient.invalidateQueries({queryKey:[...scope,'access']});
+    void liveClient.invalidateQueries({queryKey:[...scope,'audit']});
+  }
+}
+
 // Use the same owner-scoped cache as the rest of the live workspace. A task
 // rejection hides the monitor immediately. Recheck the session so a real
 // expiry also cancels every in-flight owner query and returns to sign-in.

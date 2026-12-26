@@ -1,0 +1,17 @@
+# A separate, opt-in capability. Never expose the bridge to the network.
+enabled: false
+instance-id: ''
+port: 8093
+# Absolute owner-only mode-0600 file. Match the private daemon secret file.
+secret-file: ''
+# Exact real LuckPerms group names. These MUST be mapped deliberately.
+roles:
+  visitor: ''
+  friend: ''
+  bestfriend: ''
+# Explicitly reviewed benign inherited/baseline groups, if any. Empty is safest.
+# Include LuckPerms default group only if it is not already the Visitor role.
+baseline-groups: []
+# Required: explicitly identify the protected owner/admin groups and UUIDs.
+protected-groups: []
+protected-uuids: []
