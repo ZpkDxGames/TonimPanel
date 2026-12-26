@@ -5,6 +5,10 @@ import { ApiVpsTasksLatest, ApiVpsTasksHistory, ApiAuditEvent, ApiInstanceSummar
 import {
   currentTask,
   defaultSort,
+  defaultActivityView,
+  resourceHeadings,
+  resourceModes,
+  resourceSort,
   memoryLabel,
   missingState,
   sortBy,
@@ -119,6 +123,50 @@ describe('Activity tables', () => {
     expect(restricted).toContain('—');
     expect(restricted).not.toContain('0 B/s');
     expect(render('1002')).toContain('0 B/s');
+  });
+  it('resource modes expose only existing task counters and sort toward the selected signal', () => {
+    expect(resourceModes.map(([key]) => key)).toEqual(['overview', 'cpu', 'memory', 'disk']);
+    for (const scope of ['instance','service','process'] as const) {
+      expect(resourceHeadings(scope,'cpu')).toContain('cpu');
+      expect(resourceHeadings(scope,'memory')).toEqual(expect.arrayContaining(['ram','limit','basis']));
+      expect(resourceHeadings(scope,'disk')).toEqual(expect.arrayContaining(['read','write','total']));
+      for (const [mode] of resourceModes) {
+        const columns = resourceHeadings(scope, mode);
+        expect(columns[0]).toBe('name');
+        expect(columns).toContain(resourceSort(mode).key);
+      }
+    }
+    expect(resourceSort('overview')).toEqual(defaultSort);
+    expect(resourceSort('cpu')).toEqual({key:'cpu',descending:true});
+    expect(resourceSort('memory')).toEqual({key:'ram',descending:true});
+    expect(resourceSort('disk')).toEqual({key:'read',descending:true});
+    const a = {...proc, label:'Read heavier', task_id:'process:5000:100', read_bps:4096, write_bps:0};
+    const b = {...proc, label:'Write heavier', task_id:'process:5001:100', read_bps:0, write_bps:4096};
+    const missing = {...proc, task_id:'process:5002:100', read_bps:null, write_bps:null};
+    const result = (key:'read'|'write') => tableRows([a,b,missing], 'process', '', {key,descending:true}, new Set()).map(l=>l.task.task_id);
+    expect(result('read')).toEqual([a.task_id,b.task_id,missing.task_id]);
+    expect(result('write')).toEqual([b.task_id,a.task_id,missing.task_id]);
+  });
+  it('preserves explicit memory accounting and disk gaps in focused views', () => {
+    const render = (resource: 'memory'|'disk', narrow: boolean) => renderToStaticMarkup(<TaskTable
+      mode="instance" resource={resource} lines={lines('instance','bedrock')} narrow={narrow} selected={bedrock.task_id}
+      select={() => undefined} toggle={() => undefined} sort={resourceSort(resource)} changeSort={() => undefined}
+      reset={() => undefined} filtered retry={() => undefined}/>);
+    const memory = render('memory',true);
+    expect(memory).toContain('Container memory');
+    expect(memory).toContain('Memory basis');
+    expect(memory).toContain('Reported memory limit; not a usage denominator');
+    const disk = render('disk',false);
+    expect(disk).toContain('Read/s');
+    expect(disk).toContain('Write/s');
+    expect(disk).toContain('—');
+    expect(disk).not.toContain('0 B/s');
+  });
+  it('initial view state is independent, and an unavailable prior selection is explicit', () => {
+    const view=defaultActivityView();view.open.push('fixture');
+    expect(defaultActivityView()).toMatchObject({scope:'instance',resource:'overview',query:'',sort:defaultSort,open:[]});
+    const markup = renderToStaticMarkup(<TaskInspector previousSelectionUnavailable events={[]} error={null} paused={false} retry={() => undefined}/>);
+    expect(markup).toContain('previously selected task is not visible');
   });
   it('renders independent Bedrock memory and its own link without a native PID or heap estimate', () => {
     const result = renderToStaticMarkup(

@@ -1,0 +1,18 @@
+{
+  "instance_id": "fixture-towny",
+  "uuid": "00000000-0000-4000-8000-000000000001",
+  "name": "FixturePlayer",
+  "status": "ready",
+  "message": "Existing player verified.",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "role": "friend",
+  "roles": [
+    {"id":"visitor","label":"Visitor","group":"fixture-visitor"},
+    {"id":"friend","label":"Friend","group":"fixture-friend"},
+    {"id":"bestfriend","label":"BestFriend","group":"fixture-bestfriend"}
+  ],
+  "nodes": [
+    {"kind":"group","key":"group.fixture-friend","value":true,"contexts":[],"expires_at":null,"source":"direct"},
+    {"kind":"permission","key":"fixture.home","value":true,"contexts":[{"key":"world","value":"fixture"}],"expires_at":"2030-01-01T00:00:00Z","source":"inherited"}
+  ]
+}

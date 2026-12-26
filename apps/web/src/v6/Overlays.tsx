@@ -24,7 +24,7 @@ import { Icon } from './Icon';
 import { clamp } from './orbit-chart-math';
 import { defaults, type Prefs } from './model';
 import { GraphMenu } from './GraphMenu';
-import { fixedDiskGraph, graphToneFor, type GraphTarget } from './graph-colors';
+import { fixedDiskGraph, accessibleGraphTone, type GraphTarget } from './graph-colors';
 
 export const Preferences = createContext(defaults);
 export const usePrefs = () => useContext(Preferences);
@@ -193,7 +193,7 @@ export function useMenu() {
 export function useGraph(key: string, label: string, token: string, threshold: boolean) {
   const open = useContext(Context);
   const { graphColors } = usePrefs();
-  const style = { '--tone': graphToneFor(key, token, graphColors[key]) } as CSSProperties;
+  const style = { '--tone': accessibleGraphTone(key, token, graphColors[key]) } as CSSProperties;
   function launch(e: ReactMouse<HTMLElement> | ReactKey<HTMLElement>) {
     if ('key' in e && e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
     e.preventDefault();

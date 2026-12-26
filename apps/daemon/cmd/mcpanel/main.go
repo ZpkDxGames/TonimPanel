@@ -12,10 +12,12 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 	"tonimpanel/daemon/internal/chat"
+	"tonimpanel/daemon/internal/contracts"
 	"tonimpanel/daemon/internal/instances"
 	"tonimpanel/daemon/internal/panel"
 	"tonimpanel/daemon/internal/pilot"
@@ -120,6 +122,27 @@ func run() error {
 			defer handler.Storage.Close()
 			handler.CPUFootprint = instances.StartCPUFootprintSampler(manager)
 			defer handler.CPUFootprint.Close()
+		}
+		if id, names := os.Getenv("PANEL_WHITELIST_INSTANCE_ID"), os.Getenv("PANEL_WHITELIST_PROTECTED_NAMES"); id != "" || names != "" {
+			protected := strings.Split(names, ",")
+			if handler.Instances != nil && contracts.ValidWhitelistConfig(id, protected) {
+				handler.WhitelistInstanceID, handler.WhitelistProtectedNames = id, protected
+			} else {
+				fmt.Fprintln(os.Stderr, "Network whitelist integration disabled: invalid private configuration")
+			}
+		}
+		if id, port, path := os.Getenv("PANEL_LUCKPERMS_INSTANCE_ID"), os.Getenv("PANEL_LUCKPERMS_PORT"), os.Getenv("PANEL_LUCKPERMS_SECRET_FILE"); id != "" || port != "" || path != "" {
+			p, portErr := strconv.Atoi(port)
+			secret, secretErr := protectedPlayerAccessSecret(path)
+			if handler.Instances != nil && portErr == nil && secretErr == nil {
+				bridge, bridgeErr := panel.NewLuckPermsBridge(id, p, secret)
+				if bridgeErr == nil {
+					handler.LuckPerms = bridge
+				}
+			}
+			if handler.LuckPerms == nil {
+				fmt.Fprintln(os.Stderr, "LuckPerms integration disabled: invalid private configuration")
+			}
 		}
 		if os.Getenv("PANEL_GOOGLE_DRIVE_ENABLED") == "1" {
 			key, e := configuredDriveKey()

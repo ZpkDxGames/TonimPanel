@@ -340,13 +340,35 @@ th {
   grid-template-rows: auto 1fr;
 }
 .gauges .readout:nth-child(2) {
-  --tone: var(--lobby);
+  --tone: var(--memory);
 }
 .footprint {
   margin-top: 16px;
 }
 .footprint .pair {
-  gap: 40px;
+  column-gap: calc(var(--lg) + var(--gap));
+  row-gap: 0;
+}
+.footprint-column {
+  min-width: 0;
+}
+/* Both columns share heading, track, legend and notes rows, so longer scope
+   labels and changing RSS entries cannot shift one capacity track vertically. */
+@supports (grid-template-rows: subgrid) {
+  .footprint .pair {
+    grid-template-rows: auto auto auto 1fr;
+  }
+  .footprint-column {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    align-items: start;
+    row-gap: 0;
+  }
+}
+.footprint-heading > .row > b {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .stack {
   height: 13px;
@@ -355,10 +377,10 @@ th {
   overflow: hidden;
   border-radius: 5px;
   margin: 14px 0;
-}
-.stack.cpu-capacity-track {
   background: var(--bg-recessed);
   box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.stack.cpu-capacity-track {
   gap: 0;
 }
 .stack i {
@@ -457,7 +479,12 @@ input::placeholder {
   }
   .footprint .pair {
     grid-template-columns: 1fr;
-    gap: 24px;
+    grid-template-rows: auto;
+    gap: var(--lg);
+  }
+  .footprint-column {
+    display: block;
+    grid-row: auto;
   }
   .toolbar .field {
     flex: auto;

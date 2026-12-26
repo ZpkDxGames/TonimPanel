@@ -81,6 +81,8 @@ def check(page, lab, origin, instance):
             if width!=320: page.screenshot(path=str(root/f"{theme}-{width}-metrics.png"))
             visit("Chat")
             expect(page.locator(".chat-date-divider")).to_have_count(2)
+            if not page.locator(".chat-roster-summary").is_visible():
+                page.get_by_role("button",name="Show players",exact=True).click()
             expect(page.locator(".chat-roster-summary")).to_contain_text("2 online",timeout=15000)
             if width!=320: page.screenshot(path=str(root/f"{theme}-{width}-chat.png"))
             assert not page.evaluate("document.documentElement.scrollWidth>innerWidth+1")

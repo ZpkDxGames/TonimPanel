@@ -6,6 +6,7 @@ import { ServerIcon } from './InstanceOptions';
 import { Vault, Worlds } from './Vault';
 import { EventHistory } from './Activity';
 import { PlayerSkin } from './PlayerSkin';
+import { SkeletonRows } from './Skeleton';
 import { useGraph, useMenu, usePrefs } from './Overlays';
 import { useOperations, bootTime } from './Operations';
 import { TelemetryChart } from './TelemetryChart';
@@ -93,9 +94,10 @@ function Recent({ data, id, heading = true }: { data: Snapshot; id: string; head
     </div>
   );
 }
-export function Fleet({ all, data, pilot = null, scopeLabel }: Workspace) {
-  const [filter, setFilter] = useState('all'),
-    [chosen, choose] = useState(all[0]?.id);
+export type FleetViewState = { filter: string; chosen?: string };
+export function Fleet({ all, data, pilot = null, scopeLabel, view, onViewChange }: Workspace & { view: FleetViewState; onViewChange: (view: FleetViewState) => void }) {
+  const { filter, chosen } = view;
+  const choose = (id?: string) => onViewChange({ filter, chosen: id });
   const [sheet, show] = useState(false);
   const ops = useOperations(),
     prefs = usePrefs();
@@ -203,8 +205,7 @@ export function Fleet({ all, data, pilot = null, scopeLabel }: Workspace) {
               label="Filter fleet"
               value={filter}
               change={next => {
-                setFilter(next);
-                if (chosen === '@pilot') choose(undefined);
+                onViewChange({ filter: next, chosen: chosen === '@pilot' ? undefined : chosen });
               }}
               options={[
                 ['all', 'All'],
@@ -774,7 +775,7 @@ export function Detail({ data, all, id, tab }: Workspace & { id?: string; tab?: 
         ))}
       </nav>
       {admin && data.authoritative ? (
-        <Suspense fallback={<output>Loading instance tools…</output>}><InstanceAdmin key={s.id} id={s.id} section={admin.toLowerCase()}/></Suspense>
+        <Suspense fallback={<SkeletonRows label="Loading instance tools…"/>}><InstanceAdmin key={s.id} id={s.id} section={admin.toLowerCase()}/></Suspense>
       ) : current === 'Overview' ? (
         <Cockpit key={id} data={data} s={s} />
       ) : current === 'Console' ? (

@@ -1,0 +1,132 @@
+import type { ReactNode } from 'react';
+
+// Static view slots, never keyed by a changing item index or interpreted as data.
+const slots = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'] as const;
+
+/** Passive, neutral geometry only: placeholders never imply real values or actions. */
+export function SkeletonLine({ width = 'medium', size = 'label' }: {
+  width?: 'short' | 'medium' | 'long' | 'full';
+  size?: 'label' | 'value' | 'control' | 'avatar';
+}) {
+  return <span aria-hidden="true" className="sk-line" data-width={width} data-size={size} />;
+}
+
+export function SkeletonRows({ label, rows = 4 }: { label: string; rows?: number }) {
+  return (
+    <div className="sk-local" aria-busy="true">
+      <output className="sk-status">{label}</output>
+      <div className="sk-rows" aria-hidden="true">
+        {slots.slice(0, rows).map(slot => (
+          <div className="sk-row" key={slot}>
+            <SkeletonLine size="avatar" />
+            <div><SkeletonLine width="long" /><SkeletonLine width="medium" /></div>
+            <SkeletonLine width="short" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function ChatSkeleton() {
+  return <div className="sk-chat" aria-hidden="true">
+    <div><SkeletonLine size="avatar" /><span><SkeletonLine width="short" /><SkeletonLine width="long" size="control" /></span></div>
+    <div><SkeletonLine size="avatar" /><span><SkeletonLine width="medium" /><SkeletonLine width="full" size="control" /></span></div>
+    <div><span><SkeletonLine width="short" /><SkeletonLine width="long" size="control" /></span></div>
+  </div>;
+}
+
+function KpiSkeleton({ count = 4 }: { count?: number }) {
+  return <div className="kpis sk-kpis">
+    {slots.slice(0, count).map(slot => <div className="panel kpi sk-kpi" key={slot}>
+      <SkeletonLine width="medium" />
+      <SkeletonLine width="short" size="value" />
+      <SkeletonLine width="long" />
+    </div>)}
+  </div>;
+}
+
+function InstanceSkeleton() {
+  return <article className="panel sk-instance">
+    <div className="sk-identity"><SkeletonLine size="avatar" /><span><SkeletonLine width="long" /><SkeletonLine width="medium" /></span><SkeletonLine width="short" /></div>
+    <div className="sk-instance-stats">{slots.slice(0, 3).map(slot => <div key={slot}><SkeletonLine width="long" /><SkeletonLine width="medium" size="value" /></div>)}</div>
+    <div className="sk-instance-bottom"><SkeletonLine width="full"/><SkeletonLine size="avatar"/><SkeletonLine size="avatar"/></div>
+  </article>;
+}
+
+function PanelSkeleton({ chart = false, children }: { chart?: boolean; children?: ReactNode }) {
+  return <section className="panel sk-panel">
+    <SkeletonLine width="medium" />
+    {chart ? <div className="sk-chart" /> : <div className="sk-panel-lines">{children ?? <><SkeletonLine width="full" /><SkeletonLine width="long" /><SkeletonLine width="medium" /><SkeletonLine width="full" /></>}</div>}
+  </section>;
+}
+
+/** The same table/inspector silhouette as the V9.4 process workbench. */
+function ActivityGeometry() {
+  return <section className="panel sk-activity-workbench">
+    <div className="sk-activity-tools"><SkeletonLine width="medium" size="control"/><SkeletonLine width="medium" size="control"/></div>
+    <div className="sk-activity-split"><div className="sk-activity-table"><SkeletonRows label="Loading task observations…" rows={5}/></div><div className="sk-activity-inspector"><SkeletonLine width="long" size="value"/><SkeletonLine width="full"/><SkeletonLine width="medium"/><div className="sk-chart"/></div></div>
+    <div className="sk-activity-summary">{slots.slice(0,4).map(slot=><div key={slot}><SkeletonLine width="medium"/><SkeletonLine size="value" width="long"/><SkeletonLine width="full"/></div>)}</div>
+  </section>;
+}
+function ChatGeometry() {
+  return <section className="panel sk-chat-panel">
+    <div className="sk-chat-list"><SkeletonLine width="medium"/><div className="sk-chat-recent">{slots.slice(0,4).map(slot=><div key={slot}><SkeletonLine size="avatar"/><span><SkeletonLine width="long"/><SkeletonLine width="medium"/></span></div>)}</div></div>
+    <div className="sk-chat-thread"><div className="sk-chat-heading"><SkeletonLine size="avatar"/><span><SkeletonLine width="medium"/><SkeletonLine width="long"/></span></div><ChatSkeleton/><div className="sk-chat-compose"><SkeletonLine width="full" size="control"/><SkeletonLine size="avatar"/></div></div>
+  </section>;
+}
+
+function PageGeometry({ page }: { page: string }) {
+  switch (page) {
+    case 'fleet':
+      return <><KpiSkeleton /><div className="split sk-split"><div className="sk-fleet"><SkeletonLine width="medium" /><div className="instances">{slots.slice(0, 4).map(slot => <InstanceSkeleton key={slot}/>)}</div></div><PanelSkeleton><SkeletonLine width="long" size="value" /><div className="sk-chart" /></PanelSkeleton></div></>;
+    case 'metrics':
+      return <><KpiSkeleton count={5}/><div className="pair sk-split"><PanelSkeleton/><PanelSkeleton/></div><div className="pair sk-split"><PanelSkeleton chart/><PanelSkeleton chart/></div></>;
+    case 'players':
+      return <><KpiSkeleton/><div className="sk-forms"><PanelSkeleton/></div><div className="split sk-split"><PanelSkeleton/><PanelSkeleton/></div></>;
+    case 'activity':
+      return <ActivityGeometry/>;
+    case 'chat':
+      return <ChatGeometry/>;
+    case 'server':
+    case 'bedrock':
+      return <><PanelSkeleton/><KpiSkeleton/><div className="split sk-split"><PanelSkeleton chart/><PanelSkeleton/></div></>;
+    case 'preferences':
+    case 'create':
+      return <div className="sk-forms"><PanelSkeleton/><PanelSkeleton/><PanelSkeleton/></div>;
+    default:
+      return <><KpiSkeleton/><div className="hero overview-hero sk-split"><PanelSkeleton chart/><PanelSkeleton/></div>
+        <div className="section"><SkeletonLine width="short" /></div>
+        <div className="instances overview-instances sk-overview" data-wide-fleet="true">{slots.slice(0, 5).map(slot => <InstanceSkeleton key={slot}/>)}</div></>;
+  }
+}
+
+export function WorkspaceSkeleton({ page, label = 'Loading workspace…', error, retry }: {
+  page: string; label?: string; error?: string | null; retry?: () => void;
+}) {
+  return <div className="workspace-skeleton" data-loading-page={page} aria-busy={!error}>
+    <div className="page-head sk-heading">
+      <div><h1>{page === 'server' || page === 'bedrock' ? 'Instance' : page === 'preferences' ? 'Settings' : page === 'create' ? 'Create instance' : page.charAt(0).toUpperCase() + page.slice(1) || 'Overview'}</h1>
+        <p role={error ? 'alert' : 'status'}>{error ?? label}</p></div>
+      {error && retry ? <button type="button" className="button" onClick={retry}>Retry connection</button> : <span className="sk-header-control"><SkeletonLine size="control" width="full"/></span>}
+    </div>
+    {!error && <div aria-hidden="true"><PageGeometry page={page}/></div>}
+  </div>;
+}
+
+/** The unauthenticated session check does not display identity, data or clickable controls. */
+export function InitialWorkspaceSkeleton({ page, error, retry }: {
+  page: string; error?: string | null; retry: () => void;
+}) {
+  return <>
+    <div className="bar glass sk-shell" aria-hidden="true">
+      <div className="inner"><div className="sk-profile"><SkeletonLine size="avatar" /><SkeletonLine width="medium"/></div>
+        <div className="sk-nav"><SkeletonLine width="full" size="control"/></div>
+        <div className="sk-tools"><SkeletonLine size="avatar"/><SkeletonLine size="avatar"/></div>
+      </div>
+    </div>
+    <div className="frame"><main id="content" tabIndex={-1}>
+      <WorkspaceSkeleton page={page} label="Connecting to the TonimPanel daemon…" error={error} retry={retry}/>
+    </main></div>
+  </>;
+}

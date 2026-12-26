@@ -25,36 +25,39 @@ import (
 )
 
 // ReleaseVersion identifies the shipped panel, not game or plugin versions.
-const ReleaseVersion = "8.5.0"
+const ReleaseVersion = "9.5.0"
 
 type Panel struct {
-	Pilot            pilot.Reader
-	PilotPublisher   bool
-	BedrockInspector pilot.InspectorReader
-	BedrockList      capabilityCommand
-	Chat             *chat.Service
-	CPUFootprint     *instances.CPUFootprintSampler
-	Instances        *instances.Manager
-	Storage          *instances.StorageSampler
-	JavaPath         string
-	Console          ConsoleSource
-	Hub              telemetry.Hub
-	Telemetry        *telemetry.Service
-	Tasks            *telemetry.TaskSampler
-	taskRateMu       sync.Mutex
-	taskRateAt       time.Time
-	taskRateTokens   float64
-	db               *storage.Store
-	origin           string
-	secure           bool
-	hostname         string
-	start            time.Time
-	mu               sync.Mutex
-	attempts         []time.Time
-	google           *googleAuth
-	drive            *driveService
-	googleAlias      string
-	static           http.Handler
+	WhitelistInstanceID     string
+	WhitelistProtectedNames []string
+	LuckPerms               *LuckPermsBridge
+	Pilot                   pilot.Reader
+	PilotPublisher          bool
+	BedrockInspector        pilot.InspectorReader
+	BedrockList             capabilityCommand
+	Chat                    *chat.Service
+	CPUFootprint            *instances.CPUFootprintSampler
+	Instances               *instances.Manager
+	Storage                 *instances.StorageSampler
+	JavaPath                string
+	Console                 ConsoleSource
+	Hub                     telemetry.Hub
+	Telemetry               *telemetry.Service
+	Tasks                   *telemetry.TaskSampler
+	taskRateMu              sync.Mutex
+	taskRateAt              time.Time
+	taskRateTokens          float64
+	db                      *storage.Store
+	origin                  string
+	secure                  bool
+	hostname                string
+	start                   time.Time
+	mu                      sync.Mutex
+	attempts                []time.Time
+	google                  *googleAuth
+	drive                   *driveService
+	googleAlias             string
+	static                  http.Handler
 }
 
 func New(db *storage.Store, origin string, local, secure bool, static http.Handler) (*Panel, error) {
@@ -165,7 +168,7 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			defer ctl.SetWriteDeadline(time.Time{})
 		}
 	}
-	if strings.HasPrefix(path, "/api/auth/sessions") {
+	if strings.HasPrefix(path, "/api/auth/sessions") || strings.HasPrefix(path, "/api/access/") {
 		deadlinePath = "/api/auth/me"
 	}
 	if instancePath {
@@ -257,6 +260,27 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if strings.HasPrefix(path, "/api/access/") {
+		if p.PilotPublisher || r.URL.RawPath != "" {
+			reject(w, 404)
+			return
+		}
+		if mutating && p.db.Activity(c.Value, now) != nil {
+			reject(w, 500)
+			return
+		}
+		switch path {
+		case "/api/access/capabilities":
+			p.accessCapabilities(w, r)
+		case "/api/access/whitelist":
+			p.accessWhitelist(w, r)
+		case "/api/access/permissions":
+			p.permissions(w, r)
+		default:
+			reject(w, 404)
+		}
+		return
+	}
 	switch {
 	case path == "/api/drive/status" && r.Method == http.MethodGet:
 		p.driveStatus(w, r)

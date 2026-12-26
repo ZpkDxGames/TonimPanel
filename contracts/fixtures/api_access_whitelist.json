@@ -1,0 +1,16 @@
+{
+  "available": true,
+  "instance_id": "fixture-proxy",
+  "revision": "51fdd2b7f8b250016d39f9eecdd6ffef62d8b7b36438870dec3ccaf1fff54098",
+  "players": [
+    {
+      "name": "FixtureOwner",
+      "protected": true
+    },
+    {
+      "name": "FixtureFriend",
+      "protected": false
+    }
+  ],
+  "reason": null
+}

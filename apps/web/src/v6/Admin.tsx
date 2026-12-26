@@ -1,3 +1,4 @@
+import { SkeletonRows } from './Skeleton';
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -57,7 +58,7 @@ function useJob({ writeReady, reportExpired }: AdminProps) {
   };
 }
 function LoadState({ loading, error, retry, label }: { loading: boolean; error: unknown; retry: () => void; label: string }) {
-  return loading ? <output>Reading {label}…</output> : (
+  return loading ? <SkeletonRows label={`Reading ${label}…`}/> : (
     <div className="actions">
       <p role="alert">{liveErrorMessage(error)}</p>
       <button type="button" className="button" onClick={retry}>Retry {label}</button>

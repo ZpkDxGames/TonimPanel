@@ -252,3 +252,138 @@ commits are synchronous and retain only a short incoming animation with reduced
 motion respected, avoiding screenshot crossfades and stale content ghosting.
 V8 remains review-only; the running V7 release and independent Bedrock pilot
 are outside this slice.
+
+## ADR-022 — V9.1 design foundation and continuity
+
+**Status:** Accepted by the owner 2026-12-26 for isolated development and
+review. Production remains V8.5 until the consolidated release.
+
+Extend the existing shared CSS tokens and non-sensitive browser preferences
+with validated per-mode contrast-adjusted accent colors and the existing
+graph-color store. Health/status/disk interpretation and instance identity
+are not user-editable; host RAM defaults to the shared green memory role.
+Align CPU and RSS composition tracks via shared row geometry, preserving
+the different measurement bases. First loads use passive route-shaped
+skeletons; retain stale acquired readings and explicit local errors on
+subsequent updates. Navigation retains bounded in-memory route positions
+and Fleet view selection until sign-out; unseen routes begin at the top.
+No daemon, schema, contracts, authentication, Bedrock or runtime change.
+
+The proposed V9.3 optional LuckPerms integration is documented in
+[the V9 roadmap](docs/V9_DESIGN_AND_PLAYER_ROADMAP.md). It is a proposal,
+not an exception enabling changes to the existing telemetry adapter.
+
+## ADR-023 — V9.2 read-only unified Java player directory
+
+**Status:** Accepted by the owner 2026-12-26 for isolated development and
+review. This slice adds no mutation, database schema, protocol, daemon, or
+runtime change.
+
+The fleet directory is built from the existing authenticated native Java
+management roster and optional Paper runtime detail contracts. Exclude
+Velocity advertised counts and Bedrock from Java identity totals. Tie
+every position to the exact UUID, one unambiguous fresh backend observation,
+and a fresh matching Paper adapter sample; never join accounts by display
+name. Report overlapping backend presence, nickname ambiguity, partial
+coverage, unavailable/stale data, and confirmed stopped backends explicitly.
+Only fresh connected rosters count current players. A stopped backend is
+accounted for in coverage without claiming its native roster is reporting;
+prior access records are labeled as last reported.
+
+Use the same owner-scoped React Query keys for instance players, Chat and the
+directory. Cache keys include observed process identity/status so a restarted
+  backend does not hydrate with the old process roster. A shared FIFO gate bounds simultaneous reads to four, aborts
+queued work when an observer disappears, polls at most once every five
+seconds per target when visible, and clears on session expiry. The selected
+Paper detail query shares the existing instance runtime-detail key. No
+persistent player roster cache or browser storage of names, coordinates or
+UUIDs. Directory view selections live only within the authenticated session.
+
+The new `#players` route and responsive directory use the existing navigation,
+card geometry, controls and context overlay. Search by player name/UUID/server;
+table/card virtualization uses stable UUIDs. Info, local clipboard and links
+to the existing instance player page are the complete action surface.
+Backend allowlist/operator/ban entries are labeled as records, not verified
+network admission or LuckPerms groups. Velocity access and LuckPerms
+mutation remain proposed V9.3 integrations; under no circumstances does a
+roster entry authorize a password bypass, UUID rewrite, or access grant.
+
+## ADR-024 — V9.3 scoped optional player administration
+
+**Status:** Accepted by the owner 2026-12-26 for isolated development; no live
+activation or production rank/admission changes authorized in this slice.
+
+Extend the native-protocol-first boundary only with two independently disabled
+access capabilities. Velocity nickname admission is managed through its
+explicitly configured authoritative TonimNameWhitelist file, not through
+backend allowlists or identity/auth changes. Exact fixed path, safe existing
+regular files, protected owner nicknames, bounded validation, case-insensitive
+uniqueness, revision check, serialized atomic replacement/re-read, and audit
+intent/outcome are required. A list write does not prove live authentication or
+plugin state; external editors must not race the panel.
+
+Towny role membership uses a separate optional Paper LuckPerms bridge over
+bounded authenticated IPv4 loopback, with exact configured instance and
+existing UUID/name verified by LuckPerms. Protect owner/operator and other
+unreviewed privilege-bearing memberships; explicitly map only Visitor, Friend
+and BestFriend. Inspect direct and inherited nodes, contexts and expiry, but
+never send arbitrary permission nodes or console commands. Review changes,
+check revisions at both API and provider, verify authoritative results, audit
+intent/outcome and do not retry uncertain dispatches. Do not rewrite identity
+or open a public management listener. The original telemetry adapter remains
+strictly read-only. See [optional access runbook](deploy/PLAYER_ACCESS.md).
+
+The server's existing authenticated owner/same-origin boundary handles all new
+routes. Frontend keeps access queries memory-only and on demand; protected,
+conflicting or unavailable states block mutation; the roster remains truthful.
+
+## ADR-025 — V9.4 conversation and host task workspace
+
+**Status:** Owner approved isolated development 2026-12-26. No production
+configuration, API contracts, daemon, plugin or game instance changes.
+
+Chat presents one conversation per configured target and a combined Universal
+view. Universal is not a private message destination; the composer names the
+actual broadcast/target scope and the thread shows only observed retained data.
+A target thread includes its own source messages and the broadcasts reported as
+targeting it; no message delivery or read acknowledgement is inferred. Preserve
+safe MiniMessage rendering, all delivery states, per-server Info, explicit
+retry eligibility and confirmed Clear History. Group consecutive sender bubbles
+without changing message IDs or receipt semantics. Keep a bounded session-only
+draft per destination, clear on sign-out, and never persist message contents or
+player identities in browser storage. One session-memory mutation token survives
+route remounts for send/resend/clear; only the matching result can settle it.
+Bound requests and never retry uncertain dispatch automatically. Do not auto-scroll an operator reading
+history; provide a new-message jump. Only a fresh exact roster UUID can open
+Players; route by in-memory identity rather than names or private URL params.
+The Players inspector uses its own observations and reports a missing identity
+rather than fabricating a row. Mobile drawer restores the intended context.
+
+Activity stays an observation surface for host processes, services and managed
+Minecraft instances, never a generalized process manager. Resource-specific
+modes use only collected CPU host-capacity, memory and disk counters; no guessed
+per-process network/energy data. Keep CPU denominator, memory basis, history,
+missing/different PID lifetime labels, read-only service scope, coverage, pause,
+measured virtualization and accessible sorting/search. Preserve session-only
+scope and display preferences on return; never reuse a PID as a task lifetime.
+At narrower widths use the existing responsive card and inspector drawer
+patterns. Audit/event history remains Notifications and each instance's Events.
+The two surfaces share stable route geometry and passive first-load skeletons.
+
+## ADR-026 — Preserve LuckPerms' reviewed default membership (V9.5)
+
+**Status:** Candidate; optional access remains disabled until authorized.
+
+The exact disposable Paper 26.4.1/LuckPerms 5.5.95 runtime showed that a
+loaded user may have both a persisted `default` membership and an explicit
+Friend/BestFriend membership. Treating these as competing roles prevents
+legitimate transitions. The owner-reviewed configuration must map the default
+group to the lowest role or a separate baseline, never a higher role. Preserve
+the materialized default in the unrelated-node digest and do not remove it.
+An explicitly authorized demotion to default-as-Visitor may add exactly the
+missing positive permanent global default node, verified in the postcondition.
+No other baseline mutation is permitted. Reject irregular default membership,
+ambiguous explicit roles, protected identities and unsafe inheritance. The
+existing identity, revision, confirmation, audit and uncertainty rules remain.
+The standalone bridge is versioned 9.5.0. Do not enable it against live player
+data until actual production group/UUID review and separate activation.

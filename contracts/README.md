@@ -104,3 +104,30 @@ The profile now always includes `bedrock_rejected`. True means the daemon reject
 ### Optional single Bedrock pilot
 
 The protected GET /api/bedrock/status uses api_bedrock_pilot.json. It returns 204 when disabled, 503 when a configured source cannot produce a valid current report, or 200 for the fixed read-only worker. Player counts and RTT are nullable together. Only a current online reading can contain these values. Stopped instances have no process samples. The observer does not add a local instance, expose commands, or include the pilot in local totals. See [the pilot guide](../docs/v6/BEDROCK_PILOT.md).
+
+## V9.3 optional player access
+
+All `/api/access/*` endpoints use the existing authenticated owner/same-origin
+read/write policy and `Cache-Control: no-store`. `GET capabilities` uses
+`api_access_capabilities` with nullable configured instance IDs. A configured
+ID is not evidence that a running provider is reachable.
+
+`GET whitelist` returns `api_access_whitelist` or
+`api_access_whitelist_disabled`; its scope is configured Velocity nickname
+admission only. `POST whitelist` uses `api_access_whitelist_mutation`, requiring
+`confirm: true`, exact current file revision and a valid add/remove nickname.
+It returns a re-read snapshot only after verification; 403 protects owner,
+409 means conflict, unavailable, or an unverified result. Never retry a write
+blindly after rejection or lost acknowledgement. This API neither authenticates
+accounts nor alters backend Paper allowlists.
+
+`GET permissions?instance_id=…&uuid=…&name=…` uses `api_permissions_view`.
+Read results are typed `ready`, `protected`, `unknown_identity`, `unavailable`
+or `unsupported`. `POST permissions` uses `api_permissions_mutation` and
+requires exact configured Paper instance, UUID/name, reviewed revision,
+`visitor|friend|bestfriend` and true confirmation. The `api_permissions_result`
+outcome reports `applied|unchanged|conflict|protected|unknown_identity|unavailable|uncertain`.
+A verified result must include the same identity and requested role. Direct and
+inherited nodes have independent source, kind, value, contexts and expiration.
+Neither API accepts arbitrary permission commands, paths, a database statement,
+or a credential. See ADR-024 and `deploy/PLAYER_ACCESS.md`.

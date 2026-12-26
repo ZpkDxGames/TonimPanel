@@ -2,6 +2,13 @@ import { cpuText } from '../data-trust';
 import type { TaskRowData as Task, TaskSnapshotData, TaskHistoryData } from '../../contracts';
 
 export type Mode = Task['kind'];
+export type ResourceMode = 'overview' | 'cpu' | 'memory' | 'disk';
+export const resourceModes = [
+  ['overview', 'Overview'],
+  ['cpu', 'CPU'],
+  ['memory', 'Memory'],
+  ['disk', 'Disk I/O'],
+] as const satisfies ReadonlyArray<readonly [ResourceMode, string]>;
 export const modes = [
   ['instance', 'Minecraft'],
   ['service', 'System services'],
@@ -77,6 +84,11 @@ const columns = {
   name: ['Name / Status', 'Reported name and state', (r: Task) => r.label],
   cpu: ['CPU', 'Host CPU percentage · 100% uses all vCPUs', (r: Task) => r.cpu_host_percent],
   ram: ['RAM', 'Resident memory (RSS), container or cgroup memory', memory],
+  basis: ['Memory basis', 'Reported accounting scope; these measurements are not additive', (r: Task) => memory(r) === null ? null : memoryLabel(r)],
+  limit: ['Limit', 'Reported memory limit, not a usage denominator', (r: Task) => r.memory_limit_bytes],
+  read: ['Read/s', 'Observed disk read throughput', (r: Task) => r.read_bps],
+  write: ['Write/s', 'Observed disk write throughput', (r: Task) => r.write_bps],
+  total: ['Total/s', 'Combined observed disk read and write throughput; unavailable unless both rates are reported', (r: Task) => r.read_bps === null || r.write_bps === null ? null : r.read_bps + r.write_bps],
   disk: [
     'Disk I/O',
     'Read and write rates in bytes per second · sort by combined rate',
@@ -101,13 +113,49 @@ export const headings: Record<Mode, Column[]> = {
   process: ['name', 'cpu', 'ram', 'disk', 'pid', 'threads', 'uptime', 'service'],
   service: ['name', 'cpu', 'ram', 'disk', 'restarts', 'uptime', 'service'],
 };
+// Task-level Energy and Network have no collector. Only these views select
+// known contract counters, preserving null/unavailable values in the table.
+const resourceColumns: Record<Exclude<ResourceMode, 'overview'>, Record<Mode, Column[]>> = {
+  cpu: {
+    instance: ['name', 'cpu', 'threads', 'pid', 'performance', 'players', 'uptime'],
+    process: ['name', 'cpu', 'threads', 'pid', 'uptime', 'service'],
+    service: ['name', 'cpu', 'restarts', 'uptime', 'service'],
+  },
+  memory: {
+    instance: ['name', 'ram', 'limit', 'pid', 'basis', 'uptime'],
+    process: ['name', 'ram', 'limit', 'pid', 'basis', 'service'],
+    service: ['name', 'ram', 'limit', 'restarts', 'basis', 'service'],
+  },
+  disk: {
+    instance: ['name', 'read', 'write', 'total', 'pid', 'uptime'],
+    process: ['name', 'read', 'write', 'total', 'pid', 'service'],
+    service: ['name', 'read', 'write', 'total', 'restarts', 'service'],
+  },
+};
+export function resourceHeadings(scope: Mode, resource: ResourceMode): Column[] {
+  return resource === 'overview' ? headings[scope] : resourceColumns[resource][scope];
+}
+export function resourceSort(resource: ResourceMode): Sort {
+  return resource === 'overview' ? defaultSort : { key: resource === 'cpu' ? 'cpu' : resource === 'memory' ? 'ram' : 'read', descending: true };
+}
+export type ActivityViewState = {
+  scope: Mode;
+  resource: ResourceMode;
+  query: string;
+  sort: Sort;
+  open: string[];
+  selectedID?: string;
+};
+export function defaultActivityView(): ActivityViewState {
+  return { scope: 'instance', resource: 'overview', query: '', sort: defaultSort, open: [] };
+}
 export const title = (key: Column) => columns[key][0];
 export const hint = (key: Column) => columns[key][1];
 export const defaultSort: Sort = { key: 'name', descending: false };
 export function sortBy(key: Column, current: Sort): Sort {
   return {
     key,
-    descending: key === current.key ? !current.descending : key !== 'name' && key !== 'service',
+    descending: key === current.key ? !current.descending : key !== 'name' && key !== 'service' && key !== 'basis',
   };
 }
 

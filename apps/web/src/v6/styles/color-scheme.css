@@ -1,0 +1,124 @@
+/* This editor belongs to the existing device settings popover. Its surfaces,
+   controls, colors and motion use the same tokens as the rest of the panel. */
+.color-scheme {
+  margin: 0 var(--sm) var(--sm);
+  border: var(--strong);
+  border-radius: var(--control);
+}
+.scheme-summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  padding: var(--sm);
+  min-height: 36px;
+  font: var(--label);
+  list-style: none;
+}
+.scheme-summary::-webkit-details-marker { display: none; }
+.scheme-summary-swatch {
+  margin-left: auto;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border-radius: var(--pill);
+}
+.scheme-summary-label { color: var(--text-secondary); font: var(--label); }
+.scheme-summary > .glyph:last-child { transform: rotate(90deg); }
+.color-scheme[open] .scheme-summary > .glyph:last-child { transform: rotate(270deg); }
+.scheme-controls {
+  display: grid;
+  gap: var(--sm);
+  padding: var(--md);
+  border-top: var(--line);
+  background: var(--bg-recessed);
+  border-radius: 0 0 var(--control) var(--control);
+}
+.scheme-controls h3 { font: var(--sub); }
+.scheme-controls p, .scheme-controls small { font: var(--label); color: var(--text-secondary); }
+.scheme-presets, .scheme-graphs, .scheme-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--xs);
+}
+.scheme-presets button, .scheme-graphs button, .scheme-swatches button {
+  min-width: 0;
+  min-height: 36px;
+  border-radius: var(--control);
+  background: var(--bg-surface);
+  border: var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--xs);
+  font: var(--label);
+}
+.scheme-presets button { flex-direction: column; padding: var(--sm) var(--xs); }
+.scheme-presets i, .scheme-swatches i, .scheme-graph-choice i {
+  width: 17px;
+  height: 17px;
+  display: inline-block;
+  border-radius: var(--pill);
+  flex: none;
+}
+.scheme-presets button[aria-pressed='true'],
+.scheme-graphs button[aria-pressed='true'],
+.scheme-swatches button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--link);
+}
+.scheme-hex {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--xs);
+  align-items: end;
+}
+.scheme-hex label {
+  min-width: 0;
+  display: grid;
+  gap: var(--xs);
+  font: var(--label);
+  color: var(--text-secondary);
+}
+.scheme-hex input {
+  font: var(--metric);
+  min-height: 36px;
+  width: 100%;
+  min-width: 0;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: var(--strong);
+  border-radius: var(--control);
+  padding: var(--xs) var(--sm);
+}
+.scheme-hex input[aria-invalid='true'] { border-color: var(--bad); }
+.scheme-hex output { grid-column: 1 / -1; color: var(--ink-danger); }
+.scheme-sample {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sm);
+}
+.scheme-link { color: var(--link); font: var(--label); }
+.scheme-sample .primary { padding: var(--sm); border-radius: var(--control); font: var(--label); }
+.scheme-chart-title { border-top: var(--line); padding-top: var(--md); }
+.scheme-graphs { grid-template-columns: repeat(3, minmax(0, 1fr)); min-width: 0; border: 0; margin: 0; padding: 0; }
+.scheme-swatches { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.scheme-graph-choice { display: flex; align-items: center; justify-content: space-between; gap: var(--sm); font: var(--label); }
+.scheme-graph-choice span { display: flex; align-items: center; gap: var(--xs); }
+.scheme-dynamic { font: var(--label); padding: var(--sm) 0; }
+.scheme-reset { justify-content: center; }
+@media (pointer: coarse) {
+  .scheme-summary,
+  .scheme-presets button,
+  .scheme-graphs button,
+  .scheme-swatches button,
+  .scheme-controls button,
+  .scheme-hex input { min-height: 44px; }
+  .scheme-swatches { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (forced-colors: active) {
+  .scheme-presets [aria-pressed='true'], .scheme-graphs [aria-pressed='true'], .scheme-swatches [aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+}

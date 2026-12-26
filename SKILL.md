@@ -393,3 +393,54 @@ Chat and notification entries using the local date, with roster coverage named
 explicitly and individual message/audit identities preserved. No outgoing route
 snapshot/crossfade; keep a single short incoming animation or none under reduced
 motion. Verify these additions in dark/light and narrow reflow before release.
+
+## 10. V9.1 continuity and appearance (owner approved, additive)
+
+- All user-adjustable colors extend existing CSS role tokens. The accent and
+  graph appearance may change; explicit status, capacity/disk bands and
+  instance identity retain meaning. Accent text/control contrast is derived
+  for dark and light modes, and the default RAM series uses the shared green
+  memory role. No per-component palette.
+- The CPU-used/idle and RAM composition tracks align to a shared desktop row;
+  stack at narrow widths. Do not change accounting scope to force a visual fit.
+- First-load placeholders use the final route's panel/row geometry; no sample
+  numbers, fabricated chart marks, names or enabled actions. Keep acquired
+  data during refetch, label stale/error states and enable retry.
+- Preserve a predictable shared workspace width, reserved scrollbar geometry,
+  card/action alignment, and bounded session-only route scroll positions and
+  Fleet selection. New routes start at top; restore focus synchronously and
+  clear session view state on sign-out. Avoid remounting all routes merely to
+  preserve state. Respect reduced motion.
+
+### V9.3 player access controls
+
+Keep the directory's live observations separate from optional provider state.
+Use the existing native dialog and context overlay, with keyboard/touch actions
+also discoverable in the inspector. Access lists are searchable/paged; show
+case-insensitive nickname scope, protected accounts, exact UUID plus backend,
+current and proposed roles, and direct/inherited nodes with context and expiry.
+Unavailable or ambiguous identity never becomes editable. Review each add,
+remove or rank transition in a cancel-first confirmation; lock while pending,
+show the verified result or an explicit conflict/uncertain state, never
+optimistically claim success, and never automatically resubmit. Keep secrets
+and access records out of persistent browser storage.
+
+### V9.4 conversation and activity workbench
+
+A conversation sidebar identifies the actual configured destination, including
+Universal broadcast, and separates it from the read-only roster. Use ordered
+message identity, local date and contiguous sender runs; never conflate delivery
+receipts with reads, make unconfirmed dispatches appear sent, or imitate a
+private-message function. Keep target-aware drafts in memory only, present the
+pinned pill composer with visible send eligibility, and preserve scroll when
+reading older messages. Provide explicit jump to the newest messages and real
+player inspection only by an observed UUID. When data is unavailable, provide a
+truthful reason and a retry instead of fake conversations, avatars or controls.
+
+Activity groups the process list and inspector into one native-feeling
+workbench. Resource mode and scope are distinct controls; retain a measured
+virtual list for long data, safe missing values, relevant scopes/denominators,
+selection/focus and single compact host readout section. Do not invent network,
+energy or other process data. On small screens, cards and an accessible
+inspector preserve all relevant information. Passive initial geometry matches
+the final interface and respects theme, zoom and reduced motion.

@@ -33,10 +33,12 @@
   --text-secondary: #b8c1d1;
   --text-tertiary: #98a5bc;
   --text-muted: #8b98af;
-  --accent: #6c8cff;
+  --base-accent: #6c8cff;
+  --accent: var(--base-accent);
   --link: #a3baff;
   --on-accent: #070f22;
   --good: #34d399;
+  --memory: var(--good);
   --warn: #fbbf24;
   --bad: #fb7185;
   --survival: #34d399;
@@ -91,7 +93,8 @@
   --text-secondary: #334155;
   --text-tertiary: #4e5b70;
   --text-muted: #545f74;
-  --accent: #3b5bdb;
+  --base-accent: #3b5bdb;
+  --accent: var(--base-accent);
   --link: #314fc2;
   --on-accent: #fff;
   --status-ink: #095d55;
@@ -105,7 +108,8 @@
   --float: 0 14px 48px rgb(15 23 42/0.14), 0 2px 8px rgb(15 23 42/0.07);
 }
 :root[data-treatment='mono'] {
-  --accent: #c5cedf;
+  --base-accent: #c5cedf;
+  --accent: var(--base-accent);
   --link: #dae2f1;
   --survival: #d9e0ed;
   --towny: #adb8ca;
@@ -114,13 +118,26 @@
   --other: #45516b;
 }
 :root[data-treatment='mono'][data-theme='light'] {
-  --accent: #39455a;
+  --base-accent: #39455a;
+  --accent: var(--base-accent);
   --link: #29354b;
   --survival: #233044;
   --towny: #4a5a70;
   --lobby: #72829c;
   --velocity: #94a3b8;
   --other: #cbd5e1;
+}
+/* An explicit scheme changes only navigation, action and focus color.
+   Mono still controls instance identity; built-in/system schemes keep V8 values. */
+:root[data-accent-custom='true'] {
+  --accent: var(--custom-accent-dark);
+  --link: var(--custom-link-dark);
+  --on-accent: var(--custom-on-accent-dark);
+}
+:root[data-accent-custom='true'][data-theme='light'] {
+  --accent: var(--custom-accent-light);
+  --link: var(--custom-link-light);
+  --on-accent: var(--custom-on-accent-light);
 }
 :root[data-motion='off'] {
   --duration: 0ms;
@@ -141,11 +158,13 @@
   }
 }
 @media (forced-colors: active) {
-  :root[data-theme] {
+  :root[data-theme],
+  :root[data-theme][data-accent-custom='true'] {
     --border-subtle: CanvasText;
     --border-strong: ButtonText;
     --accent: Highlight;
     --link: LinkText;
+    --on-accent: HighlightText;
   }
 }
 :root {

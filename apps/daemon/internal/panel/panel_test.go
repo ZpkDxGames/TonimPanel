@@ -97,7 +97,7 @@ func TestBoundaries(t *testing.T) {
 	}
 	health := check("GET", "/api/shell/health", origin, "same-origin", 200)
 	var version contracts.ApiShellHealth
-	if err := json.Unmarshal(health.Body.Bytes(), &version); err != nil || version.Version != "8.5.0" {
+	if err := json.Unmarshal(health.Body.Bytes(), &version); err != nil || version.Version != "9.5.0" {
 		t.Fatalf("release identity mismatch: %v %s", err, version.Version)
 	}
 	check("GET", "/api/shell/health", "", "same-origin", 200)

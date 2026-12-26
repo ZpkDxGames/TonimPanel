@@ -29,6 +29,17 @@ func Decode(data []byte, target interface{}) error {
 		return err
 	}
 	switch v := target.(type) {
+	case *AccessWhitelistSnapshot:
+		return v.Validate()
+	case *AccessWhitelistMutation:
+		return v.Validate()
+	case *AccessCapabilities:
+		for _, id := range []*string{v.WhitelistInstanceID, v.PermissionsInstanceID} {
+			if id != nil && !InstanceID.MatchString(*id) {
+				return errors.New("invalid access integration identifier")
+			}
+		}
+
 	case *DriveStatus:
 		if v.Connected && !v.Available {
 			return errors.New("invalid Drive status")

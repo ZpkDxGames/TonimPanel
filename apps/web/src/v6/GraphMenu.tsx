@@ -1,11 +1,7 @@
 import { useState, type Ref } from 'react';
 import { Icon } from './Icon';
-import { original, type GraphColors, type GraphTarget } from './graph-colors';
-
-const palette = [
-  ['Blue', '#508bff'], ['Violet', '#9867ed'], ['Rose', '#f05285'],
-  ['Amber', '#e99b26'], ['Emerald', '#19b785'], ['Cyan', '#11b5d7'],
-] as const;
+import { original, graphPalette, type GraphColors, type GraphTarget } from './graph-colors';
+import { adaptiveGraphColor } from './color-scheme';
 
 export function GraphMenu({ ref, target, colors, update, dismiss }: {
   ref: Ref<HTMLDivElement>;
@@ -16,7 +12,7 @@ export function GraphMenu({ ref, target, colors, update, dismiss }: {
 }) {
   const { key, token, label, threshold } = target;
   const { color, dynamic } = colors[key] ?? original;
-  const defaultColor = getComputedStyle(document.documentElement).getPropertyValue('--' + token).trim();
+  const defaultColor = getComputedStyle(document.documentElement).getPropertyValue(`--${token}`).trim();
   const current = color ?? defaultColor;
   const [draft, setDraft] = useState<string | null>(null);
   const hex = /^#[0-9a-f]{6}$/i;
@@ -43,15 +39,15 @@ export function GraphMenu({ ref, target, colors, update, dismiss }: {
         <button type="button" aria-label="Close graph colors" onClick={dismiss}><Icon name="close" size={16} /></button>
       </div>
       <div className="graph-swatches">
-        {palette.map(([name, hex]) => (
+        {graphPalette.map(([name, hex]) => (
           <button type="button" key={hex} aria-label={name} title={name}
             aria-pressed={color === hex} onClick={() => set(hex)}>
-            <i style={{background: hex}} />
+            <i style={{background: adaptiveGraphColor(hex)}} />
           </button>
         ))}
       </div>
       <div className="graph-custom">
-        <i style={{background: current}} aria-hidden="true" />
+        <i style={{background: color ? adaptiveGraphColor(color) : current}} aria-hidden="true" />
         <label htmlFor="graph-hex">Hex color</label>
         <input id="graph-hex" type="text" aria-label="Custom graph color" value={draft ?? current.toUpperCase()}
           maxLength={7} spellCheck={false} autoComplete="off" aria-invalid={draft !== null && !hex.test(draft)}
@@ -86,6 +82,7 @@ export function GraphMenu({ ref, target, colors, update, dismiss }: {
           <i />
         </button>
       ) : <small className="graph-note">This metric has no usage thresholds.</small>}
+      <small className="graph-note">Custom hues adapt to light and dark contrast.</small>
       <button type="button" className="graph-reset" onClick={() => set(null, true)}>
         <Icon name="restart" size={15} />Reset graph defaults
       </button>

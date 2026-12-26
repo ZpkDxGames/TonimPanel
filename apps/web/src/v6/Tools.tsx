@@ -6,6 +6,7 @@ import type { Snapshot } from './fixtures';
 import { Icon } from './Icon';
 import { PreviewPortrait } from './PreviewPortrait';
 import { SegmentedControl } from './UI';
+import { ColorSchemeEditor } from './ColorSchemeEditor';
 import {
   readInstances,
   running,
@@ -314,7 +315,7 @@ function Profile({ prefs, patch, signOut, owner }: Omit<Props, 'children' | 'dat
       if (
         e.key === 'ArrowLeft' &&
         view === 'settings' &&
-        !(e.target instanceof Element && e.target.closest('[role=radiogroup]'))
+        !(e.target instanceof Element && e.target.closest('[role=radiogroup], input, textarea, [contenteditable=true]'))
       ) {
         show('account');
         requestAnimationFrame(() => parent.current?.focus());
@@ -492,6 +493,7 @@ function Profile({ prefs, patch, signOut, owner }: Omit<Props, 'children' | 'dat
                     />
                   </div>
                 ))}
+                <ColorSchemeEditor prefs={prefs} patch={patch} />
                 {(Object.keys(switches) as (keyof typeof switches)[]).map((key) => (
                   <button type="button"
                     key={key}

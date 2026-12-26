@@ -1,4 +1,5 @@
 import { readGraphColors, type GraphColors } from './graph-colors';
+import { readAccentColor } from './color-scheme';
 import { usageBand } from './telemetry';
 import { CAPACITY } from './vps-metrics-fixture';
 import type { Server, Snapshot, Status, Event } from './fixtures';
@@ -131,6 +132,7 @@ export const eventTarget = (id: string) => (id === 'vps' ? '#metrics' : '#server
 export const destinations = [
   ['overview', 'Overview', 'home'],
   ['fleet', 'Fleet', 'server'],
+  ['players', 'Players', 'users'],
   ['metrics', 'Metrics', 'chart'],
   ['activity', 'Activity', 'activity'],
   ['chat', 'Chat', 'chat'],
@@ -177,7 +179,7 @@ export const switches = {
   confirmDestructive: 'Confirm destructive actions',
   alertSound: 'Critical alert sound',
 };
-export type Prefs = Selection & Record<keyof typeof switches, boolean> & { graphColors: GraphColors };
+export type Prefs = Selection & Record<keyof typeof switches, boolean> & { graphColors: GraphColors; accentColor: string | null };
 export const defaults: Prefs = {
   navigation: 'top',
   theme: 'dark',
@@ -187,6 +189,7 @@ export const defaults: Prefs = {
   density: 'comfortable',
   chartCurve: 'smooth',
   graphColors: {},
+  accentColor: null,
   toasts: true,
   autoScrollConsole: true,
   confirmDestructive: true,
@@ -224,7 +227,7 @@ export function readPrefs(): Prefs {
       ? options[k as keyof Selection].some(([id]) => id === v)
       : Object.hasOwn(switches, k) && typeof v === 'boolean',
   );
-  return { ...defaults, ...Object.fromEntries(valid), graphColors: readGraphColors(raw.graphColors) };
+  return { ...defaults, ...Object.fromEntries(valid), graphColors: readGraphColors(raw.graphColors), accentColor: readAccentColor(raw.accentColor) };
 }
 export type LoginProfile = { displayName: string; email: string; avatarUrl?: string };
 export function loginProfile(): LoginProfile {

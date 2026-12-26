@@ -105,7 +105,7 @@ main {
 .tabs {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(var(--nav-count, 5), minmax(0, 1fr));
   padding: 4px;
   border: var(--line);
   background: color-mix(in srgb, var(--bg-recessed) 72%, transparent);
@@ -130,7 +130,7 @@ main {
   position: absolute;
   inset: 4px auto auto 4px;
   height: calc(100% - 8px);
-  width: calc((100% - 8px) / 5);
+  width: calc((100% - 8px) / var(--nav-count, 5));
   border-radius: inherit;
   transform: translateX(calc(var(--i) * 100%));
   transition: transform var(--move);
@@ -243,7 +243,7 @@ kbd {
     width: calc(100% - 40px);
   }
 }
-@media (min-width: 641px) and (max-width: 880px) {
+@media (min-width: 641px) and (max-width: 1040px) {
   [data-navigation='top'] .tabs a {
     padding-inline: 16px;
   }
@@ -954,3 +954,6 @@ html {
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
 }
+
+/* Six destinations retain usable labels in the narrow dock. */
+@media (max-width: 359px) { .tabs a { font-size: 10px; gap: 2px; } }

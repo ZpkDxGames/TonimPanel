@@ -9,7 +9,7 @@ import {
 } from '../../contracts';
 import type { Event } from '../fixtures';
 import { liveErrorMessage, useTaskQuery } from '../live';
-import { currentTask, missingState, defaultSort, tableRows, type Mode } from './task-adapters';
+import { missingState, defaultSort, tableRows, type Mode } from './task-adapters';
 
 const denied = (error: unknown) =>
   error instanceof RequestError && (error.status === 401 || error.status === 403);
@@ -22,18 +22,22 @@ type Frozen = {
   age: number | null;
   stale: boolean;
 };
-export function useTasks(events: Event[], mode: Mode) {
+export function useTasks(events: Event[], mode: Mode, selectedID: string | undefined, selectID: (id: string | undefined) => void) {
   const [frozen, freeze] = useState<Frozen | null>(null);
-  const [selected, select] = useState<TaskRowData>();
+  const [selected, setSelected] = useState<TaskRowData>();
+  function select(next: TaskRowData | undefined) {
+    setSelected(next);
+    selectID(next?.task_id);
+  }
   const [now, tick] = useState(Date.now);
-  const latest = useTaskQuery(['latest'], true, async (signal) =>
+  const latest = useTaskQuery(['latest'], !frozen, async (signal) =>
     ApiVpsTasksLatest.parse(await get('/api/vps/tasks/latest', signal)),
   );
   const sample = frozen?.sample ?? latest.data;
-  const row = currentTask(sample?.rows ?? [], selected);
-  const task = row ?? selected;
+  const row = selectedID ? sample?.rows.find((item) => item.task_id === selectedID) : undefined;
+  const task = row ?? (selected?.task_id === selectedID ? selected : undefined);
   const id = task?.task_id;
-  const trend = useTaskQuery(['history', id], !!id && !denied(latest.error), async (signal) => {
+  const trend = useTaskQuery(['history', id], !!id && !frozen && !denied(latest.error), async (signal) => {
     if (!id) throw new Error('No task selected');
     const parsed = ApiVpsTasksHistory.parse(
       await get(`/api/vps/tasks/history?task_id=${encodeURIComponent(id)}`, signal),
@@ -47,10 +51,15 @@ export function useTasks(events: Event[], mode: Mode) {
       freeze(null);
       return;
     }
-    if (row) select(row);
-    else if (!selected && sample)
-      select(tableRows(sample.rows, mode, '', defaultSort, new Set())[0]?.task);
-  }, [blocked, row, selected, sample, mode]);
+    if (row) setSelected(row);
+    else if (!selectedID && sample) {
+      const first = tableRows(sample.rows, mode, '', defaultSort, new Set())[0]?.task;
+      if (first) {
+        setSelected(first);
+        selectID(first.task_id);
+      }
+    }
+  }, [blocked, row, selectedID, selectID, sample, mode]);
   useEffect(() => {
     if (frozen) return;
     const timer = window.setInterval(() => tick(Date.now()), 1000);
@@ -94,6 +103,7 @@ export function useTasks(events: Event[], mode: Mode) {
         : null,
     missing:
       task && !row && sample ? missingState(task, sample, history, stale || disconnected) : undefined,
+    previousSelectionUnavailable: !!selectedID && !task && !!sample,
     history,
     historyError: !frozen && trend.error ? liveErrorMessage(trend.error) : null,
     retryHistory: () => void trend.refetch(),

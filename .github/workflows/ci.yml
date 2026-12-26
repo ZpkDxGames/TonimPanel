@@ -39,3 +39,34 @@ jobs:
           go vet ./...
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o mcpanel-linux-arm64 ./cmd/mcpanel
       - run: bash -n deploy/install-or-update.sh
+      - name: Stage exact ARM64 artifact
+        working-directory: apps/daemon
+        run: sha256sum mcpanel-linux-arm64 > mcpanel-linux-arm64.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tonimpanel-arm64-smoke
+          path: |
+            apps/daemon/mcpanel-linux-arm64
+            apps/daemon/mcpanel-linux-arm64.sha256
+          if-no-files-found: error
+          retention-days: 3
+  native-arm64:
+    needs: verify
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: tonimpanel-arm64-smoke
+          path: smoke-artifact
+      - name: Verify exact ARM64 executable on native Linux
+        run: |
+          cd smoke-artifact
+          sha256sum -c mcpanel-linux-arm64.sha256
+          chmod 0700 mcpanel-linux-arm64
+          cd ..
+          expected="$(python3 -c 'import json; print(json.load(open("contracts/fixtures/api_shell_health.json"))["version"])')"
+          python3 tools/verify_native_release.py smoke-artifact/mcpanel-linux-arm64 --arch aarch64 --version "$expected"

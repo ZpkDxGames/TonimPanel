@@ -134,4 +134,55 @@ All V8 slices use scoped branches and require AGENTS verification gates, SKILL �
 
 ## V8.5 — Consolidated release candidate
 
-**Status:** `[ ] Release candidate under verification`. Preserve all four verified slices and the deployed V7 functionality. Version the authenticated shell health response, consolidate documentation and verify the exact static ARM64 artifact. No additional privileges, service/instance configuration, schema changes or runtime upgrades. Native target-host smoke, owner review/approval, occupancy check, protected rollback and controlled activation are separate release gates. See [V8.5 release checklist](docs/V8_5_RELEASE.md).
+**Status:** `[x] Deployed` (superseded by the next release only after controlled activation). Preserve all four verified slices and the deployed V7 functionality. Version the authenticated shell health response, consolidate documentation and verify the exact static ARM64 artifact. No additional privileges, service/instance configuration, schema changes or runtime upgrades. Native target-host smoke, owner review/approval, occupancy check, protected rollback and controlled activation are separate release gates. See [V8.5 release checklist](docs/V8_5_RELEASE.md).
+
+## V9 — Adaptive operations workspace
+
+**Status:** [V9 design and release plan](docs/V9_DESIGN_AND_PLAYER_ROADMAP.md).
+V9.1 approved for isolated development, no production changes.
+
+- V9.1: design foundation, color scheme, resource alignment and stable loading/route geometry.
+- V9.2: unified read-only Players directory and inspector.
+- V9.3: optional Towny LuckPerms and centrally authoritative network access actions (separate architecture and security review).
+- V9.4: conversation-first Chat and native-feeling read-only Activity.
+- V9.5: consolidate and verify the full release; merge and deployment require separate approval.
+
+Each slice must maintain the full verification gates in AGENTS.md and SKILL.md.
+
+### V9.2 — Players workspace candidate
+Stack on the verified V9.1 branch. Add a searchable Java directory with
+coverage and stale-aware presence, avatar fallback, adaptive read-only
+inspector, context menu and bounded shared native roster reads. Preserve
+instance-specific player routes and V9.1 theme/geometry. Verify exact UUID
+deduplication, nickname conflicts, switching-server ambiguity, optional
+fresh Paper detail, offline/partial/failed rosters, mobile and long lists,
+shared cache and session expiry. No LuckPerms or central whitelist writes.
+
+### V9.3 — Optional player access candidate
+
+Owner approved the scoped ADR-024 exception to the existing protocol boundary.
+Add optional Velocity nickname access and Towny LuckPerms rank management to the
+Players workspace. Keep role changes separate from nickname admission, protect
+owner/operators, validate exact existing identity, require confirmation and
+revision, audit and verify. Direct/inherited nodes with contexts and expiry are
+read-only in this slice. Deployment and activation require a separate reviewed
+runbook and exact target-host checks; both integrations default disabled.
+
+### V9.4 — Chat and Activity workbench candidate
+
+Owner approved the conversation-first Chat and Activity Monitor-inspired
+resource surface. Preserve existing contracts and operations while grouping
+messages, giving destination context and protecting drafts/receipts; use native
+UUID handoff to Players. Resource modes and task scope use only available
+telemetry, and the process view remains read-only. Preserve session-only view
+state, keyboard/touch interaction, mobile composer/dock and task virtualization.
+Verify V9.3 access safeguards and full inherited browser/CI gates before review.
+
+
+## V9.5 — Consolidated release candidate
+
+**Status:** `[x] Consolidated candidate verification` (controlled activation still pending). Consolidate V9.1–V9.4 and report
+9.5.0 in authenticated shell health. The default installation retains
+existing behavior and both optional access capabilities are disabled. Exact
+candidate CI, native ARM64 smoke, provider acceptance, and owner-approved
+maintenance are distinct gates; see [V9.5 release checklist](docs/V9_5_RELEASE.md).

@@ -1,4 +1,6 @@
 import { TaskView } from './activity/TaskView';
+import type { ActivityViewState } from './activity/task-adapters';
+export { defaultActivityView, type ActivityViewState } from './activity/task-adapters';
 import './styles/activity.css';
 import { useEventMenu } from './Operations';
 import { useState } from 'react';
@@ -7,7 +9,7 @@ import { categories } from './fixtures';
 import { eventTarget, clock, type Workspace } from './model';
 import { PageHeader, SegmentedControl, Signal, Picker } from './UI';
 const severity = { warn: 'Warning', info: 'Info', good: 'Verified' };
-export function Activity(props: Workspace) {
+export function Activity(props: Workspace & { view?: ActivityViewState; change?: (next: ActivityViewState) => void }) {
   return <TaskView {...props} />;
 }
 export function EventHistory({ data, all, source }: Workspace & { source?: string }) {
