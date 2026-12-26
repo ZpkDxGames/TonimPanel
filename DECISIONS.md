@@ -272,3 +272,38 @@ No daemon, schema, contracts, authentication, Bedrock or runtime change.
 The proposed V9.3 optional LuckPerms integration is documented in
 [the V9 roadmap](docs/V9_DESIGN_AND_PLAYER_ROADMAP.md). It is a proposal,
 not an exception enabling changes to the existing telemetry adapter.
+
+## ADR-023 — V9.2 read-only unified Java player directory
+
+**Status:** Accepted by the owner 2026-12-26 for isolated development and
+review. This slice adds no mutation, database schema, protocol, daemon, or
+runtime change.
+
+The fleet directory is built from the existing authenticated native Java
+management roster and optional Paper runtime detail contracts. Exclude
+Velocity advertised counts and Bedrock from Java identity totals. Tie
+every position to the exact UUID, one unambiguous fresh backend observation,
+and a fresh matching Paper adapter sample; never join accounts by display
+name. Report overlapping backend presence, nickname ambiguity, partial
+coverage, unavailable/stale data, and confirmed stopped backends explicitly.
+Only fresh connected rosters count current players. A stopped backend is
+accounted for in coverage without claiming its native roster is reporting;
+prior access records are labeled as last reported.
+
+Use the same owner-scoped React Query keys for instance players, Chat and the
+directory. Cache keys include observed process identity/status so a restarted
+  backend does not hydrate with the old process roster. A shared FIFO gate bounds simultaneous reads to four, aborts
+queued work when an observer disappears, polls at most once every five
+seconds per target when visible, and clears on session expiry. The selected
+Paper detail query shares the existing instance runtime-detail key. No
+persistent player roster cache or browser storage of names, coordinates or
+UUIDs. Directory view selections live only within the authenticated session.
+
+The new `#players` route and responsive directory use the existing navigation,
+card geometry, controls and context overlay. Search by player name/UUID/server;
+table/card virtualization uses stable UUIDs. Info, local clipboard and links
+to the existing instance player page are the complete action surface.
+Backend allowlist/operator/ban entries are labeled as records, not verified
+network admission or LuckPerms groups. Velocity access and LuckPerms
+mutation remain proposed V9.3 integrations; under no circumstances does a
+roster entry authorize a password bypass, UUID rewrite, or access grant.

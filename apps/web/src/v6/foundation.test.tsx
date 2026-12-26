@@ -4,7 +4,7 @@ import { InitialWorkspaceSkeleton, SkeletonRows, WorkspaceSkeleton } from './Ske
 import { RoutePositions } from './view-continuity';
 
 describe('V9 workspace loading contract', () => {
-  it.each(['overview', 'fleet', 'metrics', 'activity', 'chat', 'server', 'bedrock', 'preferences', 'create'])('renders passive %s geometry', page => {
+  it.each(['overview', 'fleet', 'players', 'metrics', 'activity', 'chat', 'server', 'bedrock', 'preferences', 'create'])('renders passive %s geometry', page => {
     const html = renderToStaticMarkup(<WorkspaceSkeleton page={page} />);
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('Loading workspace…');

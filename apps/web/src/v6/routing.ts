@@ -3,9 +3,9 @@ const rootRoutes: Readonly<Record<string,string>>={
  '/':'overview','/index.html':'overview','/overview':'overview','/dashboard':'overview',
  '/instances':'fleet','/instances/new':'create','/create':'create','/fleet':'fleet','/console':'fleet',
  '/health':'metrics','/history':'metrics','/metrics':'metrics',
- '/chat':'chat','/activity':'activity','/preferences':'preferences','/login':'overview',
+ '/players':'players','/chat':'chat','/activity':'activity','/preferences':'preferences','/login':'overview',
 };
-const acceptedRoutes=new Set(['overview','fleet','metrics','activity','chat','preferences','create']);
+const acceptedRoutes=new Set(['overview','fleet','players','metrics','activity','chat','preferences','create']);
 const detailRoutes=new Set(['overview','console','players','worlds','backups','events','files','mods','settings','gamerules']);
 const validId=/^[a-z0-9][a-z0-9_-]{0,62}$/;
 function instancePart(value:string|undefined){

@@ -148,3 +148,12 @@ V9.1 approved for isolated development, no production changes.
 - V9.5: consolidate and verify the full release; merge and deployment require separate approval.
 
 Each slice must maintain the full verification gates in AGENTS.md and SKILL.md.
+
+### V9.2 — Players workspace candidate
+Stack on the verified V9.1 branch. Add a searchable Java directory with
+coverage and stale-aware presence, avatar fallback, adaptive read-only
+inspector, context menu and bounded shared native roster reads. Preserve
+instance-specific player routes and V9.1 theme/geometry. Verify exact UUID
+deduplication, nickname conflicts, switching-server ambiguity, optional
+fresh Paper detail, offline/partial/failed rosters, mobile and long lists,
+shared cache and session expiry. No LuckPerms or central whitelist writes.

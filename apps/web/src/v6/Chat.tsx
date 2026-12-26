@@ -1,11 +1,14 @@
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type CSSProperties, type FormEvent, Fragment, useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { request, RequestError } from '../api/request';
-import { ApiChatClearResult, ApiChatMessage, type ApiChatSegment, ApiChatSnapshot, Roster } from '../contracts';
+import { ApiChatClearResult, ApiChatMessage, type ApiChatSegment, ApiChatSnapshot } from '../contracts';
 import { Icon } from './Icon';
-import { liveErrorMessage } from './live';
+import { liveErrorMessage, useRosterQueries } from './live';
+import { activeBackend, currentRoster, rosterGeneration } from './player-directory';
+import { usePrefs } from './Overlays';
+import type { Instance } from './live-adapters';
 import { PlayerSkin } from './PlayerSkin';
 import { ChatSkeleton, SkeletonRows } from './Skeleton';
 import { useChatViewport } from './chat-viewport';
@@ -57,28 +60,24 @@ function time(value: string) {
   return Number.isNaN(date.valueOf()) ? '' : timeFormat.format(date);
 }
 
-type RosterResult = z.infer<typeof Roster>;
-function PlayerRoster({ data, selected, stale }: { data: z.infer<typeof ApiChatSnapshot> | undefined; selected: string; stale: boolean }) {
+function PlayerRoster({ data, selected, stale, instances }: { data: z.infer<typeof ApiChatSnapshot> | undefined; selected: string; stale: boolean; instances: readonly Instance[] }) {
   const servers = data?.targets.filter(item => selected === 'universal' || selected === item.id) ?? [];
   const [now, tick] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => tick(Date.now()), 2000);
     return () => window.clearInterval(timer);
   }, []);
-  const queries = useQueries({ queries: servers.map(server => ({
-    queryKey: ['v6-chat-roster', server.id],
-    queryFn: async ({ signal }: {signal: AbortSignal}): Promise<RosterResult> =>
-      Roster.parse(await request(`/api/instances/${encodeURIComponent(server.id)}/players`, { cache: 'no-store', signal })),
-    enabled: /^[a-z0-9][a-z0-9_-]{0,62}$/.test(server.id) && server.connected && !stale && !!data?.available,
-    refetchInterval: 5000,
-    refetchOnReconnect: true,
-    gcTime: 0,
-  })) });
+  const prefs = usePrefs();
+  const managed=new Map(instances.map(server=>[server.id,server]));
+  const canRead=(id:string)=>{const instance=managed.get(id);return !instance||activeBackend(instance)};
+  const queries = useRosterQueries(servers.map(server=>({
+    id:server.id,enabled:server.connected&&!stale&&!!data?.available&&canRead(server.id),generation:rosterGeneration(managed.get(server.id)),
+  })),prefs.cadence!=='paused');
   const rows = servers.map((server, index) => {
     const players = queries[index];
     const names = players?.data?.connected ? Array.from(new Map(players.data.online.map(player => [player.id, player])).values()) : null;
-    const fresh = !!data?.available && !stale && server.connected && !players?.isError && names !== null
-      && (players?.dataUpdatedAt ?? 0) > now - 15_000;
+    const fresh = currentRoster(players?.data,players?.dataUpdatedAt??0,now,players?.isError??false,!!data?.available&&!stale&&server.connected&&canRead(server.id));
+
     return { server, players, names, fresh, ids: names?.map(player => player.id) ?? [] };
   });
   const summary = rosterSummary(rows);
@@ -89,10 +88,10 @@ function PlayerRoster({ data, selected, stale }: { data: z.infer<typeof ApiChatS
       <div className="chat-roster-summary"><strong>{count}</strong><small>{selected === 'universal' ? 'Java chat targets · unique player IDs' : 'Selected Java chat target'}</small></div>
       {rows.length ? rows.map(({server,players,names,fresh}) => {
         const status = fresh ? `${names?.length ?? 0} online` : names ? `Last reported: ${names.length} online` :
-          !server.connected ? 'Chat connection offline' : players?.isPending && !stale ? 'Loading roster…' : 'Roster unavailable';
+          !server.connected ? 'Chat connection offline' : !canRead(server.id) ? 'Server not running' : players?.isPending && !stale ? 'Loading roster…' : 'Roster unavailable';
         return <section key={server.id} className="chat-roster-group" aria-label={server.name}>
           <h3>{server.name}</h3><p>{status}</p>
-          {!names && players?.isPending && server.connected && !stale && <SkeletonRows label="Loading roster…" rows={2}/>}
+          {!names && players?.isPending && server.connected && !stale && canRead(server.id) && <SkeletonRows label="Loading roster…" rows={2}/>}
           {names && names.length > 0 && <ul aria-label={fresh ? 'Online players' : 'Last reported players'}>
             {names.map(player => <li key={player.id}><PlayerSkin player={player} network /></li>)}
           </ul>}
@@ -202,7 +201,7 @@ function ChatMessage({ item, scope, retryReady, retryBusy, retry, clearReady, cl
   );
 }
 
-export function Chat({ enabled, writeReady, scopeLabel, privatePilot }: { enabled: boolean; writeReady: boolean; scopeLabel?: string; privatePilot?: boolean }) {
+export function Chat({ enabled, writeReady, scopeLabel, privatePilot, instances }: { enabled: boolean; writeReady: boolean; scopeLabel?: string; privatePilot?: boolean; instances:readonly Instance[] }) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ['v6-chat'],
@@ -365,7 +364,7 @@ export function Chat({ enabled, writeReady, scopeLabel, privatePilot }: { enable
       </header>
       {query.isError && <div className="chat-retry"><button className="button" type="button" onClick={() => void query.refetch()}>Retry chat connection</button></div>}
       <div className="chat-room">
-      <PlayerRoster data={data} selected={target} stale={query.isError || !enabled || !writeReady} />
+      <PlayerRoster instances={instances} data={data} selected={target} stale={query.isError || !enabled || !writeReady} />
       <div className="chat-conversation">
       <ol className="chat-stream" aria-label="Conversation" role="log" aria-relevant="additions" aria-busy={enabled && query.isPending}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable history must be reachable by keyboard.

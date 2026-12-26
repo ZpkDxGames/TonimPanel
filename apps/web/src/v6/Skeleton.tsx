@@ -67,6 +67,8 @@ function PageGeometry({ page }: { page: string }) {
       return <><KpiSkeleton /><div className="split sk-split"><div className="sk-fleet"><SkeletonLine width="medium" /><div className="instances">{slots.slice(0, 4).map(slot => <InstanceSkeleton key={slot}/>)}</div></div><PanelSkeleton><SkeletonLine width="long" size="value" /><div className="sk-chart" /></PanelSkeleton></div></>;
     case 'metrics':
       return <><KpiSkeleton count={5}/><div className="pair sk-split"><PanelSkeleton/><PanelSkeleton/></div><div className="pair sk-split"><PanelSkeleton chart/><PanelSkeleton chart/></div></>;
+    case 'players':
+      return <><KpiSkeleton/><div className="sk-forms"><PanelSkeleton/></div><div className="split sk-split"><PanelSkeleton/><PanelSkeleton/></div></>;
     case 'activity':
       return <><KpiSkeleton/><div className="split sk-split"><PanelSkeleton chart/><PanelSkeleton/></div></>;
     case 'chat':
