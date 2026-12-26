@@ -11,6 +11,13 @@ describe('V9 workspace loading contract', () => {
     expect(html).toContain('aria-hidden="true"');
     expect(html).not.toMatch(/<button|<input|<a |[0-9]+%|GiB|Online|Healthy/);
   });
+  it('keeps V9.4 conversation and task skeleton geometry passive',()=>{
+    const chat=renderToStaticMarkup(<WorkspaceSkeleton page="chat"/>);
+    const activity=renderToStaticMarkup(<WorkspaceSkeleton page="activity"/>);
+    expect(chat).toContain('sk-chat-recent');expect(chat).toContain('sk-chat-compose');
+    expect(activity).toContain('sk-activity-table');expect(activity).toContain('sk-activity-summary');
+    expect(chat+activity).not.toMatch(/<button|<a |<input|<textarea|Sent|Delivered/);
+  });
   it('shows a retryable error rather than indefinite loading or fake empty data', () => {
     const html = renderToStaticMarkup(<WorkspaceSkeleton page="fleet" error="Inventory unavailable" retry={() => undefined} />);
     expect(html).toContain('role="alert"');

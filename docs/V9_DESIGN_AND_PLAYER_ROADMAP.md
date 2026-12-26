@@ -1,6 +1,6 @@
 # TonimPanel V9 — adaptive operations workspace
 
-**Status:** V9.1 and V9.2 candidates verified; V9.3 architecture and isolated development approved 2026-12-26. Subsequent slices staged for review. All work is isolated from production until the consolidated release independently passes its deployment gate.
+**Status:** V9.1–3 review candidates verified; V9.4 design and isolated development approved 2026-12-26. Optional V9.3 provider activation retains a separate exact-runtime gate. All work is isolated from production until the consolidated release independently passes its deployment gate.
 
 ## Design intent
 

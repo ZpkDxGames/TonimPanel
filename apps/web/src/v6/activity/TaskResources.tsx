@@ -2,7 +2,7 @@ import type { TaskHistoryData, TaskRowData as Task } from '../../contracts';
 import { clock } from '../model';
 import { useGraph } from '../Overlays';
 import { TelemetryChart } from '../TelemetryChart';
-import { bytes, memoryLabel, percent, reason } from './task-adapters';
+import { bytes, memoryLabel, percent, reason, type ResourceMode } from './task-adapters';
 
 type Metric = 'cpu_host_percent' | 'memory_bytes' | 'rss_bytes' | 'read_bps' | 'write_bps';
 type Sample = TaskHistoryData['points'][number];
@@ -25,7 +25,7 @@ function Trend({
   const series = cpu ? 'cpu' : ram ? 'memory' : metric === 'read_bps' ? 'diskRead' : 'diskWrite';
   const graphKey =
     row.instance_id && (cpu || ram) ? `instance:${row.instance_id}:${series}` : `host:${series}`;
-  const graph = useGraph(graphKey, label, cpu ? 'accent' : ram ? 'lobby' : 'towny', false);
+  const graph = useGraph(graphKey, label, cpu ? 'accent' : ram ? 'memory' : 'towny', false);
   const peak = Math.max(...samples.map((p) => p[metric] ?? 0));
   const power = cpu ? 0 : Math.min(5, Math.floor(Math.log2(Math.max(peak, 1)) / 10));
   const unit = cpu ? '%' : ` ${['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'][power]}${ram ? '' : '/s'}`;
@@ -71,8 +71,10 @@ export function TaskResources({
   error,
   retry,
   paused,
+  resource = 'overview',
 }: {
   row: Task;
+  resource?: ResourceMode;
   history?: TaskHistoryData;
   error: string | null;
   retry: () => void;
@@ -89,6 +91,14 @@ export function TaskResources({
   }
   const samples = points.slice(first);
   const interval = history?.sample_interval_ms;
+  const overview: {metric: Metric; label: string}[] = [
+    {metric: 'cpu_host_percent', label: 'Host CPU'},
+    {metric: ram, label: memoryLabel(row)},
+    {metric: 'read_bps', label: 'Disk read'},
+    {metric: 'write_bps', label: 'Disk write'},
+  ];
+  const firstMetric = resource === 'memory' ? [ram] : resource === 'disk' ? ['read_bps', 'write_bps'] : ['cpu_host_percent'];
+  const charts = [...overview.filter(item => firstMetric.includes(item.metric)), ...overview.filter(item => !firstMetric.includes(item.metric))];
   return (
     <div className="tv-resources">
       <p>
@@ -115,34 +125,8 @@ export function TaskResources({
                   : 'History unavailable'}
             </p>
           )}
-          <Trend
-            row={row}
-            metric="cpu_host_percent"
-            label="Host CPU"
-            samples={samples}
-            interval={history.sample_interval_ms}
-          />
-          <Trend
-            row={row}
-            metric={ram}
-            label={memoryLabel(row)}
-            samples={samples}
-            interval={history.sample_interval_ms}
-          />
-          <Trend
-            row={row}
-            metric="read_bps"
-            label="Disk read"
-            samples={samples}
-            interval={history.sample_interval_ms}
-          />
-          <Trend
-            row={row}
-            metric="write_bps"
-            label="Disk write"
-            samples={samples}
-            interval={history.sample_interval_ms}
-          />
+          {charts.map(({metric, label}) => <Trend key={metric} row={row} metric={metric} label={label}
+              samples={samples} interval={history.sample_interval_ms} />)}
           {samples.length > 0 && (
             <details>
               <summary>View samples as a table</summary>

@@ -424,3 +424,23 @@ remove or rank transition in a cancel-first confirmation; lock while pending,
 show the verified result or an explicit conflict/uncertain state, never
 optimistically claim success, and never automatically resubmit. Keep secrets
 and access records out of persistent browser storage.
+
+### V9.4 conversation and activity workbench
+
+A conversation sidebar identifies the actual configured destination, including
+Universal broadcast, and separates it from the read-only roster. Use ordered
+message identity, local date and contiguous sender runs; never conflate delivery
+receipts with reads, make unconfirmed dispatches appear sent, or imitate a
+private-message function. Keep target-aware drafts in memory only, present the
+pinned pill composer with visible send eligibility, and preserve scroll when
+reading older messages. Provide explicit jump to the newest messages and real
+player inspection only by an observed UUID. When data is unavailable, provide a
+truthful reason and a retry instead of fake conversations, avatars or controls.
+
+Activity groups the process list and inspector into one native-feeling
+workbench. Resource mode and scope are distinct controls; retain a measured
+virtual list for long data, safe missing values, relevant scopes/denominators,
+selection/focus and single compact host readout section. Do not invent network,
+energy or other process data. On small screens, cards and an accessible
+inspector preserve all relevant information. Passive initial geometry matches
+the final interface and respects theme, zoom and reduced motion.

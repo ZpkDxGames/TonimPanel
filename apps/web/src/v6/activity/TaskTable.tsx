@@ -2,11 +2,12 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { TaskRowData as Task } from '../../contracts';
 import { Icon } from '../Icon';
+import { usePrefs } from '../Overlays';
 import {
   bytes,
   describe,
   duration,
-  headings,
+  resourceHeadings,
   hint,
   memory,
   memoryLabel,
@@ -19,6 +20,7 @@ import {
   type Column,
   type Line,
   type Mode,
+  type ResourceMode,
   type Sort,
 } from './task-adapters';
 
@@ -37,6 +39,16 @@ function cell(key: Column, row: Task, stacked: boolean) {
       return metric(percent(row.cpu_host_percent), "Share of total host CPU capacity");
     case 'ram':
       return metric(bytes(memory(row)), memoryLabel(row));
+    case 'basis':
+      return metric(memory(row) === null ? null : memoryLabel(row), describe(row.resource_scope));
+    case 'limit':
+      return metric(bytes(row.memory_limit_bytes), 'Reported memory limit; not a usage denominator');
+    case 'read':
+      return metric(bytes(row.read_bps, true));
+    case 'write':
+      return metric(bytes(row.write_bps, true));
+    case 'total':
+      return metric(bytes(row.read_bps === null || row.write_bps === null ? null : row.read_bps + row.write_bps, true));
     case 'disk':
       return (
         <>
@@ -153,6 +165,7 @@ function TaskName({
 
 type Props = {
   mode: Mode;
+  resource?: ResourceMode;
   lines: Line[];
   selected: string | undefined;
   narrow: boolean;
@@ -178,9 +191,10 @@ function EmptyTasks({ filtered, reset, retry }: Pick<Props, 'filtered' | 'reset'
 
 // Keep explicit labels on touch screens, where a tooltip or scrolled-off table
 // heading cannot explain the reading. Grouped process rows omit inapplicable values.
-function TaskCard({ line, mode, selected, select, toggle }: {
+function TaskCard({ line, mode, resource, selected, select, toggle }: {
   line: Line;
   mode: Mode;
+  resource: ResourceMode;
   selected: Props['selected'];
   select: Props['select'];
   toggle: Props['toggle'];
@@ -191,7 +205,7 @@ function TaskCard({ line, mode, selected, select, toggle }: {
       <TaskName line={line} mode={mode} selected={task.task_id === selected}
         select={(trigger) => select(task, trigger)} toggle={() => toggle(task.task_id)} />
       <dl className="tv-card-metrics">
-        {headings[mode].filter(key => key !== 'name' &&
+        {resourceHeadings(mode, resource).filter(key => key !== 'name' &&
           !(task.kind === 'process' && ['restarts', 'players', 'performance'].includes(key))).map(key => {
           const label = key === 'performance'
             ? task.software === 'velocity' || task.edition === 'bedrock' ? 'Local RTT' : 'TPS / MSPT'
@@ -208,7 +222,7 @@ function TaskCard({ line, mode, selected, select, toggle }: {
   );
 }
 
-function TaskCards({ mode, lines, selected, select, toggle, sort, filtered, reset, retry }: Props) {
+function TaskCards({ mode, resource = 'overview', lines, selected, select, toggle, sort, filtered, reset, retry }: Props) {
   const scroller = useRef<HTMLElement>(null);
   const virtual = lines.length > 80;
   const list = useVirtualizer({
@@ -243,7 +257,7 @@ function TaskCards({ mode, lines, selected, select, toggle, sort, filtered, rese
       aria-posinset={index + 1} aria-setsize={lines.length}
       ref={virtual ? list.measureElement : undefined}
       style={start === undefined ? undefined : { position: 'absolute', top: 0, insetInline: 0, transform: `translateY(${start}px)` }}>
-      <TaskCard line={line} mode={mode} selected={selected} select={select} toggle={toggle} />
+      <TaskCard line={line} mode={mode} resource={resource} selected={selected} select={select} toggle={toggle} />
     </li>
   );
   return (
@@ -267,6 +281,7 @@ export function TaskTable(props: Props) {
 function DesktopTaskTable({
   narrow,
   mode,
+  resource = 'overview',
   lines,
   selected,
   select,
@@ -283,7 +298,8 @@ function DesktopTaskTable({
     if (lastSort.current !== sort) scroller.current?.scrollTo({ top: 0 });
     lastSort.current = sort;
   }, [sort]);
-  const columns = headings[mode].filter((key) => !narrow || (key !== 'threads' && key !== 'service'));
+  const columns = resourceHeadings(mode, resource);
+  const { density } = usePrefs();
   const virtual = lines.length > 80;
   const [stacked, setStacked] = useState(false);
   useLayoutEffect(() => {
@@ -295,14 +311,14 @@ function DesktopTaskTable({
     observer.observe(el);
     return () => observer.disconnect();
   }, [narrow]);
-  const rowHeight = stacked ? 104 : 60;
+  const rowHeight = stacked ? 104 : density === 'compact' ? 44 : 54;
   const list = useVirtualizer({
     count: lines.length,
     enabled: virtual,
     getScrollElement: () => scroller.current,
     estimateSize: () => rowHeight,
     overscan: 8,
-    scrollMargin: 40,
+    scrollMargin: 36,
     getItemKey: (i) => lines[i]?.task.task_id ?? i,
   });
   const lastHeight = useRef(rowHeight);
@@ -316,7 +332,7 @@ function DesktopTaskTable({
   function spacer(n: number) {
     return n > 0 ? (
       <tr>
-        <td colSpan={columns.length} style={{ height: n * rowHeight, padding: 0, border: 0 }} />
+        <td aria-hidden="true" colSpan={columns.length} style={{ height: n * rowHeight, padding: 0, border: 0 }} />
       </tr>
     ) : null;
   }
@@ -326,6 +342,7 @@ function DesktopTaskTable({
         aria-label="Host tasks"
         aria-rowcount={lines.length + 1}
         data-mode={mode}
+        data-resource={resource}
         data-stacked={stacked}
       >
         <colgroup>
@@ -349,7 +366,7 @@ function DesktopTaskTable({
                     aria-label={`Sort by ${key === 'performance' ? 'TPS' : title(key)}. ${hint(key)}`}
                     onClick={() => changeSort(sortBy(key, sort))}
                   >
-                    {title(key)}
+                    <span className="tv-column-label">{title(key)}</span>
                     {active && (
                       <span className={sort.descending ? 'tv-desc' : 'tv-asc'}>
                         <Icon name="chevron" size={13} />
@@ -372,6 +389,7 @@ function DesktopTaskTable({
                 aria-rowindex={first + i + 2}
                 data-active={active}
                 data-child={line.child}
+                data-alternate={(first + i) % 2 === 1}
                 style={{ height: rowHeight }}
                 onPointerUp={(e) => {
                   if (
@@ -379,8 +397,11 @@ function DesktopTaskTable({
                     e.target instanceof Element &&
                     !e.target.closest('button') &&
                     !window.getSelection()?.toString()
-                  )
-                    e.currentTarget.querySelector<HTMLButtonElement>('.tv-select')?.click();
+                  ) {
+                    const trigger = e.currentTarget.querySelector<HTMLButtonElement>('.tv-select');
+                    trigger?.focus({ preventScroll: true });
+                    trigger?.click();
+                  }
                 }}
               >
                 <td>
