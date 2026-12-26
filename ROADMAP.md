@@ -167,3 +167,13 @@ owner/operators, validate exact existing identity, require confirmation and
 revision, audit and verify. Direct/inherited nodes with contexts and expiry are
 read-only in this slice. Deployment and activation require a separate reviewed
 runbook and exact target-host checks; both integrations default disabled.
+
+### V9.4 — Chat and Activity workbench candidate
+
+Owner approved the conversation-first Chat and Activity Monitor-inspired
+resource surface. Preserve existing contracts and operations while grouping
+messages, giving destination context and protecting drafts/receipts; use native
+UUID handoff to Players. Resource modes and task scope use only available
+telemetry, and the process view remains read-only. Preserve session-only view
+state, keyboard/touch interaction, mobile composer/dock and task virtualization.
+Verify V9.3 access safeguards and full inherited browser/CI gates before review.

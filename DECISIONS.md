@@ -336,3 +336,36 @@ strictly read-only. See [optional access runbook](deploy/PLAYER_ACCESS.md).
 The server's existing authenticated owner/same-origin boundary handles all new
 routes. Frontend keeps access queries memory-only and on demand; protected,
 conflicting or unavailable states block mutation; the roster remains truthful.
+
+## ADR-025 — V9.4 conversation and host task workspace
+
+**Status:** Owner approved isolated development 2026-12-26. No production
+configuration, API contracts, daemon, plugin or game instance changes.
+
+Chat presents one conversation per configured target and a combined Universal
+view. Universal is not a private message destination; the composer names the
+actual broadcast/target scope and the thread shows only observed retained data.
+A target thread includes its own source messages and the broadcasts reported as
+targeting it; no message delivery or read acknowledgement is inferred. Preserve
+safe MiniMessage rendering, all delivery states, per-server Info, explicit
+retry eligibility and confirmed Clear History. Group consecutive sender bubbles
+without changing message IDs or receipt semantics. Keep a bounded session-only
+draft per destination, clear on sign-out, and never persist message contents or
+player identities in browser storage. One session-memory mutation token survives
+route remounts for send/resend/clear; only the matching result can settle it.
+Bound requests and never retry uncertain dispatch automatically. Do not auto-scroll an operator reading
+history; provide a new-message jump. Only a fresh exact roster UUID can open
+Players; route by in-memory identity rather than names or private URL params.
+The Players inspector uses its own observations and reports a missing identity
+rather than fabricating a row. Mobile drawer restores the intended context.
+
+Activity stays an observation surface for host processes, services and managed
+Minecraft instances, never a generalized process manager. Resource-specific
+modes use only collected CPU host-capacity, memory and disk counters; no guessed
+per-process network/energy data. Keep CPU denominator, memory basis, history,
+missing/different PID lifetime labels, read-only service scope, coverage, pause,
+measured virtualization and accessible sorting/search. Preserve session-only
+scope and display preferences on return; never reuse a PID as a task lifetime.
+At narrower widths use the existing responsive card and inspector drawer
+patterns. Audit/event history remains Notifications and each instance's Events.
+The two surfaces share stable route geometry and passive first-load skeletons.

@@ -61,6 +61,21 @@ function PanelSkeleton({ chart = false, children }: { chart?: boolean; children?
   </section>;
 }
 
+/** The same table/inspector silhouette as the V9.4 process workbench. */
+function ActivityGeometry() {
+  return <section className="panel sk-activity-workbench">
+    <div className="sk-activity-tools"><SkeletonLine width="medium" size="control"/><SkeletonLine width="medium" size="control"/></div>
+    <div className="sk-activity-split"><div className="sk-activity-table"><SkeletonRows label="Loading task observations…" rows={5}/></div><div className="sk-activity-inspector"><SkeletonLine width="long" size="value"/><SkeletonLine width="full"/><SkeletonLine width="medium"/><div className="sk-chart"/></div></div>
+    <div className="sk-activity-summary">{slots.slice(0,4).map(slot=><div key={slot}><SkeletonLine width="medium"/><SkeletonLine size="value" width="long"/><SkeletonLine width="full"/></div>)}</div>
+  </section>;
+}
+function ChatGeometry() {
+  return <section className="panel sk-chat-panel">
+    <div className="sk-chat-list"><SkeletonLine width="medium"/><div className="sk-chat-recent">{slots.slice(0,4).map(slot=><div key={slot}><SkeletonLine size="avatar"/><span><SkeletonLine width="long"/><SkeletonLine width="medium"/></span></div>)}</div></div>
+    <div className="sk-chat-thread"><div className="sk-chat-heading"><SkeletonLine size="avatar"/><span><SkeletonLine width="medium"/><SkeletonLine width="long"/></span></div><ChatSkeleton/><div className="sk-chat-compose"><SkeletonLine width="full" size="control"/><SkeletonLine size="avatar"/></div></div>
+  </section>;
+}
+
 function PageGeometry({ page }: { page: string }) {
   switch (page) {
     case 'fleet':
@@ -70,9 +85,9 @@ function PageGeometry({ page }: { page: string }) {
     case 'players':
       return <><KpiSkeleton/><div className="sk-forms"><PanelSkeleton/></div><div className="split sk-split"><PanelSkeleton/><PanelSkeleton/></div></>;
     case 'activity':
-      return <><KpiSkeleton/><div className="split sk-split"><PanelSkeleton chart/><PanelSkeleton/></div></>;
+      return <ActivityGeometry/>;
     case 'chat':
-      return <div className="panel sk-chat-panel"><div className="sk-chat-list"><SkeletonLine width="medium"/><SkeletonLine width="full"/><SkeletonLine width="full"/><SkeletonLine width="long"/></div><div><ChatSkeleton/><SkeletonLine width="full" size="control"/></div></div>;
+      return <ChatGeometry/>;
     case 'server':
     case 'bedrock':
       return <><PanelSkeleton/><KpiSkeleton/><div className="split sk-split"><PanelSkeleton chart/><PanelSkeleton/></div></>;

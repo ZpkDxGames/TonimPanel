@@ -35,9 +35,9 @@ import { Overview } from './Overview';
 import { Fleet, Detail, type FleetViewState } from './Fleet';
 import { PilotDetail } from './Pilot';
 import { Metrics } from './Metrics';
-import { Activity } from './Activity';
-import { Chat } from './Chat';
-import { Players, defaultPlayersView, type PlayersViewState } from './Players';
+import { Activity, defaultActivityView, type ActivityViewState } from './Activity';
+import { Chat, defaultChatView, type ChatViewState } from './Chat';
+import { Players, defaultPlayersView, type PlayersViewState, type PlayerInspectorRequest } from './Players';
 import { InitialWorkspaceSkeleton, SkeletonRows, WorkspaceSkeleton } from './Skeleton';
 import { RoutePositions } from './view-continuity';
 import { applyAccentScheme } from './color-scheme';
@@ -109,6 +109,9 @@ function App({preview}:{preview?:DemoSource}) {
     [range, resize] = useState(60);
   const [fleetView, setFleetView] = useState<FleetViewState>({ filter: 'all' });
   const [playersView,setPlayersView] = useState<PlayersViewState>({...defaultPlayersView});
+  const [requestedPlayer,setRequestedPlayer] = useState<PlayerInspectorRequest>();
+  const [chatView,setChatView] = useState<ChatViewState>(()=>({...defaultChatView}));
+  const [activityView,setActivityView] = useState<ActivityViewState>(defaultActivityView);
   const [positions] = useState(() => new RoutePositions());
   const main = useRef<HTMLElement>(null);
   const previousHash = useRef(hash);
@@ -121,6 +124,7 @@ function App({preview}:{preview?:DemoSource}) {
     main.current?.focus({ preventScroll: true });
   }, [hash, positions]);
   const [page='', id='', tab=''] = hash.slice(1).split('/');
+  useEffect(()=>{if(page!=='players')setRequestedPlayer(undefined)},[page]);
   const live=useLiveWorkspace({instanceId:page==='server'?id:undefined,enabled:!demo,cadence:prefs.cadence});
   const pilot = usePilotFeed(!demo && !!live.owner, prefs.cadence === 'paused');
   const [localOptions, setLocalOptions]=useState(readInstanceOptions);
@@ -194,8 +198,18 @@ function App({preview}:{preview?:DemoSource}) {
       positions.clear();
       setFleetView({ filter: 'all' });
       setPlayersView({...defaultPlayersView});
+      setRequestedPlayer(undefined);
+      setChatView({...defaultChatView});
+      setActivityView(defaultActivityView());
     }
   }, [demo, live.phase, out, positions]);
+  function openPlayer(player:PlayerInspectorRequest) {
+    if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(player.id) || !/^[A-Za-z0-9_]{1,16}$/.test(player.name)) return;
+    // Do not place player names or UUIDs in navigation URLs/browser history.
+    setPlayersView({...defaultPlayersView,selected:player.id});
+    setRequestedPlayer(player);
+    location.hash='#players';
+  }
   function session(value: boolean) {
     save(sessionKey, value, true);
     if (value)
@@ -293,13 +307,13 @@ function App({preview}:{preview?:DemoSource}) {
                     ) : page === 'fleet' ? (
                       <Fleet {...workspace} view={fleetView} onViewChange={setFleetView}/>
                     ) : page === 'players' ? (
-                      <Players instances={live.live.instances} enabled={!demo} ready={live.writeReady} connecting={live.phase==='connecting'||live.phase==='checking'} privatePilot={!!independentPilot} view={playersView} change={setPlayersView}/>
+                      <Players instances={live.live.instances} enabled={!demo} ready={live.writeReady} connecting={live.phase==='connecting'||live.phase==='checking'} privatePilot={!!independentPilot} view={playersView} change={setPlayersView} requestedPlayer={requestedPlayer} requestHandled={()=>setRequestedPlayer(undefined)}/>
                     ) : page === 'metrics' ? (
                       <Metrics {...workspace} />
                     ) : page === 'activity' ? (
-                      <Activity {...workspace} />
+                      <Activity {...workspace} view={activityView} change={setActivityView}/>
                     ) : page === 'chat' ? (
-                      <Chat instances={live.live.instances} enabled={!demo} writeReady={live.writeReady} scopeLabel={workspace.scopeLabel} privatePilot={!!independentPilot} />
+                      <Chat instances={live.live.instances} enabled={!demo} writeReady={live.writeReady} scopeLabel={workspace.scopeLabel} privatePilot={!!independentPilot} view={chatView} change={setChatView} openPlayer={openPlayer} />
                     ) : page === 'preferences' ? (
                       demo ? <p>This preview has no signed-in sessions.</p> : <Suspense fallback={<section className="panel"><SkeletonRows label="Loading sessions…"/></section>}><OwnerSessions /></Suspense>
                     ) : page === 'create' ? (

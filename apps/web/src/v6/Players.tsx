@@ -28,6 +28,7 @@ export const defaultPlayersView: PlayersViewState = {
   mode:'online',serverId:'all',search:'',sort:'name',descending:false,
 };
 type Coverage = ReturnType<typeof coverage>;
+export type PlayerInspectorRequest = { id:string; name:string };
 type DirectoryProps = {
   instances: readonly Instance[];
   enabled: boolean;
@@ -36,6 +37,8 @@ type DirectoryProps = {
   privatePilot: boolean;
   view: PlayersViewState;
   change: (view: PlayersViewState) => void;
+  requestedPlayer?: PlayerInspectorRequest;
+  requestHandled?: () => void;
 };
 type SelectPlayer = (player:DirectoryPlayer)=>void;
 type AccessActions={network?: (player?: DirectoryPlayer)=>void; permissions?: (player:DirectoryPlayer)=>void; permissionsName?:string; ready:boolean};
@@ -200,7 +203,7 @@ function emptyMessage(mode:DirectoryMode,summary:Coverage,filtered:boolean,loadi
   return summary.complete?'No Java players online.':summary.known?'No current players observed in reporting backends. Other coverage is incomplete.':'No current roster available.';
 }
 
-export function Players({instances,enabled,ready,connecting,privatePilot,view,change}:DirectoryProps) {
+export function Players({instances,enabled,ready,connecting,privatePilot,view,change,requestedPlayer,requestHandled}:DirectoryProps) {
   const capabilities=useAccessQuery(AccessCapabilities,'/api/access/capabilities',enabled&&ready);
   const [accessDialog,setAccessDialog]=useState<{kind:'network';name?:string}|{kind:'permissions';player:DirectoryPlayer}|null>(null);
   const accessConfig=capabilities.isError?undefined:capabilities.data;
@@ -235,18 +238,25 @@ export function Players({instances,enabled,ready,connecting,privatePilot,view,ch
   const effectiveServer=backends.some(s=>s.id===view.serverId)?view.serverId:'all';
   const visible=directorySort(filterDirectory(directory,view.mode,effectiveServer,view.search),view.sort,view.descending,summary.complete);
   const selected=visible.find(p=>p.id===view.selected)??(view.selected?undefined:visible[0]);
-  const [drawer,setDrawer]=useState(false),[width,setWidth]=useState(1280);
+  const [drawer,setDrawer]=useState(false),[width,setWidth]=useState(0);
   const root=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
     const el=root.current;if(!el)return;
     const update=()=>{setWidth(el.clientWidth);if(el.clientWidth>=1100)setDrawer(false)};
     update();const observer=new ResizeObserver(update);observer.observe(el);return()=>observer.disconnect();
   },[]);
-  const narrow=width<768, inline=width>=1100;
+  const narrow=width>0&&width<768, inline=width>=1100;
+  // Chat hands off only an observed exact UUID. Wait for a directory row;
+  // never synthesize identity or auto-select a different player on failure.
+  useEffect(()=>{
+    if(!requestedPlayer||width===0||!selected||selected.id!==requestedPlayer.id)return;
+    if(!inline)setDrawer(true);
+    requestHandled?.();
+  },[requestedPlayer,width,selected,inline,requestHandled]);
   useEffect(()=>{if(drawer&&!selected)setDrawer(false)},[drawer,selected]);
   const loading=(enabled&&connecting)||reports.some(o=>o.state==='loading');
   const records=directory.filter(p=>p.memberships.some(m=>m.current&&(m.allowlisted||m.operator||m.banned))).length;
-  function patch(next:Partial<PlayersViewState>) {change({...view,...next})}
+  function patch(next:Partial<PlayersViewState>) {if(requestedPlayer)requestHandled?.();change({...view,...next})}
   function select(player:DirectoryPlayer) {patch({selected:player.id});if(!inline)setDrawer(true)}
   function sortBy(sort:PlayersViewState['sort']) {patch({sort,descending:sort===view.sort?!view.descending:false})}
   function refresh() {if(ready&&enabled)void capabilities.refetch();for(const [i,s] of backends.entries())if(ready&&enabled&&activeBackend(s))void queries[i]?.refetch()}
@@ -257,6 +267,7 @@ export function Players({instances,enabled,ready,connecting,privatePilot,view,ch
       {access.network&&<button className="button" type="button" disabled={!access.ready} onClick={()=>access.network?.()}><Icon name="users" size={15}/> Network whitelist</button>}
       <button type="button" className="button" disabled={!ready||!enabled||!backends.some(activeBackend)||queries.some(q=>q.isFetching)} onClick={refresh}><Icon name="restart" size={15}/> Refresh</button>
     </PageHeader>
+    {requestedPlayer&&!selected&&<div className="directory-handoff panel"><output><strong>{loading?`Looking for ${requestedPlayer.name}…`:`${requestedPlayer.name} is not currently in the reported directory`}</strong><small>Only a matching observed UUID can open the player inspector. The player may have disconnected or moved during the transition.</small></output><button className="button" type="button" onClick={()=>patch({selected:undefined})}>Dismiss</button></div>}
     <dl className="panel directory-summary" aria-label="Player coverage">
       <SummaryTile label={summary.complete?'Java players online':'Observed Java players'} value={summary.known?summary.online:'—'} detail={summary.complete?'Unique UUIDs · all Java backends accounted for':`${summary.reporting}/${summary.total} backends reporting`}/>
       <SummaryTile label="Roster coverage" value={`${summary.reporting}/${summary.total}`} detail={summary.stopped?`${summary.stopped} stopped · not counted as reporting`:'Native Java management protocol'}/>

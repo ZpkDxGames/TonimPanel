@@ -49,12 +49,18 @@ def check(page, lab, origin, instance):
           return {page:document.documentElement.scrollWidth>innerWidth+1,
                   internal:els.filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>[e.className,e.scrollWidth,e.clientWidth])}
         }""")
+    previous_scope=False
     for theme in ("dark","light"):
         page.emulate_media(color_scheme=theme,reduced_motion="reduce")
         page.wait_for_function("(t)=>document.documentElement.dataset.theme===t",arg=theme)
         for width,height in ((320,568),(375,812),(640,900),(768,900),(667,375)):
             page.set_viewport_size({"width":width,"height":height})
             visit("Activity")
+            if previous_scope:
+                # V9.4 intentionally retains the chosen scope across routes.
+                expect(page.get_by_role("radio",name="System services")).to_have_attribute("aria-checked","true")
+                page.get_by_role("radio",name="Minecraft",exact=True).click()
+            previous_scope=True
             expect(page.locator(".tv-card")).to_have_count(5,timeout=10000)
             expect(page.locator(".tv-scroll table")).to_have_count(0)
             expect(page.locator(".tv-card").first).to_contain_text("Host CPU")
@@ -158,7 +164,8 @@ def check(page, lab, origin, instance):
     page.set_viewport_size({"width":1024,"height":768})
     expect(page.locator(".tv-scroll table")).to_be_visible()
     expect(page.locator(".tv-cards")).to_have_count(0)
-    verify_v6.report("mobile-to-desktop task renderer switch")
+    expect(page.get_by_role("radio",name="System services")).to_have_attribute("aria-checked","true")
+    verify_v6.report("mobile-to-desktop task renderer switch preserves selected scope")
 
 if __name__=="__main__":
     verify_v7_overlays.check_overlays=check

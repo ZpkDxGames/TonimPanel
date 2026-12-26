@@ -148,3 +148,9 @@
 .access-verified { border-inline-start-color:var(--good); }
 .access-error { border-inline-start-color:var(--bad); }
 @media(max-width:480px) { .access-dialog { width:calc(100vw - 16px); max-height:calc(100dvh - 16px); } .access-add > .primary { width:100%; } }
+
+/* Chat-to-directory navigation preserves exact identity even if a roster changes. */
+.directory-handoff { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:var(--md); margin-bottom:var(--gap); }
+.directory-handoff > output { min-width:0; flex:1; display:grid; gap:var(--xs); }
+.directory-handoff strong { overflow-wrap:anywhere; }
+.directory-handoff small { color:var(--text-secondary); }

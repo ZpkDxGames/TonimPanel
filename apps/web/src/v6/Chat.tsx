@@ -1,6 +1,6 @@
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type CSSProperties, type FormEvent, Fragment, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type Dispatch, type SetStateAction, type FormEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { request, RequestError } from '../api/request';
 import { ApiChatClearResult, ApiChatMessage, type ApiChatSegment, ApiChatSnapshot } from '../contracts';
@@ -14,6 +14,9 @@ import { ChatSkeleton, SkeletonRows } from './Skeleton';
 import { useChatViewport } from './chat-viewport';
 import { Modal, Picker, usePrompt } from './UI';
 import { dayLabel, localDay, rosterSummary } from './presentation-groups';
+import { appendedCount, continuesSender, threadMessages, updateDraft, getDraft, settleOperation, type ChatOperation, type ChatOperationStatus, type ChatViewState } from './chat-thread';
+
+export {defaultChatView,type ChatViewState} from './chat-thread';
 
 type Message = z.infer<typeof ApiChatMessage>;
 type Segment = z.infer<typeof ApiChatSegment>;
@@ -60,7 +63,7 @@ function time(value: string) {
   return Number.isNaN(date.valueOf()) ? '' : timeFormat.format(date);
 }
 
-function PlayerRoster({ data, selected, stale, instances }: { data: z.infer<typeof ApiChatSnapshot> | undefined; selected: string; stale: boolean; instances: readonly Instance[] }) {
+function PlayerRoster({ data, selected, stale, instances, openPlayer }: { openPlayer: (player:{id:string;name:string})=>void; data: z.infer<typeof ApiChatSnapshot> | undefined; selected: string; stale: boolean; instances: readonly Instance[] }) {
   const servers = data?.targets.filter(item => selected === 'universal' || selected === item.id) ?? [];
   const [now, tick] = useState(Date.now);
   useEffect(() => {
@@ -93,7 +96,7 @@ function PlayerRoster({ data, selected, stale, instances }: { data: z.infer<type
           <h3>{server.name}</h3><p>{status}</p>
           {!names && players?.isPending && server.connected && !stale && canRead(server.id) && <SkeletonRows label="Loading roster…" rows={2}/>}
           {names && names.length > 0 && <ul aria-label={fresh ? 'Online players' : 'Last reported players'}>
-            {names.map(player => <li key={player.id}><PlayerSkin player={player} network /></li>)}
+            {names.map(player => <li key={player.id}>{fresh ? <button type="button" className="chat-player-link" onClick={() => openPlayer({id:player.id,name:player.name})} aria-label={`Inspect ${player.name} on ${server.name}`}><PlayerSkin player={player} network /><Icon name="chevron" size={14}/></button> : <PlayerSkin player={player} network />}</li>)}
           </ul>}
         </section>;
       }) : <p>{!data?.available ? 'Player lists are unavailable.' : 'No player roster for this destination.'}</p>}
@@ -130,7 +133,9 @@ function MessageInfo({ item, scope, dismiss }: { item: Message; scope: string | 
     </Modal>
   );
 }
-function ChatMessage({ item, scope, retryReady, retryBusy, retry, clearReady, clear }: {
+function ChatMessage({ item, scope, retryReady, retryBusy, retry, clearReady, clear, continuation, continues }: {
+  continuation: boolean;
+  continues: boolean;
   item: Message;
   scope: string | null;
   retryReady: boolean;
@@ -143,14 +148,28 @@ function ChatMessage({ item, scope, retryReady, retryBusy, retry, clearReady, cl
   const [infoOpen, setInfoOpen] = useState(false);
   const row = useRef<HTMLLIElement>(null);
   const afterMenu = useRef<(() => void) | null>(null);
+  const press = useRef<{timer:number;x:number;y:number}|null>(null);
+  function cancelPress() { if(press.current) window.clearTimeout(press.current.timer); press.current=null; }
+  useEffect(()=>()=>{if(press.current)window.clearTimeout(press.current.timer);},[]);
   const canOffer = retryReady && item.retryable && item.kind !== 'player';
   const isDashboard = item.kind === 'dashboard';
   return (
     <Menu.Root modal={false} open={menuOpen} onOpenChange={setMenuOpen}>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: Every message has keyboard access to its context menu. */}
-      <li ref={row} tabIndex={0} className={`chat-line chat-line--${item.kind}`}
+      <li ref={row} tabIndex={0} className={`chat-line chat-line--${item.kind}`} data-continuation={continuation} data-continues={continues}
         aria-haspopup="menu" aria-keyshortcuts="Shift+F10 ContextMenu"
+        onPointerDown={event=>{
+          if(event.pointerType!=='touch'||!(event.target instanceof Element)||!event.target.closest('.chat-entry'))return;
+          cancelPress();
+          press.current={x:event.clientX,y:event.clientY,timer:window.setTimeout(()=>{
+            cancelPress(); row.current?.focus({preventScroll:true}); setMenuOpen(true);
+          },550)};
+        }}
+        onPointerMove={event=>{ if(press.current && Math.hypot(press.current.x-event.clientX,press.current.y-event.clientY)>10)cancelPress(); }}
+        onPointerUp={cancelPress}
+        onPointerCancel={cancelPress}
         onContextMenu={event => {
+          cancelPress();
           const messageArea = event.target instanceof Element && event.target.closest(".chat-entry, .player-name");
           if (!messageArea || !row.current?.contains(messageArea)) return;
           event.preventDefault();
@@ -163,10 +182,10 @@ function ChatMessage({ item, scope, retryReady, retryBusy, retry, clearReady, cl
             setMenuOpen(true);
           }
         }}>
-        {item.kind === 'player' && <PlayerSkin player={{ name: item.author }} headOnly network />}
+        {item.kind === 'player' && <span className="chat-avatar-slot">{!continuation && <PlayerSkin player={{ name: item.author }} headOnly network />}</span>}
         <div className="chat-entry">
           <Menu.Trigger asChild><span className="chat-menu-anchor" tabIndex={-1} aria-hidden="true" /></Menu.Trigger>
-          <header className="chat-byline">
+          <header className={`chat-byline${continuation ? " chat-byline--continuation" : ""}`}>
             {!isDashboard && <strong>{item.kind === 'announcement' ? 'System message' : item.author}</strong>}
             {item.channel === 'universal' && <span className="chat-channel" role="img" aria-label="Universal chat">[U]</span>}
             {scope && <span>{scope}</span>}
@@ -201,11 +220,11 @@ function ChatMessage({ item, scope, retryReady, retryBusy, retry, clearReady, cl
   );
 }
 
-export function Chat({ enabled, writeReady, scopeLabel, privatePilot, instances }: { enabled: boolean; writeReady: boolean; scopeLabel?: string; privatePilot?: boolean; instances:readonly Instance[] }) {
+export function Chat({ enabled, writeReady, scopeLabel, privatePilot, instances, view, change, openPlayer }: { view:ChatViewState; change:Dispatch<SetStateAction<ChatViewState>>; openPlayer:(player:{id:string;name:string})=>void; enabled: boolean; writeReady: boolean; scopeLabel?: string; privatePilot?: boolean; instances:readonly Instance[] }) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: ['v6-chat'],
-    queryFn: async ({ signal }) => ApiChatSnapshot.parse(await request('/api/chat', { cache: 'no-store', signal })),
+    queryFn: async ({ signal }) => ApiChatSnapshot.parse(await request('/api/chat', { cache: 'no-store', signal:AbortSignal.any([signal,AbortSignal.timeout(10_000)]) })),
     enabled,
     refetchInterval: 3000,
     refetchOnReconnect: true,
@@ -214,25 +233,51 @@ export function Chat({ enabled, writeReady, scopeLabel, privatePilot, instances 
   const ask = usePrompt();
   const ref = useRef<HTMLOListElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const destinations = useRef<HTMLElement>(null);
   useChatViewport(composer);
   const follow = useRef(true);
-  const [target, setTarget] = useState('universal');
+  const {target}=view;
+  useLayoutEffect(()=>{
+    if(query.isPending)return;
+    const list=destinations.current;
+    const selected=list?.querySelector<HTMLElement>(`[data-chat-target="${CSS.escape(target)}"]`);
+    if(!list||!selected||list.scrollWidth<=list.clientWidth)return;
+    const outer=list.getBoundingClientRect(),inner=selected.getBoundingClientRect();
+    if(inner.right>outer.right)list.scrollLeft+=inner.right-outer.right;
+    else if(inner.left<outer.left)list.scrollLeft-=outer.left-inner.left;
+  },[target,query.isPending]);
+  const setTarget=(next:string)=>change(current=>({...current,target:next}));
   const [requestedKind, setKind] = useState<'chat' | 'announcement'>('chat');
-  const [draft, setDraft] = useState('');
+  const draft = getDraft(view,target);
+  const setDraft = (value:string) => change(current => updateDraft(current,target,value));
+  const [unread,setUnread] = useState(0);
+  const priorThread = useRef<{ target:string; ids:string[] } | null>(null);
+  const [rosterOpen,setRosterOpen] = useState(false);
   const [lastSent, setLastSent] = useState<Message['id'] | null>(null);
-  const [retrying, setRetrying] = useState<Message['id'] | null>(null);
-  const retryLock = useRef(false);
-  const [retryError, setRetryError] = useState('');
-  const [isClearing, setClearing] = useState(false);
-  const clearing = useRef(false);
-  const [clearStatus, setClearStatus] = useState<{ text: string; error: boolean } | null>(null);
-  const [submission, setSubmission] = useState<{ pending: boolean; status?: string; error?: boolean }>({ pending: false });
-  const [optimistic, setOptimistic] = useState<Message[]>([]);
+  const localLock = useRef<string|null>(null);
+  const operation = view.operation;
+  const busy = !!operation;
+  const [optimistic,setOptimistic] = useState<Message[]>([]);
+  const mounted=useRef(false);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
+  function beginOperation(kind:ChatOperation['kind']) {
+    if (busy || localLock.current) return null;
+    const id=crypto.randomUUID();
+    localLock.current=id;
+    change(current=>({...current,operation:{id,kind},operationStatus:undefined}));
+    return id;
+  }
+  function finishOperation(id:string,status?:ChatOperationStatus,sent?:{target:string;draft:string}) {
+    change(current=>settleOperation(current,id,status,sent));
+    if(localLock.current===id)localLock.current=null;
+  }
+  const refreshChat=()=>queryClient.invalidateQueries({queryKey:['v6-chat'],exact:true});
   const data = query.data;
   const targets = data?.targets ?? [];
   const kind = data?.can_announce ? requestedKind : 'chat';
   const destination = targets.find(item => item.id === target);
   const onlineCount = targets.filter(item => item.connected).length;
+  const chatStale = query.isError || !writeReady;
   const targetItems = [
     ['universal', 'Universal'],
     ...(target !== 'universal' && !destination ? [[target, `${target} · unavailable`]] : []),
@@ -244,163 +289,153 @@ export function Chat({ enabled, writeReady, scopeLabel, privatePilot, instances 
   const readyNow = useRef(ready);
   useEffect(() => { readyNow.current = ready; }, [ready]);
   const serverMessages = data?.messages;
-  const messages = [...(serverMessages ?? []), ...optimistic.filter(item => !serverMessages?.some(row => row.id === item.id))];
-  const newest = messages.at(-1)?.id;
+  const allMessages = useMemo(() => [...(serverMessages ?? []), ...optimistic.filter(item => !serverMessages?.some(row => row.id === item.id))], [serverMessages,optimistic]);
+  const messages = useMemo(() => threadMessages(allMessages,target), [allMessages,target]);
+  const messageIds = useMemo(() => messages.map(item=>String(item.id)),[messages]);
   const lastDelivery = lastSent === null ? null : messages.find(item => item.id === lastSent)?.delivery;
-  const retryReady = Boolean(enabled && writeReady && data?.available && !query.isError && !isClearing);
-  const clearReady = Boolean(enabled && writeReady && data?.available && !query.isError && !isClearing && !submission.pending && retrying === null);
-  const canClearNow = useRef(clearReady);
-  useEffect(() => { canClearNow.current = clearReady || (isClearing && enabled && writeReady && !!data?.available && !query.isError); }, [clearReady, isClearing, enabled, writeReady, data, query.isError]);
+  const mutationReady = Boolean(enabled && writeReady && data?.available && !query.isError);
+  const mutationReadyNow=useRef(mutationReady);
+  useEffect(()=>{mutationReadyNow.current=mutationReady;},[mutationReady]);
+  const retryReady=mutationReady&&!busy;
+  const clearReady=mutationReady&&!busy;
   async function clearHistory() {
-    if (!clearReady || clearing.current) return;
-    clearing.current = true;
-    setClearing(true);
-    setClearStatus(null);
+    if(!clearReady)return;
+    const id=beginOperation('clear');if(!id)return;
+    let status:ChatOperationStatus|undefined;
     try {
-      if (!await ask({
-        title: 'Clear chat history?',
-        detail: 'This clears only the dashboard history for all servers, not Minecraft logs or messages already sent. Pending sends will still continue.',
-        accept: 'Clear history',
-        danger: true,
-      })) return;
-      if (!canClearNow.current) {
-        setClearStatus({ text: 'The panel connection changed. Chat history was not cleared.', error: true });
-        return;
-      }
-      await request('/api/chat/history', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirm: true }),
-      }).then(result => ApiChatClearResult.parse(result));
-      await queryClient.cancelQueries({ queryKey: ['v6-chat'], exact: true });
-      queryClient.setQueryData<z.infer<typeof ApiChatSnapshot>>(['v6-chat'], latest => latest ? { ...latest, messages: [] } : latest);
-      setOptimistic([]);
-      setLastSent(null);
-      setRetryError('');
-      setSubmission({ pending: false });
-      setClearStatus({ text: 'Dashboard chat history cleared.', error: false });
-      void query.refetch();
-    } catch (error) {
-      setClearStatus({ text: error instanceof RequestError && error.status < 500 ? liveErrorMessage(error) : 'Could not confirm the history was cleared. Reconnect to check before trying again.', error: true });
-      void query.refetch();
-    } finally {
-      clearing.current = false;
-      setClearing(false);
-    }
+      if (!await ask({title:'Clear chat history?',detail:'This clears only the dashboard history for all servers, not Minecraft logs or messages already sent. Pending sends will still continue.',accept:'Clear history',danger:true})) return;
+      if (!mutationReadyNow.current) {status={text:'The panel connection changed. Chat history was not cleared.',error:true};return;}
+      await request('/api/chat/history',{method:'DELETE',signal:AbortSignal.timeout(20_000),headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})}).then(result=>ApiChatClearResult.parse(result));
+      if(mounted.current){setOptimistic([]);setLastSent(null);}
+      status={text:'Dashboard chat history cleared.',error:false};
+    } catch(error) {
+      status={text:error instanceof RequestError&&error.status<500?liveErrorMessage(error):'Could not confirm the history was cleared. Reconnect to check before trying again.',error:true};
+    } finally {void refreshChat();finishOperation(id,status);}
   }
-  async function retry(item: Message) {
-    if (!retryReady || !item.retryable || item.kind === 'player' || retryLock.current) return;
-    const id = String(item.id);
-    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) return;
-    retryLock.current = true;
-    setRetrying(item.id);
-    setRetryError('');
+  async function retry(item:Message) {
+    if(!retryReady||!item.retryable||item.kind==='player')return;
+    const id=String(item.id);if(!/^[A-Za-z0-9_-]{1,80}$/.test(id))return;
+    const token=beginOperation('retry');if(!token)return;
+    let status:ChatOperationStatus|undefined;
     try {
-      const result = ApiChatMessage.parse(await request(`/api/chat/${encodeURIComponent(id)}/retry`, { method: 'POST' }));
-      if (String(result.id) !== id) throw new Error('Unexpected receipt');
-      const cached = await query.refetch();
-      if (cached.isError) setRetryError('Retry accepted. The updated receipt is unavailable until chat reconnects.');
-    } catch {
-      setRetryError('Retry could not be confirmed. Check delivery by server before trying again.');
-      void query.refetch();
-    } finally {
-      retryLock.current = false;
-      setRetrying(null);
-    }
+      const result=ApiChatMessage.parse(await request(`/api/chat/${encodeURIComponent(id)}/retry`,{method:'POST',signal:AbortSignal.timeout(20_000)}));
+      if(String(result.id)!==id)throw new Error('Unexpected receipt');
+      status={text:'Retry accepted. Check delivery by server for its result.',error:false};
+    } catch {status={text:'Retry could not be confirmed. Check delivery by server before trying again.',error:true};}
+    finally {void refreshChat();finishOperation(token,status);}
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only follow when a new message arrives, not when existing messages update.
-  useEffect(() => {
-    if (follow.current && ref.current) ref.current.scrollTop = ref.current.scrollHeight;
-  }, [newest]);
-  useEffect(() => {
-    if (!serverMessages?.length) return;
-    setOptimistic(rows => rows.filter(item => !serverMessages.some(row => row.id === item.id)));
-  }, [serverMessages]);
-  async function send(event: FormEvent<HTMLFormElement>) {
+  const jumpToLatest = useCallback(() => {
+    follow.current = true;
+    setUnread(0);
+    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
+  }, []);
+  useLayoutEffect(() => {
+    const previous = priorThread.current;
+    priorThread.current = {target,ids:messageIds};
+    if (!previous || previous.target !== target || follow.current || messageIds.length === 0) {
+      jumpToLatest();
+      return;
+    }
+    const appended=appendedCount(previous.ids,messageIds);
+    if (appended) setUnread(count=>count+appended);
+  }, [target,messageIds,jumpToLatest]);
+  // Receipt-only entries are provisional only until the next successful,
+  // authoritative snapshot (including an empty history from another session).
+  const dataUpdatedAt=query.dataUpdatedAt;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: even structurally identical successful snapshots must retire provisional entries.
+  useEffect(()=>{setOptimistic([]);},[dataUpdatedAt]);
+  async function send(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ready || submission.pending || clearing.current || !draft.trim()) return;
-    setSubmission({ pending: true });
+    if(!ready||busy||!draft.trim())return;
+    const token=beginOperation('send');if(!token)return;
+    let status:ChatOperationStatus|undefined;
+    let sent:{target:string;draft:string}|undefined;
     try {
-      if (kind === 'announcement' && target === 'universal') {
-        const audience = onlineCount === 1 ? '1 connected server' : `${onlineCount} connected servers`;
-        const confirmed = await ask({
-          title: 'Send a universal announcement?',
-          detail: `This sends a System message to all connected Minecraft servers (currently ${audience}). Players on those servers will see it in chat.`,
-          accept: 'Send announcement',
-        });
-        if (!confirmed || !readyNow.current) {
-          setSubmission(confirmed ? { pending: false, error: true, status: 'The chat connection changed. The announcement was not sent.' } : { pending: false });
-          return;
-        }
+      if(kind==='announcement'&&target==='universal') {
+        const audience=onlineCount===1?'1 connected server':`${onlineCount} connected servers`;
+        const confirmed=await ask({title:'Send a universal announcement?',detail:`This sends a System message to all connected Minecraft servers (currently ${audience}). Players on those servers will see it in chat.`,accept:'Send announcement'});
+        if(!confirmed||!readyNow.current) {if(confirmed)status={text:'The chat connection changed. The announcement was not sent.',error:true};return;}
       }
-      const result = ApiChatMessage.parse(await request('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ target, kind, message: draft.trim() }),
-      }));
-      follow.current = true;
-      setOptimistic(items => [...items.slice(-19), result]);
-      setDraft('');
-      setLastSent(result.id);
-      setSubmission({ pending: false });
-      void query.refetch();
-    } catch (error) {
-      setSubmission({
-        pending: false,
-        error: true,
-        status: error instanceof RequestError && error.status < 500 ? liveErrorMessage(error) : 'Delivery could not be confirmed. Check the conversation before trying again.',
-      });
-    }
+      const result=ApiChatMessage.parse(await request('/api/chat',{method:'POST',signal:AbortSignal.timeout(20_000),headers:{'Content-Type':'application/json'},body:JSON.stringify({target,kind,message:draft.trim()})}));
+      sent={target,draft};
+      status={text:'Message submitted. Check the conversation for confirmed server delivery.',error:false};
+      if(mounted.current){
+        await queryClient.cancelQueries({queryKey:['v6-chat'],exact:true});
+        if(mounted.current){follow.current=true;setOptimistic(items=>[...items.slice(-19),result]);setLastSent(result.id);}
+      }
+    } catch(error) {
+      status={text:error instanceof RequestError&&error.status<500?liveErrorMessage(error):'Delivery could not be confirmed. Check the conversation before trying again.',error:true};
+    } finally {void refreshChat();finishOperation(token,status,sent);}
   }
   const qstatus = !enabled ? 'Chat is not available in preview.' : query.isPending ? 'Loading chat…' :
     query.isError ? (data ? 'Chat connection interrupted. Showing the last received messages.' : liveErrorMessage(query.error)) :
-    !data?.available ? 'Chat is not enabled on this server.' : !targets.some(item => item.connected) ?
-    'No game servers are connected to chat.' : 'Connected';
+    !data?.available ? 'Chat is not enabled on this server.' : !writeReady ? 'Last reported chat connection · panel not ready' : !targets.some(item => item.connected) ? 'No game servers are connected to chat.' : 'Connected';
   return (
     <section className="panel chat-panel" aria-labelledby="chat-heading">
       <header className="chat-header">
-        <div><h1 id="chat-heading">Chat</h1><p>{scopeLabel ? scopeLabel + " · " : ""}Configured Java chat targets{privatePilot ? " · Private pilot not connected to chat" : ""}.</p></div>
+        <div><h1 id="chat-heading">Chat</h1><p>{scopeLabel ? `${scopeLabel} · ` : ""}Configured Java chat targets{privatePilot ? " · Private pilot not connected to chat" : ""}.</p></div>
         <output className="chat-connection"><Icon name="chat" />{qstatus}</output>
       </header>
       {query.isError && <div className="chat-retry"><button className="button" type="button" onClick={() => void query.refetch()}>Retry chat connection</button></div>}
       <div className="chat-room">
-      <PlayerRoster instances={instances} data={data} selected={target} stale={query.isError || !enabled || !writeReady} />
+      <aside className="chat-sidebar" aria-label="Conversations">
+        <header className="chat-sidebar-header"><h2>Conversations</h2><span>{data ? `${targets.length} Java targets` : "Targets unavailable"}</span></header>
+        <nav ref={destinations} className="chat-destinations" aria-label="Chat destinations">
+          {enabled && query.isPending ? <SkeletonRows label="Loading conversations…" rows={3}/> : targetItems.map(([id,label]) => {
+            const peer=targets.find(server=>server.id===id);
+            const isAll=id==='universal';
+            const recent=threadMessages(allMessages,id ?? '').at(-1);
+            const hasDraft=Boolean(id && getDraft(view,id).trim());
+            return <button key={id} type="button" className="chat-destination" data-chat-target={id} aria-pressed={target===id} disabled={busy || !id || !data?.available} onClick={()=>id&&setTarget(id)}>
+              <span className="chat-destination-icon"><Icon name={isAll?'chat':'layers'} size={20}/></span>
+              <span className="chat-destination-text"><strong>{label}</strong><small>{hasDraft ? 'Draft · not sent' : isAll ? data?.available ? `${onlineCount}/${targets.length} ${chatStale?"last reported connected":"connected"}` : "Unavailable" : peer?.connected ? chatStale?"Last reported connected":"Connected" : "Unavailable"}</small>{recent&&<span className="chat-destination-preview">{recent.author}: {recent.segments.map(part=>part.text).join('')}</span>}</span>
+              {recent&&<time dateTime={recent.at}>{time(recent.at)}</time>}
+            </button>;
+          })}
+        </nav>
+        <div className="chat-roster-toggle"><button type="button" className="button" aria-expanded={rosterOpen} onClick={()=>setRosterOpen(value=>!value)}><Icon name="users" size={16}/> {rosterOpen?'Hide players':'Show players'}</button></div>
+        <div className="chat-sidebar-roster" data-open={rosterOpen}><PlayerRoster instances={instances} data={data} selected={target} stale={query.isError || !enabled || !writeReady} openPlayer={openPlayer} /></div>
+      </aside>
       <div className="chat-conversation">
-      <ol className="chat-stream" aria-label="Conversation" role="log" aria-relevant="additions" aria-busy={enabled && query.isPending}
+      <header className="chat-thread-header"><span className="chat-thread-icon"><Icon name="chat" size={22}/></span><div><h2>{target==='universal'?'Universal':destination?.name??'Unavailable destination'}</h2><p>{target==='universal'?'All recorded messages · broadcasts to connected servers':'Messages from this server and broadcasts targeted to it'}</p></div><span className="chat-thread-audience">{data?.available ? target==='universal'?`${onlineCount}/${targets.length} ${chatStale?"last reported connected":"connected"}`:destination?.connected?(chatStale?"Last reported connected":"Connected"):(chatStale?"Last reported offline":"Offline"):'Unavailable'}</span></header>
+      <div className="chat-history">
+      <ol className="chat-stream" aria-label="Conversation" aria-describedby="chat-action-hint" role="log" aria-relevant="additions" aria-busy={enabled && query.isPending}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable history must be reachable by keyboard.
         ref={ref} tabIndex={0}
-        onScroll={event => { const list = event.currentTarget; follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 36; }}>
-        {!messages.length && (enabled && query.isPending ? <li aria-hidden="true"><ChatSkeleton/></li> : <li className="chat-empty">{data?.available ? 'No messages yet. New game chat will appear here.' : qstatus}</li>)}
+        onScroll={event => { const list = event.currentTarget; follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 36; if(follow.current)setUnread(0); }}>
+        {!messages.length && (enabled && query.isPending ? <li aria-hidden="true"><ChatSkeleton/></li> : <li className="chat-empty">{data?.available ? 'No messages in this conversation yet. New game chat will appear here.' : qstatus}</li>)}
         {messages.map((item, index) => {
           const scope = item.kind === 'player' ? item.server_name || item.server_id : item.target === 'universal' ? 'Universal' : targets.find(server => server.id === item.target)?.name ?? item.server_name ?? item.target;
           const previous = messages[index - 1];
           const newDay = !previous || localDay(previous.at) !== localDay(item.at);
-          return <Fragment key={item.id}>{newDay && <li className="chat-date-divider"><span>{dayLabel(item.at)}</span></li>}<ChatMessage item={item} scope={scope} retryReady={retryReady} retryBusy={retrying !== null} retry={() => void retry(item)} clearReady={clearReady} clear={() => void clearHistory()} /></Fragment>;
+          return <Fragment key={item.id}>{newDay && <li className="chat-date-divider"><span>{dayLabel(item.at)}</span></li>}<ChatMessage item={item} scope={scope} continuation={continuesSender(previous,item)} continues={continuesSender(item,messages[index+1])} retryReady={retryReady} retryBusy={busy} retry={() => void retry(item)} clearReady={clearReady} clear={() => void clearHistory()} /></Fragment>;
         })}
       </ol>
+      {unread>0&&<button className="button chat-jump" type="button" onClick={()=>{jumpToLatest();ref.current?.focus({preventScroll:true});}}><Icon name="received" size={16}/> Jump to latest ({unread} new)</button>}
+      </div>
       <form className="chat-composer" onSubmit={send}>
         <div className="chat-options">
           <div className="chat-option"><span>Destination</span>
-            <Picker label="Destination" items={targetItems} value={target} change={setTarget} disabled={!data?.available || submission.pending} />
+            <Picker label="Destination" items={targetItems} value={target} change={setTarget} disabled={!data?.available || busy} />
           </div>
           <div className="chat-option"><span>Message type</span>
             <Picker label="Message type" items={kindItems} value={kind} change={value => setKind(value === 'announcement' ? 'announcement' : 'chat')}
-              disabled={!data?.can_announce || !data.available || submission.pending} />
+              disabled={!data?.can_announce || !data.available || busy} />
           </div>
         </div>
         <div className="chat-send">
-          <label>Message
-            <textarea ref={composer} value={draft} onChange={event => setDraft(event.target.value)} maxLength={400} rows={2} readOnly={submission.pending}
+          <label><span className="chat-visually-hidden">Message</span>
+            <textarea ref={composer} value={draft} onChange={event => setDraft(event.target.value)} maxLength={400} rows={1} readOnly={busy}
               aria-describedby="chat-hint" placeholder={kind === 'announcement' ? 'Write a system announcement…' : 'Write a message to Minecraft…'} />
           </label>
-          <button className="button primary chat-plane" type="submit" aria-label={submission.pending ? 'Sending…' : kind === 'announcement' ? 'Announce' : 'Send'} disabled={!ready || submission.pending || isClearing || !draft.trim()}>
+          <button className="button primary chat-plane" type="submit" title={kind==='announcement'?'Send announcement':'Send message'} aria-label={operation?.kind==='send' ? 'Sending…' : kind === 'announcement' ? 'Announce' : 'Send'} disabled={!ready || busy || !draft.trim()}>
             <Icon name="send" size={21} />
           </button>
         </div>
-        <p id="chat-hint">{data?.available && !ready ? 'Sending is currently unavailable for this destination or message type.' : 'Send to one server or to all connected servers.'}<br />MiniMessage supports colors and text styling like bold and italic. Click actions and commands are not supported.</p>
-        {submission.status && <p role={submission.error ? 'alert' : 'status'}>{submission.status}</p>}
-        {retryError && <p role="alert">{retryError}</p>}
-        {clearStatus && (clearStatus.error ? <p role="alert">{clearStatus.text}</p> : <output>{clearStatus.text}</output>)}
+        <p id="chat-hint">{data?.available&&!ready&&<>Sending is currently unavailable for this destination or message type.<br/></>}MiniMessage formatting only. No click actions or commands. Delivery confirms server dispatch, not reading.</p>
+        <span className="chat-visually-hidden" id="chat-action-hint">Right-click, touch and hold, or focus a message and press Shift+F10 for message actions and precise delivery details.</span>
+        {operation&&<output className="chat-operation-status">{operation.kind==='send'?'Sending message…':operation.kind==='retry'?'Retrying delivery…':'Clearing history…'} You can return to check its result.</output>}
+        {view.operationStatus&&(view.operationStatus.error?<p role="alert">{view.operationStatus.text}</p>:<output className="chat-operation-status">{view.operationStatus.text}</output>)}
         <output className="chat-live-receipt">{lastDelivery ? deliveryLabels[lastDelivery] : ''}</output>
       </form>
       </div>

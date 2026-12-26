@@ -15,6 +15,7 @@ import {
   reasons,
   software,
   stateTone,
+  type ResourceMode,
 } from './task-adapters';
 import { TaskResources } from './TaskResources';
 
@@ -23,7 +24,7 @@ const tabs = [
   ['resources', 'Resources'],
   ['events', 'Events'],
 ] as const;
-function Overview({ row }: { row: Task }) {
+function Overview({ row, resource }: { row: Task; resource: ResourceMode }) {
   const fields: [string, number | string | null][] = [
     ['Scope', describe(row.resource_scope)],
     ['Uptime', duration(row.uptime_seconds)],
@@ -45,6 +46,13 @@ function Overview({ row }: { row: Task }) {
     metrics.splice(2, 0, ['Memory limit', bytes(row.memory_limit_bytes)]);
   if (row.resource_scope === 'container' && row.rss_bytes !== null && row.memory_bytes !== null)
     metrics.splice(2, 0, ['Resident memory (RSS)', bytes(row.rss_bytes)]);
+  const relevantMetrics = resource === 'overview'
+    ? metrics
+    : resource === 'memory'
+      ? metrics.filter(([label]) => label.toLowerCase().includes('memory'))
+      : resource === 'cpu'
+        ? metrics.filter(([label]) => label === 'Host CPU')
+        : [...metrics.filter(([label]) => label.startsWith('Disk')), ['Total disk rate', bytes(row.read_bps === null || row.write_bps === null ? null : row.read_bps + row.write_bps, true)] as [string, string]];
   function field([label, value]: [string, string | number | null]) {
     return (
       <div key={label}>
@@ -55,8 +63,14 @@ function Overview({ row }: { row: Task }) {
   }
   return (
     <>
-      <dl>{fields.map(field)}</dl>
-      <dl>{metrics.map(field)}</dl>
+      <section className="tv-inspector-section">
+        <h4>Current readings</h4>
+        <dl className="tv-inspector-metrics">{relevantMetrics.map(field)}</dl>
+      </section>
+      <section className="tv-inspector-section">
+        <h4>Task details</h4>
+        <dl>{fields.map(field)}</dl>
+      </section>
       {row.availability_reason && (
         <p className="tv-explain" data-tip={row.availability_reason}>
           {reasons[row.availability_reason]}
@@ -108,8 +122,10 @@ type Props = {
   paused: boolean;
   error: string | null;
   retry: () => void;
+  previousSelectionUnavailable?: boolean;
+  resource?: ResourceMode;
 };
-export function TaskInspector({ inDrawer, row, missing, events, ...resources }: Props) {
+export function TaskInspector({ inDrawer, row, missing, events, previousSelectionUnavailable, resource = 'overview', ...resources }: Props) {
   const [tab, change] = useState<(typeof tabs)[number][0]>('overview');
   const instance = row?.instance_id;
   const href =
@@ -120,7 +136,7 @@ export function TaskInspector({ inDrawer, row, missing, events, ...resources }: 
     <aside className="tv-inspector" aria-label="Task inspector">
       {!inDrawer && <h2>Task inspector</h2>}
       {!row ? (
-        <p className="tv-explain">Select a task to see its details.</p>
+        <p className="tv-explain">{previousSelectionUnavailable ? 'The previously selected task is not visible in the current scan. Select a reported task to inspect it.' : 'Select a task to see its details.'}</p>
       ) : (
         <>
           <div className="tv-identity">
@@ -152,9 +168,9 @@ export function TaskInspector({ inDrawer, row, missing, events, ...resources }: 
               </output>
             )}
             {tab === 'overview' ? (
-              <Overview row={row} />
+              <Overview row={row} resource={resource} />
             ) : tab === 'resources' ? (
-              <TaskResources row={row} {...resources} />
+              <TaskResources row={row} resource={resource} {...resources} />
             ) : (
               <Audit row={row} events={events} />
             )}
