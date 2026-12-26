@@ -181,7 +181,7 @@ Verify V9.3 access safeguards and full inherited browser/CI gates before review.
 
 ## V9.5 — Consolidated release candidate
 
-**Status:** `[ ] Under release verification`. Consolidate V9.1–V9.4 and report
+**Status:** `[x] Consolidated candidate verification` (controlled activation still pending). Consolidate V9.1–V9.4 and report
 9.5.0 in authenticated shell health. The default installation retains
 existing behavior and both optional access capabilities are disabled. Exact
 candidate CI, native ARM64 smoke, provider acceptance, and owner-approved

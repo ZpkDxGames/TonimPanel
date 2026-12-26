@@ -10,7 +10,7 @@ else
     mkdir -p target/classes
     javac --release 25 -encoding UTF-8 -proc:none -cp "$BRIDGE_CLASSPATH" -d target/classes src/main/java/net/tonimpanel/permissions/*.java
     cp src/main/resources/*.yml target/classes/
-    jar --create --file target/tonimpanel-luckperms-bridge-9.3.0.jar -C target/classes .
+    jar --create --file target/tonimpanel-luckperms-bridge-9.5.0.jar -C target/classes .
 fi
 mkdir -p target/test-classes
 javac --release 25 -encoding UTF-8 -proc:none -cp "target/classes:$BRIDGE_CLASSPATH" -d target/test-classes test/BridgePolicyTest.java

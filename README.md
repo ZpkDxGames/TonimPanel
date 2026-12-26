@@ -4,7 +4,7 @@
 
 TonimPanel gives one operator a place to watch host and game-server health, supervise instances, work in their consoles, and manage worlds and backups. It targets Ubuntu 24.04 on ARM64, including ARM VPS deployments. The dashboard ships inside the Go daemon: you do not need a separate frontend service or Node.js in production. Shared desktop overlays and dropdowns use the same accessible control system across the workspace.
 
-> **V9.5 release candidate:** consolidates V9.1–V9.4 into a single adaptive operations workspace, retaining V8.5’s recovery, telemetry, backups and overlays. A green CI build is not a live production deployment; see the [release checklist](docs/V9_5_RELEASE.md).
+> **V9.5 release candidate:** consolidates V9.1–V9.4 into a single adaptive operations workspace, retaining V8.5’s recovery, telemetry, backups and overlays. A green CI build is not a live production deployment; see the [release checklist](docs/V9_5_RELEASE.md) and [verification report](docs/V9_5_VERIFICATION.md).
 
 ## What you can do
 

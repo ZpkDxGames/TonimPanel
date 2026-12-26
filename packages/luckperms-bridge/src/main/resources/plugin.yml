@@ -1,5 +1,5 @@
 name: TonimPanelLuckPermsBridge
-version: '9.3.0'
+version: '9.5.0'
 main: net.tonimpanel.permissions.PermissionsPlugin
 api-version: '26.3'
 depend: [LuckPerms]

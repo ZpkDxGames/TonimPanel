@@ -19,7 +19,7 @@ final class RolePolicy {
             new Protocol.Role("bestfriend","BestFriend",bestfriend));
         Set<String> allowedGroups = new TreeSet<>();
         for (Protocol.Role role : roles) {
-            if (!safeGroup(role.group()) || !allowedGroups.add(role.group())) throw new IllegalArgumentException("Role mapping is missing or unsafe");
+            if (!safeGroup(role.group()) || ("default".equals(role.group()) && !"visitor".equals(role.id())) || !allowedGroups.add(role.group())) throw new IllegalArgumentException("Role mapping is missing or unsafe");
         }
         for (String group : baseline) {
             if (!safeGroup(group) || !allowedGroups.add(group)) throw new IllegalArgumentException("Baseline mapping is unsafe");

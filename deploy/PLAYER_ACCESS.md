@@ -54,7 +54,10 @@ The owner must confirm the real Visitor, Friend and BestFriend group names,
 all permitted baseline groups, and protected Owner/admin group names and UUIDs.
 Use authoritative `lp listgroups` / LuckPerms API information, not name guesses
 or regenerated offline UUIDs. Inspect the groups' actual permissions and
-inheritance. Never map Owner, privileged roles, arbitrary wildcard permissions
+inheritance. Explicitly review whether LuckPerms' default is Visitor or a separate
+baseline; it may never represent Friend or BestFriend. The V9.5 bridge preserves
+materialized default membership during rank changes, refuses irregular default
+assignments and verifies the unrelated-node digest. Never map Owner, privileged roles, arbitrary wildcard permissions
 or an unreviewed group as an assignable role. Direct and inherited nodes,
 contexts and expiration are visible; this slice only mutates the three approved
 role memberships, not arbitrary individual permission nodes. Changes to the
@@ -97,9 +100,9 @@ The V9.3 fixture suite exercises Go path confinement, revision conflict and
 owner protection; strict typed API requests/responses; same-origin authenticated
 routes; the independent bridge's group policy; and the authenticated browser
 workflow with synthetic player/provider responses. Browser fixture replies do
-not constitute a real live LuckPerms or Velocity acceptance test. Actual native
-ARM64 target smoke, plugin startup on exact Paper/LuckPerms versions, current
+not constitute a real live LuckPerms or Velocity acceptance test. The V9.5 isolated native-provider lab exercises the exact Paper/LuckPerms runtime
+and both supported default membership mappings. Native ARM64 VPS preflight, current
 production owner/group mapping, and disposable game account admission/permission
-verification are separate opt-in activation gates. The consolidated dashboard
+verification remain separate opt-in activation gates. The consolidated dashboard
 can deploy safely with both integrations disabled if an optional provider is
 not yet verified. No actual production user state is mutated during development.

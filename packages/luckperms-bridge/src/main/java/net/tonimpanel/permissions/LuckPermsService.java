@@ -48,7 +48,8 @@ final class LuckPermsService {
     }
     record PlayerState(boolean operator, boolean online) { }
     record Loaded(User user, boolean cleanup) { }
-    record Review(Protocol.View view, List<InheritanceNode> roleNodes, String preservation) { }
+    record Review(Protocol.View view, List<InheritanceNode> roleNodes, String preservation,
+                  String preservationWithDefault) { }
 
     Object execute(Protocol.Request request, long acceptedAt) {
         Deadline deadline = new Deadline(acceptedAt);
@@ -174,6 +175,16 @@ final class LuckPermsService {
         }
         return safe;
     }
+    private static boolean permanentMembership(Node node, int storage) {
+        return storage==0 && node.getValue() && !node.hasExpiry() && node.getContexts().isEmpty();
+    }
+    private static boolean defaultMembership(InheritanceNode group) {
+        return "default".equals(group.getGroupName());
+    }
+    private boolean mutableRoleNode(Node node,int storage) {
+        return node instanceof InheritanceNode group && !defaultMembership(group) &&
+            policy.roleFor(group.getGroupName())!=null && permanentMembership(node,storage);
+    }
     private Review inspect(Protocol.Request request,User user,Deadline deadline) throws Exception {
         PlayerState player=playerState(user.getUniqueId(),deadline);
         List<String> fingerprint=new ArrayList<>();
@@ -196,19 +207,25 @@ final class LuckPermsService {
         List<InheritanceNode> roles=new ArrayList<>();
         List<Protocol.NodeView> shown=new ArrayList<>();
         Set<String> directView=new HashSet<>();
+        boolean hasPersistedDefault=false;
         for (int i=0;i<2;i++) {
             for (Node node : i==0?normal:trans) {
                 String raw=(i==0?"normal:":"transient:")+fingerprintNode(node);
                 fingerprint.add(raw);
-                if (!(i==0 && node instanceof InheritanceNode group && policy.roleFor(group.getGroupName())!=null &&
-                    node.getValue() && !node.hasExpiry() && node.getContexts().isEmpty())) preserved.add(raw);
+                if (!mutableRoleNode(node,i)) preserved.add(raw);
                 if (privileged(node)) protectedUser=true;
                 if (node instanceof InheritanceNode group) {
                     if (!policy.allowedGroup(group.getGroupName())) protectedUser=true;
-                    if (policy.roleFor(group.getGroupName()) != null) {
-                        // Only permanent, positive, globally scoped, persisted role
-                        // nodes can be edited. Other assignments are preserved.
-                        if (i!=0 || !node.getValue() || node.hasExpiry() || !node.getContexts().isEmpty()) protectedUser=true;
+                    if (defaultMembership(group)) {
+                        // The default group must already be a reviewed lowest
+                        // rank or baseline. Never remove a materialized default
+                        // node or hide it from the unrelated-node digest.
+                        if (!permanentMembership(node,i)) protectedUser=true;
+                        else hasPersistedDefault=true;
+                    } else if (policy.roleFor(group.getGroupName()) != null) {
+                        // Only explicit, permanent, positive, globally scoped
+                        // persisted role memberships can be edited.
+                        if (!mutableRoleNode(node,i)) protectedUser=true;
                         else roles.add(group);
                     }
                 }
@@ -221,8 +238,9 @@ final class LuckPermsService {
         }
         if (roles.size()>1) protectedUser=true;
         String role=roles.size()==1?policy.roleFor(roles.getFirst().getGroupName()):null;
-        // LuckPerms supplies an implicit default group to players without an
-        // explicit parent. Treat it as Visitor only when deliberately mapped.
+        // An explicitly mapped default/Visitor is the baseline rank.
+        // All contextual, transient, negative and expiring role assignments
+        // were rejected above; two non-default roles remain ambiguous.
         if (role==null && roles.isEmpty() && "visitor".equals(policy.roleFor("default"))) role="visitor";
 
         QueryOptions active=user.getQueryOptions();
@@ -260,6 +278,15 @@ final class LuckPermsService {
         fingerprint.add("protected:"+protectedUser);
         String revision=hash(fingerprint);
         String preservation=hash(preserved);
+        String preservationWithDefault=null;
+        if (!hasPersistedDefault && "visitor".equals(policy.roleFor("default"))) {
+            // Demoting to default/Visitor can materialize a previously implicit
+            // default membership. Only the exact positive, permanent, global
+            // node added by that authorized transition may change this digest.
+            List<String> withDefault=new ArrayList<>(preserved);
+            withDefault.add("normal:"+fingerprintNode(InheritanceNode.builder("default").build()));
+            preservationWithDefault=hash(withDefault);
+        }
         boolean editable=policySafe && !protectedUser && !saveUnverified();
         String message=saveUnverified()?"Prior change is unconfirmed; verify manually before any further writes.":
             !policySafe?"Role mapping or inherited permissions require manual review.":
@@ -270,7 +297,7 @@ final class LuckPermsService {
             message,revision,role,policy.roles,List.copyOf(shown));
         // Reject excessive payloads even before allowing a mutation.
         Protocol.encode(view);
-        return new Review(view,List.copyOf(roles),preservation);
+        return new Review(view,List.copyOf(roles),preservation,preservationWithDefault);
     }
     private static String hash(List<String> entries) throws Exception {
         Collections.sort(entries);
@@ -318,7 +345,10 @@ final class LuckPermsService {
             Loaded reloaded=known(request,deadline);
             if (reloaded==null) throw new IllegalStateException("Identity changed");
             Review after=inspect(request,reloaded.user(),deadline);
-            if (!RoleTransition.verified(request,before,after.view(),fresh.preservation(),after.preservation(),
+            String expectedPreservation=fresh.preservation();
+            if ("default".equals(target) && fresh.preservationWithDefault()!=null)
+                expectedPreservation=fresh.preservationWithDefault();
+            if (!RoleTransition.verified(request,before,after.view(),expectedPreservation,after.preservation(),
                 target,reloaded.user().getPrimaryGroup())) throw new IllegalStateException("Role unverified");
             pendingSave=null;
             uncertainUser=null;

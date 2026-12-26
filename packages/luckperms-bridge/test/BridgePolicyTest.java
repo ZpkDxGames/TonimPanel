@@ -41,6 +41,10 @@ public final class BridgePolicyTest {
         check(policy.roleFor("default").equals("visitor"),"default mapped explicitly");
         check(!policy.allowedGroup("fixture-owner")&&!policy.allowedGroup("unknown")&&policy.protectedUuids.contains(java.util.UUID.fromString(UUID)),"protected and unknown groups");
         invalid(()->new RolePolicy("default","default","fixture-bestfriend",List.of(),List.of("fixture-owner"),List.of(UUID)));
+        invalid(()->new RolePolicy("fixture-visitor","default","fixture-bestfriend",List.of(),List.of("fixture-owner"),List.of(UUID)));
+        invalid(()->new RolePolicy("fixture-visitor","fixture-friend","default",List.of(),List.of("fixture-owner"),List.of(UUID)));
+        var distinct=new RolePolicy("fixture-visitor","fixture-friend","fixture-bestfriend",List.of("default"),List.of("fixture-owner"),List.of(UUID));
+        check(distinct.allowedGroup("default")&&distinct.roleFor("default")==null,"reviewed default baseline is not a role");
         invalid(()->new RolePolicy("default","fixture-owner","fixture-bestfriend",List.of(),List.of("different-owner"),List.of(UUID)));
         invalid(()->new RolePolicy("fixture-visitor","fixture-friend","fixture-bestfriend",List.of(),List.of("fixture-owner"),List.of(UUID)));
         invalid(()->new RolePolicy("default","fixture-friend","fixture-bestfriend",List.of(),List.of(),List.of(UUID)));

@@ -369,3 +369,21 @@ scope and display preferences on return; never reuse a PID as a task lifetime.
 At narrower widths use the existing responsive card and inspector drawer
 patterns. Audit/event history remains Notifications and each instance's Events.
 The two surfaces share stable route geometry and passive first-load skeletons.
+
+## ADR-026 — Preserve LuckPerms' reviewed default membership (V9.5)
+
+**Status:** Candidate; optional access remains disabled until authorized.
+
+The exact disposable Paper 26.4.1/LuckPerms 5.5.95 runtime showed that a
+loaded user may have both a persisted `default` membership and an explicit
+Friend/BestFriend membership. Treating these as competing roles prevents
+legitimate transitions. The owner-reviewed configuration must map the default
+group to the lowest role or a separate baseline, never a higher role. Preserve
+the materialized default in the unrelated-node digest and do not remove it.
+An explicitly authorized demotion to default-as-Visitor may add exactly the
+missing positive permanent global default node, verified in the postcondition.
+No other baseline mutation is permitted. Reject irregular default membership,
+ambiguous explicit roles, protected identities and unsafe inheritance. The
+existing identity, revision, confirmation, audit and uncertainty rules remain.
+The standalone bridge is versioned 9.5.0. Do not enable it against live player
+data until actual production group/UUID review and separate activation.

@@ -26,6 +26,8 @@ def args():
     p.add_argument("--classpath",required=True)
     p.add_argument("--paper-cache",type=Path)
     p.add_argument("--log",type=Path,required=True)
+    p.add_argument("--distinct-visitor",action="store_true",help="Use a separate Visitor role and reviewed default baseline")
+    p.add_argument("--verified-lp-cache",type=Path,help="Verified raw vendor jars for this disposable lab only")
     p.add_argument("--accept-eula",action="store_true",required=True,help="Confirm you accept the Minecraft EULA for this disposable server")
     return p.parse_args()
 
@@ -79,7 +81,13 @@ def run():
             for name in ("cache","versions","libraries"):
                 source=ns.paper_cache/name
                 if source.is_dir(): shutil.copytree(source,work/name)
+        if ns.verified_lp_cache:
+            lp_libs=plugins/"LuckPerms"/"libs";lp_libs.mkdir(parents=True,mode=0o700)
+            for artifact in ns.verified_lp_cache.glob("*.jar"):
+                shutil.copyfile(artifact,lp_libs/artifact.name)
         bridge_dir=plugins/"TonimPanelLuckPermsBridge";bridge_dir.mkdir(mode=0o700)
+        visitor="fixture-visitor" if ns.distinct_visitor else "default"
+        baseline="[default]" if ns.distinct_visitor else "[]"
         secret_path=bridge_dir/"secret";token="fixture-only-v93-token-1234567890123456789"
         secret_path.write_text(token+"\n");secret_path.chmod(0o600)
         game_port,bridge_port=port(),port()
@@ -89,10 +97,10 @@ instance-id: fixture-towny
 port: {bridge_port}
 secret-file: '{secret_path}'
 roles:
-  visitor: default
+  visitor: {visitor}
   friend: fixture-friend
   bestfriend: fixture-bestfriend
-baseline-groups: []
+baseline-groups: {baseline}
 protected-groups: [fixture-owner]
 protected-uuids: ['{player_uuid(2)}']
 """)
@@ -124,7 +132,7 @@ spawn-animals=false
 spawn-monsters=false
 """)
         with local_log.open("wb") as log:
-            process=subprocess.Popen([str(java),"-Xms384M","-Xmx1024M","-jar","paper.jar","--nogui"],cwd=work,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT)
+            process=subprocess.Popen([str(java),"-Xms384M","-Xmx1024M",f"-Dfixture.visitor={visitor}","-jar","paper.jar","--nogui"],cwd=work,stdin=subprocess.PIPE,stdout=log,stderr=subprocess.STDOUT)
             try:
                 wait_ready(process,local_log)
                 def req(n,name,role=None,revision=None):return request(bridge_port,token,n,name,role,revision)
@@ -135,13 +143,35 @@ spawn-monsters=false
                 after=req(1,"FixturePlayer","bestfriend",first["revision"])
                 assert after["outcome"]=="applied" and after["view"]["role"]=="bestfriend",after
                 assert keep==[n for n in after["view"]["nodes"] if n["source"]=="direct" and n["key"].startswith("fixture.")]
+                def baseline_nodes(view):
+                    return [n for n in view["nodes"] if n["source"]=="direct" and n["key"]=="group.default"]
+                assert baseline_nodes(first) and baseline_nodes(first)==baseline_nodes(after["view"]),after
                 assert req(1,"FixturePlayer","visitor",first["revision"])["outcome"]=="conflict"
                 confirmed=req(1,"FixturePlayer")
                 assert confirmed["role"]=="bestfriend"
                 assert req(1,"FixturePlayer","bestfriend",confirmed["revision"])["outcome"]=="unchanged"
                 restored=req(1,"FixturePlayer","friend",confirmed["revision"])
                 assert restored["outcome"]=="applied" and restored["view"]["role"]=="friend",restored
-                for n,name in ((2,"FixtureOwner"),(3,"FixtureUnmapped"),(4,"FixtureOperator"),(5,"FixtureContext"),(6,"FixturePriv")):
+                assert baseline_nodes(restored["view"])==baseline_nodes(first),restored
+                # Verify true Visitor can move to Friend and back without
+                # losing the auto-materialized default baseline.
+                visitor_view=req(8,"FixtureVisitor")
+                assert visitor_view["status"]=="ready" and visitor_view["role"]=="visitor",visitor_view
+                promoted=req(8,"FixtureVisitor","friend",visitor_view["revision"])
+                assert promoted["outcome"]=="applied" and promoted["view"]["role"]=="friend",promoted
+                assert baseline_nodes(visitor_view) and baseline_nodes(promoted["view"])==baseline_nodes(visitor_view),promoted
+                demoted=req(8,"FixtureVisitor","visitor",promoted["view"]["revision"])
+                assert demoted["outcome"]=="applied" and demoted["view"]["role"]=="visitor",demoted
+                assert baseline_nodes(demoted["view"])==baseline_nodes(visitor_view),demoted
+                # Explicit Friend with inherited (not persisted) default.
+                implicit=req(12,"FixtureNoBase")
+                assert implicit["status"]=="ready" and implicit["role"]=="friend" and not baseline_nodes(implicit),implicit
+                lowered=req(12,"FixtureNoBase","visitor",implicit["revision"])
+                assert lowered["outcome"]=="applied" and lowered["view"]["role"]=="visitor",lowered
+                # The authorized target is the only permissible materialization;
+                # distinct Visitor leaves the inherited-only default untouched.
+                assert bool(baseline_nodes(lowered["view"])) != ns.distinct_visitor,lowered
+                for n,name in ((2,"FixtureOwner"),(3,"FixtureUnmapped"),(4,"FixtureOperator"),(5,"FixtureContext"),(6,"FixturePriv"),(9,"FixtureConflict"),(10,"FixtureCtxVisit"),(11,"FixtureCtxBase")):
                     guarded=req(n,name)
                     assert guarded["status"]=="protected",guarded
                     assert req(n,name,"visitor",guarded["revision"])["outcome"]=="protected"
@@ -152,7 +182,7 @@ spawn-monsters=false
                 except (EOFError,ConnectionError):
                     pass
                 else: raise AssertionError("Wrong bridge secret accepted")
-                print("PASS real provider: exact lookup, role save and reread, preserved negative/context nodes, stale revision, unchanged retry, Owner/operator/unmapped/contextual/privileged rejection, unknown identity and token")
+                print("PASS real provider: exact lookup, role save and reread, preserved baseline and negative/context nodes, authorized materialization of implicit default, stale revision, unchanged retry, Owner/operator/unmapped/contextual/privileged rejection, unknown identity and token")
             finally:
                 if process.poll() is None:
                     try:

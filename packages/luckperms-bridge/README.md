@@ -1,4 +1,4 @@
-# TonimPanel LuckPerms bridge 9.3.0 (optional)
+# TonimPanel LuckPerms bridge 9.5.0 (optional)
 
 A separate, disabled-by-default Paper plugin for the three explicitly mapped
 Towny roles, using LuckPerms' public API. It does not replace the native game
@@ -17,7 +17,7 @@ bash test/run.sh
 The POM pins Paper API `26.3.build.223-stable`, LuckPerms API `5.5` and
 provided Gson `2.14.0`. The runtime supplies all three API libraries; do
 not package another copy into the bridge. The script builds the separate
-`target/tonimpanel-luckperms-bridge-9.3.0.jar` and executes JVM policy,
+`target/tonimpanel-luckperms-bridge-9.5.0.jar` and executes JVM policy,
 protocol and mutation pre/postcondition tests against those interfaces.
 For a verified offline classpath, set `BRIDGE_CLASSPATH` and use JDK 25 on PATH.
 The fixture tests deliberately use synthetic UUIDs/nicknames and do not
@@ -31,15 +31,16 @@ the public API (never logs in), tests role transitions and stops the server.
 See `python test/runtime_smoke.py --help` for inputs. Do not install the
 fixture plugin into any actual game server.
 
-V9.3 verification used the real official LuckPerms 5.5 API, cached genuine
-Paper 26.3 build.223 API and JDK 25 to compile the artifact; 50 JVM checks
-passed. The real-provider smoke using checksum-verified LuckPerms Bukkit
-5.5.95 on cached Paper 26.3 build #222 was blocked by LuckPerms runtime
-dependency-download failures before its API registered. The exact Paper
-26.4.1 #90 binary download also timed out. These are not successful
-runtime integration tests. The provider stays disabled until the exact target
-runtime and real mapping are verified independently. Fresh Paper Maven
-repository resolution was not needed for the cached compile.
+V9.3's first provider test was blocked by vendor dependency downloads.
+V9.5 obtains the verified exact target Paper 26.4.1 build 90 and LuckPerms
+Bukkit 5.5.95, and uses the vendor library hashes to prepare an isolated
+dependency cache. The real runtime exposed LuckPerms' materialized default
+membership; V9.5 preserves that baseline while changing at most one reviewed
+explicit rank. Both default-as-Visitor and separate-Visitor/default-baseline
+fixtures are part of the acceptance test. A verified cache can be passed with
+`--verified-lp-cache`; use `--distinct-visitor` to test the second mapping.
+See [V9.5 verification](../../docs/V9_5_VERIFICATION.md). The real production
+mapping and protected identities still require independent review.
 
 ## Configure deliberately
 
@@ -50,7 +51,12 @@ uses a numeric nonprivileged port on IPv4 loopback. Do not proxy it.
 
 Map **existing** groups to the Visitor, Friend and BestFriend roles, with
 unique exact lowercase names. Explicitly map LuckPerms' `default` group as
-Visitor or as a reviewed baseline group. List the actual protected owner/admin
+Visitor or as a reviewed baseline group; never as Friend or BestFriend. A
+positive, permanent, global persisted default membership remains a protected
+baseline and is included in the unrelated-node digest. A deliberate demotion
+to default-as-Visitor may materialize exactly that node when previously absent;
+no other baseline changes are allowed. Contextual, temporary, transient or
+negative default memberships are not editable. List the actual protected owner/admin
 group(s) and UUID(s); both lists are mandatory. The bridge checks configured
 role/baseline groups and inheritance at runtime, and refuses unknown,
 privileged or contextual role assignments. There is no arbitrary direct
