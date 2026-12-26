@@ -1,3 +1,4 @@
+import { SkeletonRows } from './Skeleton';
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { request } from "../api/request";
@@ -151,7 +152,7 @@ export function OwnerSessions() {
 				{!live?.owner ? (
 					<p>Session management is available on the live panel.</p>
 				) : sessions.isPending ? (
-					<output>Loading sessions…</output>
+					<SkeletonRows label="Loading sessions…" rows={2}/>
 				) : sessions.isError ? (
 					<p role="alert">{liveErrorMessage(sessions.error)}</p>
 				) : sessions.data?.sessions.length === 0 ? (

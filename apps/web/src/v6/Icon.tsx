@@ -280,7 +280,7 @@ const palette: Record<string, string> = {
   warning: 'warn',
   console: 'lobby',
   cpu: 'towny',
-  ram: 'lobby',
+  ram: 'memory',
   activity: 'lobby',
   chart: 'towny',
   users: 'survival',

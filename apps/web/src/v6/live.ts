@@ -391,6 +391,8 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
   }
   return {
     snapshot,
+    initialInventoryPending: authorized && instancesQuery.isPending,
+    initialInventoryError: authorized && instancesQuery.isError && instancesQuery.data === undefined ? liveErrorMessage(instancesQuery.error) : null,
     owner: authorized ? owner : null,
     phase,
     reconnectAttempt,

@@ -135,3 +135,16 @@ All V8 slices use scoped branches and require AGENTS verification gates, SKILL �
 ## V8.5 — Consolidated release candidate
 
 **Status:** `[ ] Release candidate under verification`. Preserve all four verified slices and the deployed V7 functionality. Version the authenticated shell health response, consolidate documentation and verify the exact static ARM64 artifact. No additional privileges, service/instance configuration, schema changes or runtime upgrades. Native target-host smoke, owner review/approval, occupancy check, protected rollback and controlled activation are separate release gates. See [V8.5 release checklist](docs/V8_5_RELEASE.md).
+
+## V9 — Adaptive operations workspace
+
+**Status:** [V9 design and release plan](docs/V9_DESIGN_AND_PLAYER_ROADMAP.md).
+V9.1 approved for isolated development, no production changes.
+
+- V9.1: design foundation, color scheme, resource alignment and stable loading/route geometry.
+- V9.2: unified read-only Players directory and inspector.
+- V9.3: optional Towny LuckPerms and centrally authoritative network access actions (separate architecture and security review).
+- V9.4: conversation-first Chat and native-feeling read-only Activity.
+- V9.5: consolidate and verify the full release; merge and deployment require separate approval.
+
+Each slice must maintain the full verification gates in AGENTS.md and SKILL.md.

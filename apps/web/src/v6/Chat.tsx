@@ -7,6 +7,7 @@ import { ApiChatClearResult, ApiChatMessage, type ApiChatSegment, ApiChatSnapsho
 import { Icon } from './Icon';
 import { liveErrorMessage } from './live';
 import { PlayerSkin } from './PlayerSkin';
+import { ChatSkeleton, SkeletonRows } from './Skeleton';
 import { useChatViewport } from './chat-viewport';
 import { Modal, Picker, usePrompt } from './UI';
 import { dayLabel, localDay, rosterSummary } from './presentation-groups';
@@ -91,6 +92,7 @@ function PlayerRoster({ data, selected, stale }: { data: z.infer<typeof ApiChatS
           !server.connected ? 'Chat connection offline' : players?.isPending && !stale ? 'Loading roster…' : 'Roster unavailable';
         return <section key={server.id} className="chat-roster-group" aria-label={server.name}>
           <h3>{server.name}</h3><p>{status}</p>
+          {!names && players?.isPending && server.connected && !stale && <SkeletonRows label="Loading roster…" rows={2}/>}
           {names && names.length > 0 && <ul aria-label={fresh ? 'Online players' : 'Last reported players'}>
             {names.map(player => <li key={player.id}><PlayerSkin player={player} network /></li>)}
           </ul>}
@@ -369,7 +371,7 @@ export function Chat({ enabled, writeReady, scopeLabel, privatePilot }: { enable
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable history must be reachable by keyboard.
         ref={ref} tabIndex={0}
         onScroll={event => { const list = event.currentTarget; follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 36; }}>
-        {!messages.length && <li className="chat-empty">{data?.available ? 'No messages yet. New game chat will appear here.' : qstatus}</li>}
+        {!messages.length && (enabled && query.isPending ? <li aria-hidden="true"><ChatSkeleton/></li> : <li className="chat-empty">{data?.available ? 'No messages yet. New game chat will appear here.' : qstatus}</li>)}
         {messages.map((item, index) => {
           const scope = item.kind === 'player' ? item.server_name || item.server_id : item.target === 'universal' ? 'Universal' : targets.find(server => server.id === item.target)?.name ?? item.server_name ?? item.target;
           const previous = messages[index - 1];

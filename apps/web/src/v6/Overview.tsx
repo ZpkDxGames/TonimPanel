@@ -60,7 +60,7 @@ function KpiCard({
 }
 const signals = {
 	cpu: ["CPU", "%", "accent", 1],
-	memory: ["RAM", " GiB", "lobby", 1],
+	memory: ["RAM", " GiB", "memory", 1],
 	network: ["Total", "", "towny", 2],
 	players: ["Players", "", "survival", 0],
 } as const;
@@ -196,7 +196,7 @@ export function Overview({
 							? "Capacity unavailable"
 							: `of ${fmt(host.ramGiB, " GiB", 1)}`
 					}
-					color="lobby"
+					color="memory"
 				>
 					{host.memory !== null && host.ramGiB !== null && (
 						<Bar value={host.memory} limit={host.ramGiB} />

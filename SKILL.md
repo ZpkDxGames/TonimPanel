@@ -393,3 +393,21 @@ Chat and notification entries using the local date, with roster coverage named
 explicitly and individual message/audit identities preserved. No outgoing route
 snapshot/crossfade; keep a single short incoming animation or none under reduced
 motion. Verify these additions in dark/light and narrow reflow before release.
+
+## 10. V9.1 continuity and appearance (owner approved, additive)
+
+- All user-adjustable colors extend existing CSS role tokens. The accent and
+  graph appearance may change; explicit status, capacity/disk bands and
+  instance identity retain meaning. Accent text/control contrast is derived
+  for dark and light modes, and the default RAM series uses the shared green
+  memory role. No per-component palette.
+- The CPU-used/idle and RAM composition tracks align to a shared desktop row;
+  stack at narrow widths. Do not change accounting scope to force a visual fit.
+- First-load placeholders use the final route's panel/row geometry; no sample
+  numbers, fabricated chart marks, names or enabled actions. Keep acquired
+  data during refetch, label stale/error states and enable retry.
+- Preserve a predictable shared workspace width, reserved scrollbar geometry,
+  card/action alignment, and bounded session-only route scroll positions and
+  Fleet selection. New routes start at top; restore focus synchronously and
+  clear session view state on sign-out. Avoid remounting all routes merely to
+  preserve state. Respect reduced motion.

@@ -97,11 +97,14 @@ function CpuCapacity({ used, aligned, privatePilot }: { used: number | null; ali
 	const idle = cpuIdlePercent(used);
 	const known = used !== null && idle !== null;
 	return (
-		<section>
-			<div className="row">
-				<h3>CPU capacity used · host total</h3>
-				<b>{cpuText(known ? used : null)}</b>
-			</div>
+		<section className="footprint-column">
+			<header className="footprint-heading">
+				<div className="row">
+					<h3>CPU capacity used · host total</h3>
+					<b>{cpuText(known ? used : null)}</b>
+				</div>
+				<div className="row metric-scope-detail"><small>All vCPUs · host-capacity share</small></div>
+			</header>
 			<div className="stack cpu-capacity-track" data-usage={known ? usageBand(used) : "normal"} style={tone("accent")} aria-hidden="true">
 				{known && <i style={{ width: `${used}%` }} />}
 			</div>
@@ -109,10 +112,12 @@ function CpuCapacity({ used, aligned, privatePilot }: { used: number | null; ali
 				<div><small>Used</small><b>{cpuText(known ? used : null)}</b></div>
 				<div><small>Idle</small><b>{cpuText(idle)}</b></div>
 			</div>
-			{!known && <p>Awaiting a current host CPU sample.</p>}
-            {aligned?.complete && aligned.host != null && aligned.untracked != null
-              ? <p>Same {aligned.windowSeconds.toFixed(1)} s window (rounded): managed {cpuText(aligned.host - aligned.untracked)} + other host activity {cpuText(aligned.untracked)} ≈ host {cpuText(aligned.host)}.{privatePilot && " Other activity includes the independent pilot; its own sample is not reconciled here."}</p>
-              : known && <p>Managed CPU reconciliation is unavailable for this sample.</p>}
+			<div className="footprint-notes">
+				{!known && <p>Awaiting a current host CPU sample.</p>}
+				{aligned?.complete && aligned.host != null && aligned.untracked != null
+					? <p>Same {aligned.windowSeconds.toFixed(1)} s window (rounded): managed {cpuText(aligned.host - aligned.untracked)} + other host activity {cpuText(aligned.untracked)} ≈ host {cpuText(aligned.host)}.{privatePilot && " Other activity includes the independent pilot; its own sample is not reconciled here."}</p>
+					: known && <p>Managed CPU reconciliation is unavailable for this sample.</p>}
+			</div>
 		</section>
 	);
 }
@@ -132,10 +137,12 @@ function MemoryFootprint({ all, data, pilot }: Workspace) {
     const known = segments.filter(item => measured(item.value));
     const pilotMemory = independent && measured(container?.memory_bytes) ? container.memory_bytes / 2 ** 30 : null;
     return (
-        <section>
-            <div className="row"><h3>Memory in use · host total</h3><b><CompactMetric value={used} unit=" GiB" digits={1} reason="Current host memory sample unavailable"/></b></div>
-            <div className="row metric-scope-detail"><small>Managed process RSS · {known.length}/{all.length} reporting</small><b><CompactMetric value={total} unit=" GiB" digits={1} reason="Complete managed process RSS subtotal unavailable"/></b></div>
-            <div className="stack" role="img" aria-label="Composition of reported managed process RSS only">
+        <section className="footprint-column">
+            <header className="footprint-heading">
+                <div className="row"><h3>Memory in use · host total</h3><b><CompactMetric value={used} unit=" GiB" digits={1} reason="Current host memory sample unavailable"/></b></div>
+                <div className="row metric-scope-detail"><small>Managed process RSS · {known.length}/{all.length} reporting</small><b><CompactMetric value={total} unit=" GiB" digits={1} reason="Complete managed process RSS subtotal unavailable"/></b></div>
+            </header>
+            <div className="stack" role="img" aria-label={total == null ? "Managed process RSS composition unavailable" : total === 0 ? "No measured managed process RSS to partition" : "Composition of reported managed process RSS only"}>
                 {total != null && total > 0 && known.map(({id,role,name,value}) => (
                     <i key={id} data-tip={`${name} · ${fmt(value, " GiB", 1)} RSS`} style={{...tone(role), width: `${(value ?? 0) / total * 100}%`}}/>
                 ))}
@@ -146,8 +153,10 @@ function MemoryFootprint({ all, data, pilot }: Workspace) {
                 ))}
                 {independent && <div style={tone("other")}><small><i className="dot"/>Private pilot · container RAM</small><b><CompactMetric value={pilotMemory} unit=" GiB" digits={1} reason="Independent container sample unavailable"/></b></div>}
             </div>
-            {total == null && <p>Complete managed RSS subtotal unavailable.</p>}
-            <p>Host used RAM = total minus available. RSS can overlap shared pages and exceed host used RAM. Container accounting is separate; exact other-process memory is not collected.</p>
+            <div className="footprint-notes">
+                {total == null && <p>Complete managed RSS subtotal unavailable.</p>}
+                <p>Host used RAM = total minus available. RSS can overlap shared pages and exceed host used RAM. Container accounting is separate; exact other-process memory is not collected.</p>
+            </div>
         </section>
     );
 }
@@ -378,7 +387,7 @@ export function Metrics({ data, all, pilot, scopeLabel }: Workspace) {
 					kind="memory"
 					rows={rows}
 					{...{ windowLabel, ramGiB }}
-					color="lobby"
+					color="memory"
 				/>
 				<Trend
 					kind={network}

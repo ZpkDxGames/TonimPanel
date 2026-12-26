@@ -32,11 +32,14 @@ import { PromptProvider } from './UI';
 import { Operations } from './Operations';
 import { Tools } from './Tools';
 import { Overview } from './Overview';
-import { Fleet, Detail } from './Fleet';
+import { Fleet, Detail, type FleetViewState } from './Fleet';
 import { PilotDetail } from './Pilot';
 import { Metrics } from './Metrics';
 import { Activity } from './Activity';
 import { Chat } from './Chat';
+import { InitialWorkspaceSkeleton, SkeletonRows, WorkspaceSkeleton } from './Skeleton';
+import { RoutePositions } from './view-continuity';
+import { applyAccentScheme } from './color-scheme';
 import './styles/chat.css';
 import './styles/tokens.css';
 import './styles/shell.css';
@@ -44,6 +47,7 @@ import './styles/components.css';
 import './styles/pages.css';
 import './styles/graph-menu.css';
 import './styles/overlays.css';
+import './styles/foundation.css';
 
 function Navigation({ page }: { page: string }) {
   const index = destinations.findIndex(([id]) => page === id);
@@ -100,6 +104,8 @@ function App({preview}:{preview?:DemoSource}) {
   const [demoData, tick] = useState(() => preview ? loadOptions(preview.initial) : null),
     [series, change] = useState<Series>('cpu'),
     [range, resize] = useState(60);
+  const [fleetView, setFleetView] = useState<FleetViewState>({ filter: 'all' });
+  const [positions] = useState(() => new RoutePositions());
   const main = useRef<HTMLElement>(null);
   const previousHash = useRef(hash);
   const currentHash=useRef(hash);
@@ -107,9 +113,9 @@ function App({preview}:{preview?:DemoSource}) {
   useLayoutEffect(() => {
     if (hash === previousHash.current) return;
     previousHash.current = hash;
-    scrollTo(0, 0);
+    scrollTo(0, positions.position(hash));
     main.current?.focus({ preventScroll: true });
-  }, [hash]);
+  }, [hash, positions]);
   const [page='', id='', tab=''] = hash.slice(1).split('/');
   const live=useLiveWorkspace({instanceId:page==='server'?id:undefined,enabled:!demo,cadence:prefs.cadence});
   const pilot = usePilotFeed(!demo && !!live.owner, prefs.cadence === 'paused');
@@ -132,10 +138,24 @@ function App({preview}:{preview?:DemoSource}) {
       treatment: prefs.treatment,
       motion: prefs.motion === 'reduce' ? 'off' : 'on',
     });
+    applyAccentScheme(document.documentElement, prefs.accentColor);
     save(prefsKey, prefs);
   }, [theme, prefs]);
   useEffect(() => {
+    const priorRestoration = window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
     const media = () => setSystem(light.matches);
+    // A native fragment navigation may move the document before hashchange.
+    // Record scroll while the old route is still active, not after the hash changes.
+    const rememberPosition = () => {
+      if (window.location.hash === currentHash.current ||
+          (window.location.hash === '#history' && currentHash.current === '#overview')) {
+        positions.remember(currentHash.current, window.scrollY);
+      }
+    };
+    const beforeLink = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('a[href^="#"]')) rememberPosition();
+    };
     const update = () => {
       const next=readWorkspaceRoute();
       if(next===currentHash.current)return;
@@ -145,12 +165,19 @@ function App({preview}:{preview?:DemoSource}) {
     light.addEventListener('change', media);
     window.addEventListener('hashchange', update);
     window.addEventListener('popstate', update);
+    window.addEventListener('scroll', rememberPosition, { passive: true });
+    document.addEventListener('pointerdown', beforeLink, true);
+    document.addEventListener('click', beforeLink, true);
     return () => {
       light.removeEventListener('change', media);
       window.removeEventListener('hashchange', update);
       window.removeEventListener('popstate', update);
+      window.removeEventListener('scroll', rememberPosition);
+      document.removeEventListener('pointerdown', beforeLink, true);
+      document.removeEventListener('click', beforeLink, true);
+      window.history.scrollRestoration = priorRestoration;
     };
-  }, []);
+  }, [positions]);
   useEffect(() => {
     if (!preview || out || prefs.cadence === 'paused') return;
     const timer = setInterval(() => {
@@ -158,6 +185,12 @@ function App({preview}:{preview?:DemoSource}) {
     }, interval[prefs.cadence]);
     return () => clearInterval(timer);
   }, [prefs.cadence, out, preview]);
+  useEffect(() => {
+    if (out || (!demo && live.phase === 'signed-out')) {
+      positions.clear();
+      setFleetView({ filter: 'all' });
+    }
+  }, [demo, live.phase, out, positions]);
   function session(value: boolean) {
     save(sessionKey, value, true);
     if (value)
@@ -187,7 +220,7 @@ function App({preview}:{preview?:DemoSource}) {
       </main>
     );
   if(!demo&&live.phase==='signed-out')return <LiveLogin login={live.login}/>;
-  if(!demo&&(!live.owner||!data))return <main><section className="panel signed" aria-busy={live.phase==='checking'||live.phase==='connecting'}><h1>TonimPanel</h1><p role={live.error?'alert':'status'}>{live.error??'Connecting to the TonimPanel daemon…'}</p>{live.error&&<button type="button" className="primary" onClick={live.retry}>Retry connection</button>}</section></main>;
+  if(!demo&&(!live.owner||!data))return <InitialWorkspaceSkeleton page={page} error={live.error} retry={live.retry}/>;
   if(!data)return null;
   const visible = {
     ...data,
@@ -199,6 +232,9 @@ function App({preview}:{preview?:DemoSource}) {
   const all = readInstances(visible);
   const independentPilot = all.some(s => s.id === 'tonimbedrock') ? null : pilot;
   const workspace = { data: visible, all, pilot, scopeLabel: inventoryScope(all.length, !!independentPilot, !!visible.instanceReadingsStale) };
+  const needsInventory = ['overview','fleet','metrics','server','create'].includes(page);
+  const loadingInventory = !demo && needsInventory && live.initialInventoryPending;
+  const inventoryFailure = !demo && needsInventory ? live.initialInventoryError : null;
   return (
     <Preferences.Provider value={prefs}>
       <ToastProvider>
@@ -240,14 +276,16 @@ function App({preview}:{preview?:DemoSource}) {
               </header>
               <div className="frame">
                 <main id="content" tabIndex={-1} ref={main}>
-                  {!demo&&(live.phase!=='connected'||visible.instanceReadingsStale)&&<output className="panel" style={{padding:'12px',marginBottom:'12px',display:'block'}}>{live.error??(live.phase==='connecting'?'Connecting to the daemon…':live.phase==='connected'?'Managed instance readings are unavailable or stale. Power controls are disabled.':'Live connection interrupted. Showing only the last reported readings.')} {live.reconnectAttempt > 0 && <>Attempt {live.reconnectAttempt}. </>}{visible.hostData?.rows.at(-1) && <>Last sample: {new Date(visible.hostData.rows.at(-1)!.at).toLocaleTimeString()}. </>}<button type="button" className="button" onClick={live.retry}>Retry connection</button></output>}
+                  {!demo&&!loadingInventory&&!inventoryFailure&&(live.phase!=='connected'||visible.instanceReadingsStale)&&<output className="panel" style={{padding:'12px',marginBottom:'12px',display:'block'}}>{live.error??(live.phase==='connecting'?'Connecting to the daemon…':live.phase==='connected'?'Managed instance readings are unavailable or stale. Power controls are disabled.':'Live connection interrupted. Showing only the last reported readings.')} {live.reconnectAttempt > 0 && <>Attempt {live.reconnectAttempt}. </>}{visible.hostData?.rows.at(-1) && <>Last sample: {new Date(visible.hostData.rows.at(-1)!.at).toLocaleTimeString()}. </>}<button type="button" className="button" onClick={live.retry}>Retry connection</button></output>}
                   <div key={page + id} className="route">
-                    {page === 'bedrock' && data.authoritative ? (
+                    {loadingInventory || inventoryFailure ? (
+                      <WorkspaceSkeleton page={page} label="Loading instance inventory…" error={inventoryFailure} retry={live.retry}/>
+                    ) : page === 'bedrock' && data.authoritative ? (
                       <PilotDetail consoleView={id === 'console'} />
                     ) : page === 'server' ? (
                       <Detail key={id} {...workspace} id={id} tab={tab} />
                     ) : page === 'fleet' ? (
-                      <Fleet {...workspace} />
+                      <Fleet {...workspace} view={fleetView} onViewChange={setFleetView}/>
                     ) : page === 'metrics' ? (
                       <Metrics {...workspace} />
                     ) : page === 'activity' ? (
@@ -255,9 +293,9 @@ function App({preview}:{preview?:DemoSource}) {
                     ) : page === 'chat' ? (
                       <Chat enabled={!demo} writeReady={live.writeReady} scopeLabel={workspace.scopeLabel} privatePilot={!!independentPilot} />
                     ) : page === 'preferences' ? (
-                      demo ? <p>This preview has no signed-in sessions.</p> : <Suspense fallback={<output className="panel">Loading sessions…</output>}><OwnerSessions /></Suspense>
+                      demo ? <p>This preview has no signed-in sessions.</p> : <Suspense fallback={<section className="panel"><SkeletonRows label="Loading sessions…"/></section>}><OwnerSessions /></Suspense>
                     ) : page === 'create' ? (
-                      demo ? <p>Creating instances is available only on a connected TonimPanel.</p> : <Suspense fallback={<output className="panel">Loading instance setup…</output>}><CreateInstance /></Suspense>
+                      demo ? <p>Creating instances is available only on a connected TonimPanel.</p> : <Suspense fallback={<section className="panel"><SkeletonRows label="Loading instance setup…"/></section>}><CreateInstance /></Suspense>
                     ) : (
                       <Overview {...workspace} {...{ range, resize, series, change }} changeDensity={density => patch({density})} />
                     )}

@@ -252,3 +252,23 @@ commits are synchronous and retain only a short incoming animation with reduced
 motion respected, avoiding screenshot crossfades and stale content ghosting.
 V8 remains review-only; the running V7 release and independent Bedrock pilot
 are outside this slice.
+
+## ADR-022 — V9.1 design foundation and continuity
+
+**Status:** Accepted by the owner 2026-12-26 for isolated development and
+review. Production remains V8.5 until the consolidated release.
+
+Extend the existing shared CSS tokens and non-sensitive browser preferences
+with validated per-mode contrast-adjusted accent colors and the existing
+graph-color store. Health/status/disk interpretation and instance identity
+are not user-editable; host RAM defaults to the shared green memory role.
+Align CPU and RSS composition tracks via shared row geometry, preserving
+the different measurement bases. First loads use passive route-shaped
+skeletons; retain stale acquired readings and explicit local errors on
+subsequent updates. Navigation retains bounded in-memory route positions
+and Fleet view selection until sign-out; unseen routes begin at the top.
+No daemon, schema, contracts, authentication, Bedrock or runtime change.
+
+The proposed V9.3 optional LuckPerms integration is documented in
+[the V9 roadmap](docs/V9_DESIGN_AND_PLAYER_ROADMAP.md). It is a proposal,
+not an exception enabling changes to the existing telemetry adapter.
