@@ -134,7 +134,7 @@ All V8 slices use scoped branches and require AGENTS verification gates, SKILL �
 
 ## V8.5 — Consolidated release candidate
 
-**Status:** `[ ] Release candidate under verification`. Preserve all four verified slices and the deployed V7 functionality. Version the authenticated shell health response, consolidate documentation and verify the exact static ARM64 artifact. No additional privileges, service/instance configuration, schema changes or runtime upgrades. Native target-host smoke, owner review/approval, occupancy check, protected rollback and controlled activation are separate release gates. See [V8.5 release checklist](docs/V8_5_RELEASE.md).
+**Status:** `[x] Deployed` (superseded by the next release only after controlled activation). Preserve all four verified slices and the deployed V7 functionality. Version the authenticated shell health response, consolidate documentation and verify the exact static ARM64 artifact. No additional privileges, service/instance configuration, schema changes or runtime upgrades. Native target-host smoke, owner review/approval, occupancy check, protected rollback and controlled activation are separate release gates. See [V8.5 release checklist](docs/V8_5_RELEASE.md).
 
 ## V9 — Adaptive operations workspace
 
@@ -177,3 +177,12 @@ UUID handoff to Players. Resource modes and task scope use only available
 telemetry, and the process view remains read-only. Preserve session-only view
 state, keyboard/touch interaction, mobile composer/dock and task virtualization.
 Verify V9.3 access safeguards and full inherited browser/CI gates before review.
+
+
+## V9.5 — Consolidated release candidate
+
+**Status:** `[ ] Under release verification`. Consolidate V9.1–V9.4 and report
+9.5.0 in authenticated shell health. The default installation retains
+existing behavior and both optional access capabilities are disabled. Exact
+candidate CI, native ARM64 smoke, provider acceptance, and owner-approved
+maintenance are distinct gates; see [V9.5 release checklist](docs/V9_5_RELEASE.md).
