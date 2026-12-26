@@ -132,6 +132,7 @@ export const eventTarget = (id: string) => (id === 'vps' ? '#metrics' : '#server
 export const destinations = [
   ['overview', 'Overview', 'home'],
   ['fleet', 'Fleet', 'server'],
+  ['players', 'Players', 'users'],
   ['metrics', 'Metrics', 'chart'],
   ['activity', 'Activity', 'activity'],
   ['chat', 'Chat', 'chat'],

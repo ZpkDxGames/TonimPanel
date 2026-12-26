@@ -1,4 +1,4 @@
-import { QueryClient, useQuery } from '@tanstack/react-query';
+import { QueryClient, queryOptions, useQueries, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { request, RequestError } from '../api/request';
@@ -13,6 +13,8 @@ import type { Prefs } from './model';
 import { consoleModels, hostPressureEvent, hostRows, liveSnapshot, pressureKeys, tickMeasurement, tickPressureLimits } from './live-adapters';
 import { pressure as pressureEvaluator, type Level } from '../stores/pressure';
 import type { Frame, Instance } from './live-adapters';
+import { BoundedReads } from './bounded-reads';
+import { rosterGeneration, validRosterId } from './player-directory';
 
 type Phase = 'checking' | 'signed-out' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 type Power = z.infer<typeof ApiInstanceActionRequest>['action'];
@@ -76,6 +78,48 @@ function clearSession() {
   liveClient.setQueryData(sessionKey, null);
   void liveClient.cancelQueries({ queryKey: scope });
   liveClient.removeQueries({ queryKey: scope });
+}
+
+
+// One owner-scoped native roster cache for instance pages, Chat and Players.
+// Limit simultaneous reads and cancel queued requests if their route unmounts.
+const playerReads = new BoundedReads(4);
+async function ownerPlayerRead<T>(schema: z.ZodType<T>, id: string, suffix: string, signal: AbortSignal): Promise<T> {
+  const bounded = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+  try {
+    return await playerReads.run(bounded, () => api(schema, instancePath(id,suffix),{signal:bounded}));
+  } catch (error) {
+    if (sessionError(error) && !signal.aborted) clearSession();
+    throw error;
+  }
+}
+function playerPolling(poll: boolean) {
+  return (query: {state:{error:unknown}}) => {
+    const error=query.state.error;
+    return poll && !(error instanceof RequestError && (error.status===401||error.status===403)) ? 5_000 : false;
+  };
+}
+function rosterOptions(id: string | undefined, enabled: boolean, poll = true, generation = 'unknown') {
+  return queryOptions({
+    queryKey:[...scope,'players',id,generation],
+    queryFn:({signal})=>ownerPlayerRead(Roster,id??'','/players',signal),
+    enabled:enabled&&!!id&&validRosterId.test(id),staleTime:3_000,gcTime:60_000,
+    retry:false,refetchInterval:playerPolling(poll),refetchIntervalInBackground:false,
+  });
+}
+function runtimeDetailOptions(id: string | undefined, enabled: boolean, poll = true, generation = 'unknown') {
+  return queryOptions({
+    queryKey:[...scope,'instance-runtime-details',id,generation],
+    queryFn:({signal})=>ownerPlayerRead(InstanceWorldRuntime,id??'','/runtime-details',signal),
+    enabled:enabled&&!!id&&validRosterId.test(id),staleTime:3_000,gcTime:60_000,
+    retry:false,refetchInterval:playerPolling(poll),refetchIntervalInBackground:false,
+  });
+}
+export function useRosterQueries(targets: readonly {id:string;enabled:boolean;generation?:string}[], poll = true) {
+  return useQueries({queries:targets.map(target=>rosterOptions(target.id,target.enabled,poll,target.generation))},liveClient);
+}
+export function usePlayerRuntimeDetail(id: string | undefined, enabled: boolean, poll = true, generation = 'unknown') {
+  return useQuery(runtimeDetailOptions(id,enabled,poll,generation),liveClient);
 }
 
 // Use the same owner-scoped cache as the rest of the live workspace. A task
@@ -281,17 +325,8 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
     enabled:signedIn,refetchInterval:30_000,staleTime:15_000,
   },liveClient);
   const realInstance = instancesQuery.data?.find((entry) => entry.id === rawId);
-  const rosterQuery = useQuery({
-    queryKey: [...scope, 'players', rawId],
-    queryFn: ({ signal }) => api(Roster, instancePath(rawId ?? '', '/players'), { signal }),
-    enabled: signedIn && !!rawId && realInstance?.edition === "java", refetchInterval: 5_000, staleTime: 3_000,
-  }, liveClient);
-  const worldRuntimeQuery=useQuery({
-    queryKey:[...scope,'instance-runtime-details',rawId],
-    queryFn:({signal})=>api(InstanceWorldRuntime,instancePath(rawId??'','/runtime-details'),{signal}),
-    enabled:signedIn&&!!rawId&&realInstance?.software.toLowerCase()==='paper',
-    refetchInterval:5_000,staleTime:3_000,
-  },liveClient);
+  const rosterQuery = useQuery(rosterOptions(rawId,signedIn&&realInstance?.edition==='java',cadence!=='paused',rosterGeneration(realInstance)),liveClient);
+  const worldRuntimeQuery = useQuery(runtimeDetailOptions(rawId,signedIn&&realInstance?.software.toLowerCase()==='paper',cadence!=='paused',rosterGeneration(realInstance)),liveClient);
   const inventoryQuery = useQuery({
     queryKey: [...scope, 'backups', rawId],
     queryFn: ({ signal }) => api(V6Backups, instancePath(rawId ?? '', '/backups?view=v6'), { signal }),

@@ -1,6 +1,6 @@
 # TonimPanel V9 — adaptive operations workspace
 
-**Status:** V9.1 development approved 2026-12-26; subsequent slices staged for review. All work is isolated from production until the consolidated release independently passes its deployment gate.
+**Status:** V9.1 candidate verified; V9.2 read-only Players development approved 2026-12-26. Subsequent slices staged for review. All work is isolated from production until the consolidated release independently passes its deployment gate.
 
 ## Design intent
 
@@ -27,7 +27,7 @@ V9 is a coherent operator workspace, not a replacement of TonimPanel's identity 
 
 Introduce the `#players` route and all existing navigation modes, including compact/mobile layouts. Reuse the native per-instance management contract (/api/instances/{id}/players) and the same-origin player skin rendering currently used by Chat and instance player pages. Consolidate shared query/cache logic, bound concurrency and poll only visible/needed routes.
 
-Show online players (unique Java identity) grouped/filtered by backend, observed count with coverage/freshness, player heads, current server, and inspector detail if authoritative reporting (e.g., UUID, ping, world, rank support). Do not infer exact presence/location from proxy advertised count or invent Bedrock telemetry. A player in a server transition may appear twice; deduplicate identity and expose ambiguity instead of inventing a location. Existing per-instance /players remains canonical for legacy links. No new player writes in this slice.
+Show online players (unique Java identity) grouped/filtered by backend, observed count with coverage/freshness, player heads, current server, and inspector detail if authoritative reporting (e.g., UUID, ping, world, rank support). Do not infer exact presence/location from proxy advertised count or invent Bedrock telemetry. A player in a server transition may appear twice; deduplicate identity and expose ambiguity instead of inventing a location. Existing per-instance /players remains canonical for legacy links. The first implementation includes a separate Access records view for native backend allowlist/operator/ban entries; it does not claim those entries control Velocity admission. The context menu supports Info, copy UUID/nickname, and a link to the existing instance Players screen. No new player writes in this slice.
 
 ## V9.3 — proposed optional Towny permissions and network access
 

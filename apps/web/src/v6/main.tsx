@@ -37,6 +37,7 @@ import { PilotDetail } from './Pilot';
 import { Metrics } from './Metrics';
 import { Activity } from './Activity';
 import { Chat } from './Chat';
+import { Players, defaultPlayersView, type PlayersViewState } from './Players';
 import { InitialWorkspaceSkeleton, SkeletonRows, WorkspaceSkeleton } from './Skeleton';
 import { RoutePositions } from './view-continuity';
 import { applyAccentScheme } from './color-scheme';
@@ -48,6 +49,7 @@ import './styles/pages.css';
 import './styles/graph-menu.css';
 import './styles/overlays.css';
 import './styles/foundation.css';
+import './styles/players.css';
 
 function Navigation({ page }: { page: string }) {
   const index = destinations.findIndex(([id]) => page === id);
@@ -55,6 +57,7 @@ function Navigation({ page }: { page: string }) {
     <nav
       aria-label="Workspace"
       className="tabs"
+      style={{'--nav-count':destinations.length} as React.CSSProperties}
       onKeyDown={(e) => {
         const links = e.currentTarget.querySelectorAll('a'),
           i = Array.from(links).indexOf(e.target as HTMLAnchorElement);
@@ -105,6 +108,7 @@ function App({preview}:{preview?:DemoSource}) {
     [series, change] = useState<Series>('cpu'),
     [range, resize] = useState(60);
   const [fleetView, setFleetView] = useState<FleetViewState>({ filter: 'all' });
+  const [playersView,setPlayersView] = useState<PlayersViewState>({...defaultPlayersView});
   const [positions] = useState(() => new RoutePositions());
   const main = useRef<HTMLElement>(null);
   const previousHash = useRef(hash);
@@ -189,6 +193,7 @@ function App({preview}:{preview?:DemoSource}) {
     if (out || (!demo && live.phase === 'signed-out')) {
       positions.clear();
       setFleetView({ filter: 'all' });
+      setPlayersView({...defaultPlayersView});
     }
   }, [demo, live.phase, out, positions]);
   function session(value: boolean) {
@@ -232,8 +237,9 @@ function App({preview}:{preview?:DemoSource}) {
   const all = readInstances(visible);
   const independentPilot = all.some(s => s.id === 'tonimbedrock') ? null : pilot;
   const workspace = { data: visible, all, pilot, scopeLabel: inventoryScope(all.length, !!independentPilot, !!visible.instanceReadingsStale) };
-  const needsInventory = ['overview','fleet','metrics','server','create'].includes(page);
+  const needsInventory = ['overview','fleet','players','metrics','server','create'].includes(page);
   const loadingInventory = !demo && needsInventory && live.initialInventoryPending;
+  const lastHostSample=visible.hostData?.rows.at(-1);
   const inventoryFailure = !demo && needsInventory ? live.initialInventoryError : null;
   return (
     <Preferences.Provider value={prefs}>
@@ -276,7 +282,7 @@ function App({preview}:{preview?:DemoSource}) {
               </header>
               <div className="frame">
                 <main id="content" tabIndex={-1} ref={main}>
-                  {!demo&&!loadingInventory&&!inventoryFailure&&(live.phase!=='connected'||visible.instanceReadingsStale)&&<output className="panel" style={{padding:'12px',marginBottom:'12px',display:'block'}}>{live.error??(live.phase==='connecting'?'Connecting to the daemon…':live.phase==='connected'?'Managed instance readings are unavailable or stale. Power controls are disabled.':'Live connection interrupted. Showing only the last reported readings.')} {live.reconnectAttempt > 0 && <>Attempt {live.reconnectAttempt}. </>}{visible.hostData?.rows.at(-1) && <>Last sample: {new Date(visible.hostData.rows.at(-1)!.at).toLocaleTimeString()}. </>}<button type="button" className="button" onClick={live.retry}>Retry connection</button></output>}
+                  {!demo&&!loadingInventory&&!inventoryFailure&&(live.phase!=='connected'||visible.instanceReadingsStale)&&<output className="panel" style={{padding:'12px',marginBottom:'12px',display:'block'}}>{live.error??(live.phase==='connecting'?'Connecting to the daemon…':live.phase==='connected'?'Managed instance readings are unavailable or stale. Power controls are disabled.':'Live connection interrupted. Showing only the last reported readings.')} {live.reconnectAttempt > 0 && <>Attempt {live.reconnectAttempt}. </>}{lastHostSample && <>Last sample: {new Date(lastHostSample.at).toLocaleTimeString()}. </>}<button type="button" className="button" onClick={live.retry}>Retry connection</button></output>}
                   <div key={page + id} className="route">
                     {loadingInventory || inventoryFailure ? (
                       <WorkspaceSkeleton page={page} label="Loading instance inventory…" error={inventoryFailure} retry={live.retry}/>
@@ -286,12 +292,14 @@ function App({preview}:{preview?:DemoSource}) {
                       <Detail key={id} {...workspace} id={id} tab={tab} />
                     ) : page === 'fleet' ? (
                       <Fleet {...workspace} view={fleetView} onViewChange={setFleetView}/>
+                    ) : page === 'players' ? (
+                      <Players instances={live.live.instances} enabled={!demo} ready={live.writeReady} connecting={live.phase==='connecting'||live.phase==='checking'} privatePilot={!!independentPilot} view={playersView} change={setPlayersView}/>
                     ) : page === 'metrics' ? (
                       <Metrics {...workspace} />
                     ) : page === 'activity' ? (
                       <Activity {...workspace} />
                     ) : page === 'chat' ? (
-                      <Chat enabled={!demo} writeReady={live.writeReady} scopeLabel={workspace.scopeLabel} privatePilot={!!independentPilot} />
+                      <Chat instances={live.live.instances} enabled={!demo} writeReady={live.writeReady} scopeLabel={workspace.scopeLabel} privatePilot={!!independentPilot} />
                     ) : page === 'preferences' ? (
                       demo ? <p>This preview has no signed-in sessions.</p> : <Suspense fallback={<section className="panel"><SkeletonRows label="Loading sessions…"/></section>}><OwnerSessions /></Suspense>
                     ) : page === 'create' ? (
