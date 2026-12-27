@@ -186,3 +186,7 @@ Verify V9.3 access safeguards and full inherited browser/CI gates before review.
 existing behavior and both optional access capabilities are disabled. Exact
 candidate CI, native ARM64 smoke, provider acceptance, and owner-approved
 maintenance are distinct gates; see [V9.5 release checklist](docs/V9_5_RELEASE.md).
+
+## V10.1 — operational studio (private candidate)
+
+Overview detects sustained, observed pressure; Metrics accesses five existing archive windows; notification stage grouping retains raw evidence. [Review, QA and release gates](docs/V10.1-REVIEW.md). No deployment or public release has been performed.

@@ -50,6 +50,7 @@ import './styles/graph-menu.css';
 import './styles/overlays.css';
 import './styles/foundation.css';
 import './styles/players.css';
+import './styles/studio.css';
 
 function Navigation({ page }: { page: string }) {
   const index = destinations.findIndex(([id]) => page === id);

@@ -11,6 +11,7 @@ const timestamp = z
 
 export const ApiAuditEvent = z
 	.object({
+        operation_id: z.number().int().positive().safe().optional(),
 		id: z.number().int().nonnegative().safe(),
 		timestamp: timestamp,
 		instance_id: z.string(),

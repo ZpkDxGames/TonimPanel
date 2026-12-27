@@ -56,6 +56,8 @@ export const categories = [
   'Operations',
 ] as const;
 export type Event = {
+  acceptance?: string;
+  operation?: {id:number; action:string; stage:'requested'|'success'|'failure'};
   actor?: string;
   category: (typeof categories)[number];
   urgency: 'Low' | 'Medium' | 'High';
@@ -98,6 +100,8 @@ export type Backup = {
 };
 export type Snapshot = {
   authoritative?: true;
+  incidents?: readonly import('./incidents').Incident[];
+  observedSignals?: readonly string[];
   instanceReadingsStale?: boolean;
   hostData?: {
     rows: HostRow[];

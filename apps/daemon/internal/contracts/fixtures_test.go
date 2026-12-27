@@ -115,6 +115,45 @@ func TestInvalidSummary(t *testing.T) {
 	}
 }
 
+func TestOptionalAuditCorrelation(t *testing.T) {
+	data, err := os.ReadFile("../../../../contracts/fixtures/api_audit_event.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]interface{}
+	if err := json.Unmarshal(data, &fields); err != nil {
+		t.Fatal(err)
+	}
+	decode := func(wantValid bool) {
+		t.Helper()
+		b, e := json.Marshal(fields)
+		if e != nil {
+			t.Fatal(e)
+		}
+		var event ApiAuditEvent
+		if e = Decode(b, &event); (e == nil) != wantValid {
+			t.Fatalf("unexpected audit validation for %s: %v", b, e)
+		}
+	}
+	decode(true)
+	delete(fields, "operation_id")
+	decode(true)
+	fields["unexpected"] = 1
+	decode(false)
+	delete(fields, "unexpected")
+	for _, invalid := range []interface{}{nil, 0, -1, 1.5, "88", true, []int{88}, int64(9007199254740992)} {
+		fields["operation_id"] = invalid
+		decode(false)
+	}
+	fields["operation_id"] = 88
+	decode(true)
+	fields["unexpected"] = 1
+	decode(false)
+	delete(fields, "unexpected")
+	delete(fields, "summary")
+	decode(false)
+}
+
 func BenchmarkHealthContract(b *testing.B) {
 	data, err := os.ReadFile("../../../../contracts/fixtures/api_shell_health.json")
 	if err != nil {

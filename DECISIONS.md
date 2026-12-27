@@ -387,3 +387,7 @@ ambiguous explicit roles, protected identities and unsafe inheritance. The
 existing identity, revision, confirmation, audit and uncertainty rules remain.
 The standalone bridge is versioned 9.5.0. Do not enable it against live player
 data until actual production group/UUID review and separate activation.
+
+## V10.1 candidate: observed state, not inferred completion
+
+Keep browser-session incidents, persistent daemon measurements and immutable audit separate. Exact new power/console correlations use an additive SQLite side table; never reconstruct pre-upgrade relationships from similar strings or timestamps. Use existing time-bucket and marker endpoints on demand, not a parallel telemetry service. The selected window owns its time axis, coverage and units. See [candidate review](docs/V10.1-REVIEW.md).

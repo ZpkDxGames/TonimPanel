@@ -1,5 +1,6 @@
 {
   "id": 89,
+  "operation_id": 88,
   "timestamp": "2026-12-12T16:15:44Z",
   "instance_id": "survival-main",
   "action": "instance.restart",

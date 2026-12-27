@@ -64,6 +64,82 @@ func TestHistory(t *testing.T) {
 		t.Fatal(h, e)
 	}
 }
+
+func TestArchiveRangesAndPersistence(t *testing.T) {
+	dir := t.TempDir()
+	if e := os.Chmod(dir, 0700); e != nil {
+		t.Fatal(e)
+	}
+	db, e := storage.Open(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	s := &Service{DB: db.DB}
+	now := time.Date(2026, 12, 27, 16, 7, 3, 0, time.UTC)
+	for _, seconds := range []int{60, 900, 3600} {
+		step := time.Duration(seconds) * time.Second
+		end := now.Truncate(step)
+		for offset, measured := range map[int]float64{-3: 30, -1: 0, 0: 99} {
+			b := bucket{end.Add(time.Duration(offset) * step), map[string]*stat{
+				"cpu": {sum: 2 * measured, min: measured, max: measured, n: 2},
+				"ram": {sum: 1024, min: 1024, max: 1024, n: 1},
+				"rx":  {sum: 100, min: 100, max: 100, n: 1},
+				"tx":  {sum: 0, min: 0, max: 0, n: 1},
+			}}
+			if e := s.flush(b, seconds); e != nil {
+				t.Fatal(e)
+			}
+		}
+	}
+	for _, marker := range []struct{ at, kind string }{{stamp(now.Add(-8 * 24 * time.Hour)), "crash"}, {stamp(now.Add(-10 * time.Minute)), "restart"}, {stamp(now.Add(-9 * time.Minute)), "crash"}} {
+		if _, e := db.DB.Exec("INSERT INTO telemetry_markers VALUES(?,?,?)", marker.at, marker.kind, "recorded test marker"); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if e = db.DB.Close(); e != nil {
+		t.Fatal(e)
+	}
+	db, e = storage.Open(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.DB.Close()
+	s.DB = db.DB
+	for _, tc := range []struct {
+		key              string
+		buckets, seconds int
+	}{{"15m", 15, 60}, {"1h", 60, 60}, {"6h", 360, 60}, {"24h", 96, 900}, {"7d", 168, 3600}} {
+		t.Run(tc.key, func(t *testing.T) {
+			h, err := s.History(context.Background(), tc.key, now)
+			if err != nil || h.Range != tc.key || h.BucketSeconds != uint64(tc.seconds) || len(h.Points) != tc.buckets {
+				t.Fatalf("bad range %s: %v", tc.key, err)
+			}
+			step := time.Duration(tc.seconds) * time.Second
+			end := now.Truncate(step)
+			for i, p := range h.Points {
+				if p.Timestamp != stamp(end.Add(time.Duration(i-tc.buckets)*step)) {
+					t.Fatal("timestamp drift or partial window included")
+				}
+				if i != tc.buckets-3 && i != tc.buckets-1 {
+					if p.CpuAvgPercent != nil || p.RamUsedAvgBytes != nil || p.NetRxAvgBps != nil || p.NetTxAvgBps != nil {
+						t.Fatal("missing reading converted to a measured value")
+					}
+					continue
+				}
+				want := float64(0)
+				if i == tc.buckets-3 {
+					want = 30
+				}
+				if p.CpuAvgPercent == nil || *p.CpuAvgPercent != want || *p.CpuMinPercent != want || *p.CpuMaxPercent != want || *p.RamUsedAvgBytes != 1024 || *p.NetRxAvgBps != 100 || *p.NetTxAvgBps != 0 {
+					t.Fatal("persisted reading inaccurate")
+				}
+			}
+			if len(h.Markers) != 2 || h.Markers[0].Kind != "restart" || h.Markers[1].Kind != "crash" {
+				t.Fatal("incorrect persisted marker scope")
+			}
+		})
+	}
+}
 func BenchmarkRing(b *testing.B) {
 	var r Ring
 	var v Sample

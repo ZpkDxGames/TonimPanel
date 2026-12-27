@@ -199,11 +199,13 @@ export function auditModel(raw: Audit): Event {
 
   return {
     id: `audit:${raw.id}:${raw.timestamp}`,
+    ...(raw.operation_id ? {operation:{id:raw.operation_id,action:raw.action,stage:raw.outcome}} : {}),
     category: /backup/.test(raw.action) ? 'Backups' : /player/.test(raw.action) ? 'Players' : 'Operations',
     urgency: raw.outcome === 'failure' ? 'High' : 'Low',
-    level: raw.outcome === 'failure' ? 'warn' : raw.outcome === 'success' ? 'good' : 'info',
+    level: raw.outcome === 'failure' ? 'warn' : raw.outcome === 'success' && !/^instance\.(command|start|stop|restart|kill)$/.test(raw.action) ? 'good' : 'info',
     title,
     message: raw.summary,
+    ...(raw.outcome==='success' && /^instance\.(command|start|stop|restart|kill)$/.test(raw.action) ? {acceptance:raw.action==='instance.command'?'Command accepted; in-game execution not verified.':'Request accepted; final runtime state is reported separately.'}:{}),
     at: Date.parse(raw.timestamp),
     serverId: raw.instance_id || 'vps',
   };
@@ -289,6 +291,8 @@ export function liveSnapshot(options: {
   inventory?: BackupInventory | null;
   rollup?: Rollup | null;
   pressure?: Event[];
+  incidents?: Snapshot['incidents'];
+  observedSignals?: Snapshot['observedSignals'];
   runtime?:RuntimeListing|null;
   storage?:StorageListing|null;
   details?:WorldRuntime|null;
@@ -315,6 +319,8 @@ export function liveSnapshot(options: {
   }));
   return {
     authoritative: true,
+    incidents:options.incidents,
+    observedSignals:options.observedSignals,
     instanceReadingsStale: options.instancesStale,
     updatedAt: latest?.at ?? now,
     host: {

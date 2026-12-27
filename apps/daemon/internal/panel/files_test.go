@@ -230,6 +230,14 @@ func TestAuditReads(t *testing.T) {
 	}
 	read("", "cross-site", 403)
 	read("?before=-2", "same-origin", 400)
+	read("?view=unknown", "same-origin", 400)
+	if _, e = s.DB.Exec("INSERT INTO audit_operation_stages VALUES(22,22)"); e != nil {
+		t.Fatal(e)
+	}
+	raw, grouped := read("", "same-origin", 200), read("?view=operations", "same-origin", 200)
+	if raw.Items[0].OperationId != nil || grouped.Items[0].OperationId == nil || *grouped.Items[0].OperationId != 22 || grouped.Items[1].OperationId != nil {
+		t.Fatal("unexpected operation correlation or changed raw view")
+	}
 	a := read("?instance_id=test&action=instance.stop&outcome=requested", "same-origin", 200)
 	b := read("?before=3", "same-origin", 200)
 	if !a.More || len(a.Items) != 20 || a.Items[0].Id != 22 || len(b.Items) != 2 || b.More || len(read("?outcome=success", "same-origin", 200).Items) != 0 {

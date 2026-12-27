@@ -15,7 +15,17 @@ export function notifications(events: Event[], read: string[], removed: string[]
   const seen = new Set(read),
     hidden = new Set(removed);
   const history = [...events].sort((a, b) => b.at - a.at);
-  const inbox = history.filter((e) => !hidden.has(eventId(e)));
+  const grouped=new Map<string,Event>(), inbox:Event[]=[];
+  // Only server-issued correlation IDs can join stages. Older rows and
+  // overlapping operations with the same action are not inferred from time.
+  for(const e of history){
+    const op=e.operation;
+    if(!op){if(!hidden.has(eventId(e)))inbox.push(e);continue;}
+    const key=JSON.stringify([e.serverId,op.action,op.id]);
+    if(grouped.has(key))continue;
+    grouped.set(key,e);
+    if(!hidden.has(eventId(e)))inbox.push(e);
+  }
   const readIds = inbox.map(eventId).filter((id) => seen.has(id));
   return { inbox, history, readIds, unread: inbox.length - readIds.length };
 }

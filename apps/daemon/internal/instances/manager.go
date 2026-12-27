@@ -343,6 +343,31 @@ func (m *Manager) audit(id, action, summary, outcome string) error {
 	_, e := m.db.Exec("INSERT INTO audit_logs(timestamp,instance_id,action,summary,outcome) VALUES(?,?,?,?,?)", time.Now().UTC().Format(time.RFC3339Nano), id, action, summary, outcome)
 	return e
 }
+
+// operationStage correlates only rows written for this invocation. The request row
+// is durable before its effect, including if the process dies before the outcome.
+func (m *Manager) operationStage(id, action, summary, outcome string, requestID int64) (int64, error) {
+	tx, err := m.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec("INSERT INTO audit_logs(timestamp,instance_id,action,summary,outcome) VALUES(?,?,?,?,?)", time.Now().UTC().Format(time.RFC3339Nano), id, action, summary, outcome)
+	if err != nil {
+		return 0, err
+	}
+	row, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if requestID == 0 {
+		requestID = row
+	}
+	if _, err = tx.Exec("INSERT INTO audit_operation_stages(audit_id,request_id) VALUES(?,?)", row, requestID); err != nil {
+		return 0, err
+	}
+	return requestID, tx.Commit()
+}
 func (m *Manager) Action(id, action string, confirm bool, countdown int) error {
 	return m.ActionConfirmed(id, action, confirm, countdown, nil)
 }
@@ -361,8 +386,9 @@ func (m *Manager) ActionConfirmed(id, action string, confirm bool, countdown int
 	default:
 		return ErrState
 	}
-	if err := m.audit(id, "instance."+action, "Owner requested power action", "requested"); err != nil {
-		return err
+	operation, stageErr := m.operationStage(id, "instance."+action, "Owner requested power action", "requested", 0)
+	if stageErr != nil {
+		return stageErr
 	}
 	var err error
 	switch {
@@ -422,7 +448,8 @@ func (m *Manager) ActionConfirmed(id, action string, confirm bool, countdown int
 	if err != nil {
 		outcome = "failure"
 	}
-	return errors.Join(err, m.audit(id, "instance."+action, "Power request processed", outcome))
+	_, stageErr = m.operationStage(id, "instance."+action, "Power request processed", outcome, operation)
+	return errors.Join(err, stageErr)
 }
 func (m *Manager) Command(id, text string) error {
 	m.mu.Lock()
@@ -431,8 +458,9 @@ func (m *Manager) Command(id, text string) error {
 	if en == nil {
 		return sql.ErrNoRows
 	}
-	if err := m.audit(id, "instance.command", "Console submission (contents redacted)", "requested"); err != nil {
-		return err
+	operation, stageErr := m.operationStage(id, "instance.command", "Console submission (contents redacted)", "requested", 0)
+	if stageErr != nil {
+		return stageErr
 	}
 	var e error
 	cmd := strings.TrimSpace(text)
@@ -447,7 +475,8 @@ func (m *Manager) Command(id, text string) error {
 	if e != nil {
 		outcome = "failure"
 	}
-	return errors.Join(e, m.audit(id, "instance.command", "Console submission (contents redacted)", outcome))
+	_, stageErr = m.operationStage(id, "instance.command", "Console submission (contents redacted)", outcome, operation)
+	return errors.Join(e, stageErr)
 }
 func (m *Manager) cancelStop(en *entry) {
 	if en.stop != nil {

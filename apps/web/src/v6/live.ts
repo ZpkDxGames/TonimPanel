@@ -10,8 +10,8 @@ import { connect, disconnect, getStream, listen, retryNow, subscribeSelection, u
 import type { Event as ActivityEvent, Log } from './fixtures';
 import { interval } from './model';
 import type { Prefs } from './model';
-import { consoleModels, hostPressureEvent, hostRows, liveSnapshot, pressureKeys, tickMeasurement, tickPressureLimits } from './live-adapters';
-import { pressure as pressureEvaluator, type Level } from '../stores/pressure';
+import { consoleModels, hostRows, liveSnapshot } from './live-adapters';
+import {hostReadings,paperReadings,IncidentBook,type Incident} from './incidents';
 import type { Frame, Instance } from './live-adapters';
 import { BoundedReads } from './bounded-reads';
 import { rosterGeneration, validRosterId } from './player-directory';
@@ -30,7 +30,7 @@ const sessionKey = ['v6-session'] as const;
 const scope = ['v6-data'] as const;
 const noFrames: Frame[] = [];
 const noLogs: Log[] = [];
-const noEvents: ActivityEvent[] = [];
+
 const emptyInstances: z.infer<typeof ApiInstanceList>['instances'] = [];
 const emptyAudit: z.infer<typeof AuditPage>['items'] = [];
 
@@ -184,6 +184,23 @@ export function useTaskQuery<T extends { sample_interval_ms: number }>(
 
 const ratio = (cadence: Prefs['cadence']) => interval[cadence];
 
+export type ArchiveRange = '15m'|'1h'|'6h'|'24h'|'7d';
+export function useArchive(range:ArchiveRange, enabled:boolean) {
+  return useQuery({queryKey:[...scope,'metrics-archive',range],enabled,staleTime:60_000,gcTime:60_000,
+    retry:false,refetchOnWindowFocus:false,refetchOnReconnect:false,
+    queryFn:async({signal})=>{
+      try {
+        const h=await api(ApiTelemetryHistory,'/api/vps/telemetry/history?range='+range,{signal:AbortSignal.any([signal,AbortSignal.timeout(10_000)])});
+        const span={ '15m':900,'1h':3600,'6h':21600,'24h':86400,'7d':604800}[range];
+        const step={ '15m':60,'1h':60,'6h':60,'24h':900,'7d':3600}[range];
+        if(h.range!==range || h.bucket_seconds!==step || h.points.length!==span/step ||
+          h.points.some((p,i)=>i>0 && Date.parse(p.timestamp)-Date.parse(h.points[i-1]?.timestamp??'')!==step*1000))
+          throw new Error('Unexpected archive window');
+        return h;
+      }catch(e){if(sessionError(e)&&!signal.aborted)clearSession();throw e;}
+    }},liveClient);
+}
+
 function useFrameHistory(enabled: boolean, cadence: Prefs['cadence']) {
   const ref = useRef<Frame[]>(noFrames);
   const [visible, show] = useState<Frame[]>(noFrames);
@@ -215,64 +232,19 @@ function useFrameHistory(enabled: boolean, cadence: Prefs['cadence']) {
   return enabled ? visible : noFrames;
 }
 
-function usePressureEvents(enabled: boolean) {
-  const [events, update] = useState<ActivityEvent[]>(noEvents);
-  useEffect(() => {
-    if (!enabled) {
-      update(noEvents);
-      return;
-    }
-    const previous: Partial<Record<(typeof pressureKeys)[number], Level>> = {};
-    return subscribeSelection((stream) => `${stream.cpu}:${stream.ram}:${stream.disk}:${stream.stale}`, () => {
-      const stream = getStream();
-      if (!stream.sample || stream.stale) return;
-      const frame = stream.sample;
-      const changes = pressureKeys.flatMap((key) => {
-        if (previous[key] === stream[key]) return [];
-        previous[key] = stream[key];
-        const event = hostPressureEvent(frame, key, stream[key]);
-        return event ? [event] : [];
-      });
-      if (changes.length) update((history) => [...history, ...changes].slice(-60));
-    });
-  }, [enabled]);
-  return enabled ? events : noEvents;
-}
-
-function useTickEvents(enabled: boolean, instances: Instance[], at: number) {
-  const trackers = useRef(new Map<string, { read: ReturnType<typeof pressureEvaluator>; previous: Level }>());
-  const [events, update] = useState<ActivityEvent[]>(noEvents);
-  useEffect(() => {
-    if (!enabled) {
-      trackers.current.clear();
-      update(noEvents);
-      return;
-    }
-    if (!at) return;
-    const changes: ActivityEvent[] = [];
-    for (const s of instances) {
-      const measured = tickMeasurement(s);
-      let tracker = trackers.current.get(s.id);
-      if (!tracker) {
-        tracker = { previous: 'Unavailable', read: pressureEvaluator(tickPressureLimits.warning, tickPressureLimits.critical) };
-        trackers.current.set(s.id, tracker);
-      }
-      const level = tracker.read(measured?.deficit ?? null, at);
-      if (tracker.previous !== level && measured && (level === 'Warning' || level === 'Critical')) {
-        changes.push({
-          id: `tps:${s.id}:${at}:${level}`, serverId: s.id, category: 'Performance',
-          urgency: level === 'Critical' ? 'High' : 'Medium', level: 'warn', title: 'TPS below target',
-          message: `${s.name} reported ${measured.tps.toFixed(1)} TPS against a ${measured.target.toFixed(1)} target in this session.`, at,
-        });
-      }
-      tracker.previous = level;
-    }
-    for (const id of trackers.current.keys()) {
-      if (!instances.some((instance) => instance.id === id)) trackers.current.delete(id);
-    }
-    if (changes.length) update((history) => [...history, ...changes].slice(-60));
-  }, [enabled, instances, at]);
-  return enabled ? events : noEvents;
+function useIncidents(enabled:boolean, frame:Frame|null, instances:Instance[], at:number, staleInstances:boolean, staleHost:boolean){
+ const [book]=useState(()=>({current:new IncidentBook()}));
+ const [result,set]=useState<{events:ActivityEvent[]; current:Incident[]; ready:string[]}>({events:[],current:[],ready:[]});
+ useEffect(()=>{
+   const b=book.current;
+   if(!enabled){book.current=new IncidentBook();set({events:[],current:[],ready:[]});return;}
+   const host=frame?hostReadings(frame):[], games=paperReadings(instances,at);
+   if(staleHost)b.interrupt(true);else b.read(host);
+    if(staleInstances)b.interrupt(false);
+   if(!staleInstances && at>0){b.read(games);b.retain(new Set(['vps:cpu','vps:ram','vps:disk',...games.map(r=>r.key)]));}
+   set({events:b.events,current:b.current,ready:b.readyKeys});
+ },[book,enabled,frame,instances,at,staleInstances,staleHost]);
+ return result;
 }
 
 function useConsole(enabled: boolean, instanceId: string | undefined) {
@@ -359,7 +331,7 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
   }, liveClient);
   const auditQuery = useQuery({
     queryKey: [...scope, 'audit'],
-    queryFn: async ({ signal }) => (await api(AuditPage, '/api/audit', { signal })).items,
+    queryFn: async ({ signal }) => (await api(AuditPage, '/api/audit?view=operations', { signal })).items,
     enabled: signedIn, refetchInterval: 10_000, staleTime: 5_000,
   }, liveClient);
   const historyQuery = useQuery({
@@ -376,7 +348,7 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
   }, [expired]);
 
   const frames = useFrameHistory(authorized, cadence);
-  const hostPressure = usePressureEvents(authorized);
+
   const consoleState = useConsole(authorized, rawId);
   useEffect(() => {
     if (authorized) {
@@ -409,8 +381,6 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
   const reconnectAttempt = useStream((stream) => stream.attempt);
   const frame = frames.at(-1) ?? null;
   const instances = authorized ? instancesQuery.data ?? emptyInstances : emptyInstances;
-  const tickEvents = useTickEvents(authorized, instances, instancesQuery.dataUpdatedAt);
-  const pressure = useMemo(() => [...hostPressure, ...tickEvents], [hostPressure, tickEvents]);
   const audit = authorized ? auditQuery.data ?? emptyAudit : emptyAudit;
   const roster = authorized && !rosterQuery.isError ? rosterQuery.data ?? null : null;
   const runtime=authorized&&!runtimeQuery.isError ? runtimeQuery.data??null : null;
@@ -420,10 +390,11 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
   const rollup = authorized ? historyQuery.data ?? null : null;
   const rows = useMemo(() => hostRows(frames, rollup), [frames, rollup]);
   const instanceReadingsStale = !instancesQuery.isSuccess || instancesQuery.isRefetchError || Date.now() - instancesQuery.dataUpdatedAt >= 9000;
+  const {events:pressure,current:incidents,ready:observedSignals}=useIncidents(authorized,frame,instances,instancesQuery.dataUpdatedAt,instanceReadingsStale||cadence==='paused',stale||cadence==='paused');
   const snapshot = useMemo(() => liveSnapshot({
-    frame, history: rows, instances, audit, roster, inventory, rollup, pressure, runtime, storage, details, instanceId: rawId,
+    frame, history: rows, instances, audit, roster, inventory, rollup, pressure, incidents, observedSignals, runtime, storage, details, instanceId: rawId,
     logs: consoleState?.logs ?? noLogs, now: Date.now(), stale, instancesStale: instanceReadingsStale,
-  }), [frame, rows, instances, audit, roster, inventory, rollup, pressure, runtime, storage, details, rawId, consoleState, stale, instanceReadingsStale]);
+  }), [frame, rows, instances, audit, roster, inventory, rollup, pressure, incidents, observedSignals, runtime, storage, details, rawId, consoleState, stale, instanceReadingsStale]);
 
   const writeReady = authorized && transportPhase === 'connected' && !stale
     && !instanceReadingsStale && instancesQuery.isSuccess && !instancesQuery.isRefetchError;

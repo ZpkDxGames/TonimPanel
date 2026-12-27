@@ -162,12 +162,30 @@ func validate(v interface{}, typ reflect.Type, parent, key string) error {
 	switch typ.Kind() {
 	case reflect.Struct:
 		fields, ok := v.(map[string]interface{})
-		if !ok || len(fields) != typ.NumField() {
+		if !ok {
 			return invalid
 		}
+		// Audit correlation is the sole optional wire field; old events remain valid.
+		allowed := typ.NumField()
 		for i := 0; i < typ.NumField(); i++ {
 			f := typ.Field(i)
 			k := f.Tag.Get("json")
+			if typ == reflect.TypeOf(ApiAuditEvent{}) && k == "operation_id,omitempty" {
+				k = "operation_id"
+				x, exists := fields[k]
+				if !exists {
+					allowed--
+					continue
+				}
+				n, ok := x.(json.Number)
+				if !ok {
+					return invalid
+				}
+				id, err := n.Int64()
+				if err != nil || id <= 0 || id > 9007199254740991 {
+					return invalid
+				}
+			}
 			x, exists := fields[k]
 			if !exists {
 				return invalid
@@ -175,6 +193,9 @@ func validate(v interface{}, typ reflect.Type, parent, key string) error {
 			if err := validate(x, f.Type, typ.Name(), k); err != nil {
 				return err
 			}
+		}
+		if len(fields) != allowed {
+			return invalid
 		}
 	case reflect.Slice:
 		list, ok := v.([]interface{})
