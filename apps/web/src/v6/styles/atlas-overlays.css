@@ -1,0 +1,215 @@
+/* Shared Atlas overlay layer: compact floating chrome, readable matte audit. */
+.context-pop.atlas-context-menu,
+.context-pop.graph-menu,
+.menu.picker-menu {
+	border: 1px solid var(--border-strong);
+	background: color-mix(in srgb, var(--bg-elevated) 92%, var(--glass-surface));
+	border-radius: 12px;
+	box-shadow: var(--float);
+	backdrop-filter: blur(14px);
+	padding: 5px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+}
+.context-pop.atlas-context-menu button {
+	min-height: 34px;
+	padding: 6px 9px;
+	gap: 8px;
+}
+.context-pop.atlas-context-menu hr {
+	border: 0;
+	border-top: 1px solid var(--border-subtle);
+	margin: 5px 4px;
+}
+.context-pop.atlas-context-menu button:focus-visible,
+.picker-menu [data-highlighted] {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+.context-pop.atlas-context-menu button:disabled {
+	opacity: 0.65;
+}
+.menu.picker-menu {
+	max-height: min(400px, var(--radix-dropdown-menu-content-available-height));
+}
+.picker-menu [role="menuitemradio"] {
+	padding: 7px 9px;
+	min-height: 34px;
+}
+.picker-menu [data-state="checked"] {
+	background: color-mix(in srgb, var(--accent) 12%, var(--bg-elevated));
+}
+.hover-tip[role="tooltip"] {
+	line-height: 1.4;
+	padding: 7px 10px;
+	border: 1px solid var(--border-strong);
+	border-radius: 8px;
+	background: var(--bg-elevated);
+	box-shadow: var(--float);
+	overflow: hidden;
+}
+.toast-stack {
+	inset: calc(var(--shell-height) + 16px) 16px auto auto;
+	width: min(380px, calc(100vw - 32px));
+}
+.toast-stack .toast,
+.undo-strip .toast {
+	border: 1px solid var(--border-strong);
+	padding: 11px 12px;
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--bg-elevated) 94%, var(--glass-surface));
+	backdrop-filter: blur(12px);
+}
+.toast-stack .toast > svg,
+.undo-strip .toast > svg {
+	color: var(--tone);
+}
+.toast-stack .toast .square,
+.undo-strip .toast .square {
+	flex: none;
+}
+.toast-stack .toast-progress,
+.undo-strip .toast-progress {
+	height: 2px;
+}
+dialog.glass.atlas-modal {
+	border: 1px solid var(--border-strong);
+	background: var(--bg-elevated);
+	box-shadow: var(--float);
+}
+.atlas-modal .prompt-form {
+	gap: 13px;
+}
+.atlas-modal .prompt-form > p {
+	color: var(--text-secondary);
+	line-height: 1.6;
+}
+.atlas-modal .prompt-form .actions {
+	border-top: 1px solid var(--border-subtle);
+	padding-top: 13px;
+}
+.tv-dialog-notifications.atlas-drawer {
+	background: var(--bg-surface);
+	overflow: hidden;
+}
+.atlas-drawer.tv-dialog-notifications .tv-dialog-body > header {
+	flex: none;
+	padding: 12px 14px;
+	background: color-mix(in srgb, var(--bg-elevated) 95%, var(--glass-surface));
+	border-bottom: 1px solid var(--border-strong);
+}
+.atlas-drawer .tv-inbox-toolbar {
+	flex: none;
+	padding: 11px 12px;
+	gap: 8px;
+	background: var(--bg-surface);
+	border-bottom: 1px solid var(--border-strong);
+	max-height: 58dvh;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.atlas-notification-scope {
+	color: var(--text-secondary);
+	font-size: 11px;
+	line-height: 1.4;
+}
+.atlas-notification-order {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-width: 0;
+}
+.atlas-notification-order .picker {
+	flex: 1;
+	min-width: 0;
+	justify-content: space-between;
+}
+.atlas-notification-order .button[aria-pressed="true"] {
+	background: color-mix(in srgb, var(--accent) 15%, var(--bg-elevated));
+	border-color: var(--accent);
+}
+.atlas-drawer .tv-feed {
+	min-height: 0;
+	background: var(--bg-surface);
+	scrollbar-gutter: stable;
+}
+.atlas-drawer .tv-feed:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+.atlas-drawer .tv-feed article {
+	margin-inline: 0;
+	padding: 10px 12px;
+	border-bottom: 1px solid var(--border-subtle);
+}
+.atlas-drawer .tv-feed article[data-unread="true"] {
+	box-shadow: inset 2px 0 var(--accent);
+}
+.atlas-drawer .tv-feed article > a {
+	min-width: 0;
+}
+.atlas-drawer .tv-feed .tv-event-meta {
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px 7px;
+}
+.atlas-drawer .tv-feed article p {
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+.atlas-drawer .tv-date-group {
+	background: var(--bg-elevated);
+	font-size: 11px;
+	padding: 8px 12px;
+}
+@media (min-width: 768px) and (min-height: 560px) {
+	.tv-dialog-notifications.atlas-drawer {
+		width: min(480px, calc(100vw - 24px));
+	}
+}
+@media (max-width: 640px) {
+	.context-pop.atlas-context-menu button,
+	.picker-menu [role="menuitemradio"] {
+		min-height: 44px;
+	}
+	.toast-stack {
+		inset: auto 12px calc(env(safe-area-inset-bottom) + 75px);
+		width: auto;
+	}
+	.atlas-drawer .tv-inbox-toolbar {
+		max-height: 54dvh;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.toast-stack .toast,
+	.undo-strip .toast,
+	.context-pop.atlas-context-menu,
+	.picker-menu,
+	.hover-tip[role="tooltip"] {
+		animation: none;
+		transition: none;
+	}
+	.toast-stack .toast-progress,
+	.undo-strip .toast-progress {
+		display: none;
+	}
+}
+:root[data-motion="off"]
+	:is(
+		.toast-stack .toast,
+		.undo-strip .toast,
+		.context-pop.atlas-context-menu,
+		.hover-tip[role="tooltip"]
+	) {
+	animation: none;
+	transition: none;
+}
+:root[data-motion="off"] .toast-progress {
+	display: none;
+}
+/* Dialog-local portals must follow their own containing block, not the body. */
+dialog[open] :is(.context-pop, .hover-tip) {
+	position: absolute;
+}
