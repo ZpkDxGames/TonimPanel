@@ -4,8 +4,8 @@
 
 TonimPanel gives one operator a place to watch host and game-server health, supervise instances, work in their consoles, and manage worlds and backups. It targets Ubuntu 24.04 on ARM64, including ARM VPS deployments. The dashboard ships inside the Go daemon: you do not need a separate frontend service or Node.js in production. Shared desktop overlays and dropdowns use the same accessible control system across the workspace.
 
-> **V10.5.0-rc.1 · Private release candidate**
-> The consolidated V10 workspace is staged for review; the last published version remains V9.5.0. It is not a live deployment. [What's new](#whats-new-in-v105) · [Upgrade and rollback gate](docs/V10.5-RELEASE.md) · [Changelog](CHANGELOG.md)
+> **V10.5.0 · Consolidated operational workspace**
+> Stable source promotion, runtime rollout and GitHub release publication are separate gates. [What's new](#whats-new-in-v105) · [Upgrade and rollback gate](docs/V10.5-RELEASE.md) · [Changelog](CHANGELOG.md)
 
 ## What you can do
 
@@ -32,7 +32,7 @@ Paper's optional telemetry adapter adds details such as TPS, MSPT, loaded chunks
 | **V10.2 · Plugin Manager** | Local artifact provenance and explicit runtime evidence; disabled-by-default, read-only, exact compatible provider advisor. |
 | **V10.3 · Recovery & Maintenance** | Registered vault, optional external archive metadata, Drive job evidence, bounded read-only disk inventory and retention preview. |
 | **V10.4 · File Studio & Identity** | Jailed text workspace, bounded syntax/diff, session-only drafts, revision-bound saves and independent exact player evidence. |
-| **V10.5 · Consolidation** | Integrated security, accessibility, performance and regression review, one embedded release candidate artifact and explicit rollout/rollback gates. |
+| **V10.5 · Consolidation** | Integrated security, accessibility, performance and regression review, one embedded versioned artifact and explicit rollout/rollback gates. |
 
 No new production service or privilege is required. The database remains schema version 6 with an additive audit-correlation table. The existing game/server versions and independent Bedrock runtime are unchanged. Optional providers and external catalogue are off unless independently reviewed and configured. File Studio's new revision-required text PUT is intentionally incompatible with a stale V9.5 web client; deploy the embedded SPA and daemon together, and reload before editing. Existing browser GET shapes remain compatible. The unchanged optional LuckPerms bridge retains its separate 9.5.0 version.
 

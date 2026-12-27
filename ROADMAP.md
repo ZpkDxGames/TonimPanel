@@ -205,6 +205,6 @@ Registered world catalogue, external manifest evidence, recorded Drive state, bo
 Jailed Finder-style editor, bounded syntax and diff, session drafts and revision-guarded atomic save/create; separate exact observed live player evidence from backend access records without widening mutations. [Review and rollout gates](docs/V10.4-REVIEW.md), [wire and concurrency policy](docs/FILE-STUDIO-CONTROL.md). No publication/deployment.
 
 
-## V10.5 - consolidated private release candidate
+## V10.5 - consolidated stable source
 
-Consolidate the four stacked V10 slices and address integrated release blockers without new major features. Candidate version 10.5.0-rc.1, one embedded daemon/SPA, exact source and QA. [Release and rollback gates](docs/V10.5-RELEASE.md). Native ARM64 smoke, CI, production readiness and separate deployment approval remain independent gates.
+Consolidate the four stacked V10 slices and address integrated release blockers without new major features. Stable version 10.5.0 promoted from the verified 10.5.0-rc.1 candidate, one embedded daemon/SPA, exact source and QA. [Release and rollback gates](docs/V10.5-RELEASE.md). Native ARM64 smoke, CI, production readiness and separate deployment approval remain independent gates.

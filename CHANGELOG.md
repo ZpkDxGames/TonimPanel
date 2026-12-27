@@ -2,9 +2,9 @@
 
 All entries below describe panel behavior independently of Minecraft runtime builds and optional plugins.
 
-## 10.5.0-rc.1 — private release candidate
+## 10.5.0 — consolidated operational studio
 
-**Status:** staged candidate; not published or deployed. Consolidates four private, stacked development slices.
+Consolidates four stacked development slices. Promoted from the verified 10.5.0-rc.1 review; stable-source CI, production activation and release publication remain separately verified.
 
 ### Added
 - Overview incident lifecycle with observed state, session evidence and raw audit retained; exact operation-stage correlation for new events; five history windows with measured values/gaps/markers.
@@ -19,7 +19,7 @@ All entries below describe panel behavior independently of Minecraft runtime bui
 - New correlation table is additive to SQLite schema 6; immutable legacy audit rows are preserved. No changes to game builds, automatic pruning, live Bedrock runtime, permissions-provider activation or actual Drive upload.
 
 ### Verification and rollout
-See [release candidate gates](docs/V10.5-RELEASE.md) and the private [verification summary](docs/V10.5-VERIFICATION.md). CI, native ARM64 runtime and production rollout are separate gates; publication is not implied.
+See [release and rollback gates](docs/V10.5-RELEASE.md) and [verification summary](docs/V10.5-VERIFICATION.md). CI, native ARM64 runtime and production rollout are separate gates; publication is not implied.
 
 ## 9.5.0 — previous published release
 

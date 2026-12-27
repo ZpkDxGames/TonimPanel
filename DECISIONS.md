@@ -406,6 +406,6 @@ Preserve registered world vault and Drive flows. Separate registered world snaps
 Preserve existing authority and path jail; enforce an expected exact revision or atomic create-if-absent on the existing text PUT. Keep draft until verified readback, never retry automatically, and disclose the last-mile noncooperating SSHFS race. Separate observed UUID/server/freshness from allowlist/operator evidence; nickname collisions may permit exact read-only data but cannot unlock access writes. [Review](docs/V10.4-REVIEW.md) and [file contract](docs/FILE-STUDIO-CONTROL.md).
 
 
-## V10.5 candidate: explicit release gate, not a deployed version
+## V10.5: explicit release gate, not an implied deployed version
 
-Consolidate the stacked features without widening operator authority. Reset owner-session query evidence, bound rendering and stale artifact controls, reject unsupported direct instance routes; keep optional configuration under an operator-only path policy. One immutable embedded V10.5.0-rc.1 candidate, matching V9.5 protected rollback, and native ARM64 gate before promotion. See [release runbook](docs/V10.5-RELEASE.md).
+Consolidate the stacked features without widening operator authority. Reset owner-session query evidence, bound rendering and stale artifact controls, reject unsupported direct instance routes; keep optional configuration under an operator-only path policy. One immutable embedded V10.5.0 stable artifact, matching V9.5 protected rollback, and native ARM64 gate before promotion; V10.5.0-rc.1 evidence remains historical. See [release runbook](docs/V10.5-RELEASE.md).
