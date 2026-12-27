@@ -471,13 +471,6 @@
   background: var(--bg-elevated);
   border-bottom: var(--line);
 }
-.tv-dialog .tv-inspector {
-  flex: 1;
-  border-radius: 0;
-  border: 0;
-  min-height: 0;
-  box-shadow: none;
-}
 .tv-dialog .square {
   width: 40px;
   height: 40px;
@@ -487,13 +480,6 @@
 }
 .tv-dialog .field input {
   font-size: 16px;
-}
-.tv-dialog .tv-inspector > .button {
-  color: var(--link);
-  flex: none;
-}
-.tv-dialog .tv-details {
-  min-height: 0;
 }
 .tv-inbox-toolbar {
   padding: var(--md) var(--gap) 0;
@@ -585,27 +571,6 @@
 .tv-dialog .tv-feed .warn {
   color: var(--warn);
 }
-.tv-dialog .tv-explain {
-  overflow-wrap: anywhere;
-}
-.tv-dialog .tv-inspector .tv-identity > div {
-  min-width: 0;
-}
-.tv-dialog .tv-details dl > div {
-  flex-wrap: wrap;
-  gap: var(--xs);
-  padding-bottom: var(--xs);
-}
-.tv-dialog .tv-details dd {
-  min-width: 0;
-  margin-left: auto;
-}
-.tv-dialog .tv-details summary {
-  padding: var(--md) var(--xs);
-}
-.tv-dialog .tv-details :is(summary, svg):focus-visible {
-  outline-offset: -2px;
-}
 :is(.task-view, .tv-dialog) :is(button, a, input, select, summary, svg):focus-visible {
   outline: 2px solid var(--link);
   outline-offset: 2px;
@@ -665,8 +630,7 @@
   .tv-dialog-body {
     overflow: auto;
   }
-  .tv-dialog-body .tv-feed,
-  .tv-dialog-body .tv-inspector {
+  .tv-dialog-body .tv-feed {
     overflow: visible;
     flex: none;
   }
@@ -1240,7 +1204,6 @@
   border-radius: var(--control);
   min-width: 0;
 }
-.tv-dialog .tv-inspector-section .tv-inspector-metrics > div { background: var(--bg-elevated); }
 .tv-inspector-section .tv-inspector-metrics > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .tv-inspector-section .tv-inspector-metrics dd { font-size: 14px; color: var(--text-primary); text-align: left; margin: 0; }
 .tv-inspector-section .tv-inspector-metrics dt { white-space: normal; }

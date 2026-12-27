@@ -124,7 +124,7 @@ def main():
                     check(status == 200 and len(content) > 0,
                           "embedded asset served: " + asset.decode("ascii"))
                 secured = ["/api/shell/health", "/api/access/capabilities", "/api/vps/tasks/latest"]
-                if args.version.startswith("10."):
+                if args.version.startswith(("10.", "11.")):
                     secured.append("/api/recovery/catalogue")
                 for endpoint in secured:
                     check(request(endpoint)[0] == 401, endpoint + " rejects anonymous access")
@@ -146,7 +146,7 @@ def main():
                 check(status == 200 and json.loads(body) == {
                     "whitelist_instance_id": None, "permissions_instance_id": None},
                     "both optional access providers disabled by default")
-                if args.version.startswith("10."):
+                if args.version.startswith(("10.", "11.")):
                     status, _, body = request("/api/recovery/catalogue", cookie=cookie)
                     catalogue = json.loads(body)
                     check(status == 200 and catalogue["enabled"] is False and catalogue["items"] == [],
@@ -176,7 +176,7 @@ def main():
                   "SQLite foreign keys")
             check(db.execute("PRAGMA user_version").fetchone() == (6,),
                   "SQLite schema version 6")
-            if args.version.startswith("10."):
+            if args.version.startswith(("10.", "11.")):
                 check(db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='audit_operation_stages'").fetchone() ==
                       ("audit_operation_stages",), "additive audit stage table")
 

@@ -12,7 +12,7 @@ export function ActivityDialog({
 	origin,
 }: {
 	title: string;
-	kind: "inspector" | "notifications";
+	kind: "notifications";
 	close: () => void;
 	children: ReactNode;
 	origin?: HTMLElement | null;

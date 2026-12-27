@@ -39,7 +39,11 @@ function Row({ incident: i, name }: { incident: Incident; name: string }) {
 		</a>
 	);
 }
-export function incidentCoverage(data: Snapshot, instances: SampledInstance[]) {
+export function incidentCoverage(
+	data: Snapshot,
+	instances: SampledInstance[],
+	identityIncomplete = false,
+) {
 	const issues = (data.incidents ?? []).filter(
 			(i) =>
 				i.phase !== "Resolved" &&
@@ -55,6 +59,7 @@ export function incidentCoverage(data: Snapshot, instances: SampledInstance[]) {
 					i.state === "online"),
 		).length;
 	const uncertain =
+		identityIncomplete ||
 		!!data.hostData?.stale ||
 		!!data.instanceReadingsStale ||
 		!data.authoritative;
@@ -91,13 +96,16 @@ export function incidentCoverage(data: Snapshot, instances: SampledInstance[]) {
 export function MobileIncidentSummary({
 	data,
 	instances,
+	identityIncomplete = false,
 }: {
 	data: Snapshot;
 	instances: SampledInstance[];
+	identityIncomplete?: boolean;
 }) {
 	const { issues, active, complete, uncertain, hasHost } = incidentCoverage(
 		data,
 		instances,
+		identityIncomplete,
 	);
 	const recovering = issues.filter((i) => i.phase === "Recovering").length;
 	const pending = issues.filter((i) => i.phase === "Pending").length;
@@ -136,13 +144,21 @@ export function MobileIncidentSummary({
 									(pending === 1
 										? " signal being observed"
 										: " signals being observed")
-								: complete
-									? "No open incidents"
-									: uncertain || !hasHost
-										? "Awaiting live evidence"
-										: "Gathering live evidence"}
+								: identityIncomplete
+									? "Identity coverage incomplete"
+									: complete
+										? "No open incidents"
+										: uncertain || !hasHost
+											? "Awaiting live evidence"
+											: "Gathering live evidence"}
 			</span>
-			{issues.length > 0 && !complete && <small>Coverage incomplete</small>}
+			{issues.length > 0 && !complete && (
+				<small>
+					{identityIncomplete
+						? "Identity coverage incomplete"
+						: "Coverage incomplete"}
+				</small>
+			)}
 		</div>
 	);
 }
@@ -151,10 +167,12 @@ export function IncidentDesk({
 	data,
 	instances,
 	compact = false,
+	identityIncomplete = false,
 }: {
 	data: Snapshot;
 	instances: SampledInstance[];
 	compact?: boolean;
+	identityIncomplete?: boolean;
 }) {
 	const [open, set] = useState(false);
 	const {
@@ -166,7 +184,7 @@ export function IncidentDesk({
 		observed,
 		papers,
 		complete,
-	} = incidentCoverage(data, instances);
+	} = incidentCoverage(data, instances, identityIncomplete);
 	const recovered = data.events.filter(
 		(e) =>
 			String(e.id).startsWith("incident:") &&
@@ -211,11 +229,13 @@ export function IncidentDesk({
 					</span>
 					<div>
 						<strong>
-							{complete
-								? "No open incidents"
-								: uncertain || !hasHost
-									? "Awaiting live evidence"
-									: "Gathering live evidence"}
+							{identityIncomplete
+								? "Identity coverage incomplete"
+								: complete
+									? "No open incidents"
+									: uncertain || !hasHost
+										? "Awaiting live evidence"
+										: "Gathering live evidence"}
 						</strong>
 						<p>
 							{!data.authoritative
@@ -233,9 +253,11 @@ export function IncidentDesk({
 					{active} active
 				</span>
 				<small>
-					{warming
-						? warming + " in startup / transition"
-						: observed + "/" + papers.length + " Paper feeds"}{" "}
+					{identityIncomplete
+						? "Identity coverage incomplete"
+						: warming
+							? warming + " in startup / transition"
+							: observed + "/" + papers.length + " Paper feeds"}{" "}
 					· session only
 				</small>
 				{compact && recovered > 0 && (

@@ -694,6 +694,22 @@ export function Notifications({ data }: { data: Snapshot }) {
 	const [newest, setNewest] = useState(true);
 	const [unreadOnly, setUnreadOnly] = useState(false);
 	const bell = useRef<HTMLButtonElement>(null);
+	const feedRef = useRef<HTMLElement>(null);
+	// A local action may remove its own focused button (or disable a bulk
+	// action). Move to the visible evidence region before that commit, only
+	// when this trigger still owns focus in the very same open dialog.
+	function keepInboxFocus(trigger: HTMLButtonElement) {
+		const feed = feedRef.current,
+			dialog = trigger.closest("dialog[open]");
+		if (
+			feed?.isConnected &&
+			dialog &&
+			dialog === feed.closest("dialog[open]") &&
+			document.activeElement === trigger &&
+			feed.getClientRects().length
+		)
+			feed.focus({ preventScroll: true });
+	}
 	const actions = useEventMenu();
 	useEffect(() => save(readKey, ids), [ids]);
 	useEffect(() => save(removedKey, removed), [removed]);
@@ -856,9 +872,10 @@ export function Notifications({ data }: { data: Snapshot }) {
 										type="button"
 										className="link"
 										disabled={!unread}
-										onClick={() =>
-											mark((prev) => remember(prev, inbox.map(eventId)))
-										}
+										onClick={(event) => {
+											keepInboxFocus(event.currentTarget);
+											mark((prev) => remember(prev, inbox.map(eventId)));
+										}}
 									>
 										Mark all read
 									</button>
@@ -866,7 +883,10 @@ export function Notifications({ data }: { data: Snapshot }) {
 										type="button"
 										className="link"
 										disabled={!readIds.length}
-										onClick={() => clear(readIds)}
+										onClick={(event) => {
+											keepInboxFocus(event.currentTarget);
+											clear(readIds);
+										}}
 									>
 										Clear read
 									</button>
@@ -879,7 +899,8 @@ export function Notifications({ data }: { data: Snapshot }) {
 								<button
 									type="button"
 									className="link"
-									onClick={() => {
+									onClick={(event) => {
+										keepInboxFocus(event.currentTarget);
 										remove((prev) => prev.filter((id) => !undo.includes(id)));
 										setUndo([]);
 									}}
@@ -891,6 +912,7 @@ export function Notifications({ data }: { data: Snapshot }) {
 					</div>
 					<section
 						className="tv-feed"
+						ref={feedRef}
 						aria-label={
 							inHistory ? "Recorded event history" : "Notification inbox"
 						}
@@ -987,11 +1009,12 @@ export function Notifications({ data }: { data: Snapshot }) {
 												type="button"
 												className="square"
 												aria-label={`${read ? "Clear notification" : "Mark read"} · ${event.title}`}
-												onClick={() =>
-													read
-														? clear([id])
-														: mark((prev) => remember(prev, [id]))
-												}
+												onClick={(event) => {
+													if (read || unreadOnly)
+														keepInboxFocus(event.currentTarget);
+													if (read) clear([id]);
+													else mark((prev) => remember(prev, [id]));
+												}}
 											>
 												<Icon name={read ? "trash" : "check"} size={16} />
 											</button>

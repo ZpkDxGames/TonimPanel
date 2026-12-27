@@ -230,7 +230,11 @@ export function Overview({
 					Open fleet <Icon name="arrow" size={15} />
 				</a>
 			</PageHeader>
-			<MobileIncidentSummary data={data} instances={valid} />
+			<MobileIncidentSummary
+				data={data}
+				instances={valid}
+				identityIncomplete={identityIncomplete}
+			/>
 			<div className="atlas-layout" ref={layout}>
 				<section
 					className="panel atlas-host-strip"
@@ -467,7 +471,12 @@ export function Overview({
 					</div>
 				</section>
 				<div className="atlas-incident">
-					<IncidentDesk data={data} instances={valid} compact />
+					<IncidentDesk
+						data={data}
+						instances={valid}
+						compact
+						identityIncomplete={identityIncomplete}
+					/>
 				</div>
 			</div>
 		</div>

@@ -2,6 +2,15 @@
 
 All entries below describe panel behavior independently of Minecraft runtime builds and optional plugins.
 
+## 11.0.0-rc.1 — Network Atlas (private candidate)
+
+- New Network Atlas Overview with manual topology annotations, compact list and evidence-first inspector. Manual routes are local display configuration, not discovered or verified links.
+- Unified Fleet/instance workspaces, chart-first Metrics/Activity, exact Players directory and native-messaging-style Chat.
+- Grouped device-local Settings, responsive anchored overlays, local inbox versus immutable audit, owner device access and sign-in redesign. Native fallback and Google owner-only policy unchanged.
+- Integrates V10.6 audit fixes for mobile composer focus, static chart accessibility and route-scoped subscriptions/reads. Removed only proven obsolete helpers; no schema, privilege, new integration or dependency changes.
+- Final review qualifies incident coverage for rejected instance identities, retains notification keyboard focus after local removal and keeps all native smoke assertions for V11. Removed only unreachable dialog-inspector styles.
+- Candidate identity only. See [verification](docs/V11.0-VERIFICATION.md) and [release gates](docs/V11.0-RELEASE.md); no public release or deployment implied.
+
 ## 10.5.0 — consolidated operational studio
 
 Consolidates four stacked development slices. Promoted from the verified 10.5.0-rc.1 review; stable-source CI, production activation and release publication remain separately verified.

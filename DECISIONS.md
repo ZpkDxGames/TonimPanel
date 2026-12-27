@@ -409,3 +409,7 @@ Preserve existing authority and path jail; enforce an expected exact revision or
 ## V10.5: explicit release gate, not an implied deployed version
 
 Consolidate the stacked features without widening operator authority. Reset owner-session query evidence, bound rendering and stale artifact controls, reject unsupported direct instance routes; keep optional configuration under an operator-only path policy. One immutable embedded V10.5.0 stable artifact, matching V9.5 protected rollback, and native ARM64 gate before promotion; V10.5.0-rc.1 evidence remains historical. See [release runbook](docs/V10.5-RELEASE.md).
+
+## V11 Network Atlas: operational design and local annotations
+
+The single-owner embedded dashboard retains V10.5 API contracts, schema 6 and existing operation boundaries. The approved Atlas topology is a browser-local operator annotation over validated instance IDs, not inferred or discovered routing. An unconfigured or incomplete inventory cannot imply a connected topology or healthy incident coverage; Bedrock is independent. Keep workspace preferences local, retain immutable audit, exact identities and fail-closed operation confirmation. The optional external providers and Drive authorization remain separate and unchanged. A private RC identity and [release gate](docs/V11.0-RELEASE.md) do not authorize production changes.
