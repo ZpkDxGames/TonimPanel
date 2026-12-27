@@ -42,7 +42,7 @@ func TestAdapter(t *testing.T) {
 	ip := "127.0.0.1"
 	token := string(key)
 	check(body, token, ip, 403)
-	if e = m.Action(c.ID, "start", false, 0); e != nil {
+	if e = m.ActionConfirmed(c.ID, "start", false, 0, nil); e != nil {
 		t.Fatal(e)
 	}
 	waitState(t, m, c.ID, "online")
@@ -95,7 +95,7 @@ func TestAdapter(t *testing.T) {
 	if v.Capabilities.DeepMetricsAdapter || v.GameMetrics.Tps != nil || v.GameMetrics.Entities != nil {
 		t.Fatal("expired")
 	}
-	if e = m.Action(c.ID, "stop", false, 0); e != nil {
+	if e = m.ActionConfirmed(c.ID, "stop", false, 0, nil); e != nil {
 		t.Fatal(e)
 	}
 	waitState(t, m, c.ID, "offline")

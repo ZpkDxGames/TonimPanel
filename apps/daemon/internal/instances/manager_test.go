@@ -139,14 +139,14 @@ func TestSupervision(t *testing.T) {
 	if e := m.Create(c); e != nil {
 		t.Fatal(e)
 	}
-	if e := m.Action(c.ID, "start", false, 0); e != nil {
+	if e := m.ActionConfirmed(c.ID, "start", false, 0, nil); e != nil {
 		t.Fatal(e)
 	}
 	s := waitState(t, m, c.ID, "online")
 	if s.Metrics.PID < 1 || s.Metrics.RSSBytes == nil || !s.HeadroomWarning {
 		t.Fatal(s)
 	}
-	if e := m.Action(c.ID, "kill", false, 0); e == nil {
+	if e := m.ActionConfirmed(c.ID, "kill", false, 0, nil); e == nil {
 		t.Fatal("unconfirmed kill")
 	}
 	wrongName := "the wrong instance"
@@ -168,15 +168,15 @@ func TestSupervision(t *testing.T) {
 	if e := m.db.QueryRow("SELECT count(*),count(CASE WHEN summary LIKE '%fixture-sensitive-value%' THEN 1 END) FROM audit_logs").Scan(&total, &n); e != nil || n != 0 || total < 8 {
 		t.Fatal("audit", n, total, e)
 	}
-	if e := m.Action(c.ID, "start", false, 0); e != nil {
+	if e := m.ActionConfirmed(c.ID, "start", false, 0, nil); e != nil {
 		t.Fatal(e)
 	}
 	waitState(t, m, c.ID, "online")
-	if e := m.Action(c.ID, "restart", false, 0); e != nil {
+	if e := m.ActionConfirmed(c.ID, "restart", false, 0, nil); e != nil {
 		t.Fatal(e)
 	}
 	waitState(t, m, c.ID, "online")
-	if e := m.Action(c.ID, "stop", false, 1); e != nil {
+	if e := m.ActionConfirmed(c.ID, "stop", false, 1, nil); e != nil {
 		t.Fatal(e)
 	}
 	waitState(t, m, c.ID, "offline")
@@ -208,7 +208,7 @@ func TestIsolation(t *testing.T) {
 	if e := os.Symlink(path+"-old", path); e != nil {
 		t.Fatal(e)
 	}
-	if m.Action(c.ID, "start", false, 0) == nil {
+	if m.ActionConfirmed(c.ID, "start", false, 0, nil) == nil {
 		t.Fatal("followed symlink")
 	}
 	for _, arg := range []string{"-javaagent:foo", "@args", "-XX:OnError=bad"} {
@@ -309,11 +309,11 @@ func TestVelocity(t *testing.T) {
 			t.Fatal(n)
 		}
 	}
-	if e = m.Action(c.ID, "start", false, 0); e != nil {
+	if e = m.ActionConfirmed(c.ID, "start", false, 0, nil); e != nil {
 		t.Fatal(e)
 	}
 	waitState(t, m, c.ID, "online")
-	if e = m.Action(c.ID, "stop", false, 90); e != nil {
+	if e = m.ActionConfirmed(c.ID, "stop", false, 90, nil); e != nil {
 		t.Fatal(e)
 	}
 	waitState(t, m, c.ID, "offline")

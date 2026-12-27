@@ -285,9 +285,17 @@ function useConsole(enabled: boolean, instanceId: string | undefined) {
   return enabled && state && state.id === instanceId ? state : null;
 }
 
-export function useLiveWorkspace({ enabled, instanceId, cadence }: {
+// Detail-only feeds. Overview contains a mini-console and backup link; Worlds' available folders
+// and Backups' vault require the registered listing. The command palette
+// and event drawer still consume player roster/runtime details across tabs.
+export function detailReadScope(tab:string|undefined){
+  return {console:!tab||tab==='overview'||tab==='console',backups:!tab||tab==='overview'||tab==='worlds'||tab==='backups'};
+}
+
+export function useLiveWorkspace({ enabled, instanceId, instanceTab, cadence }: {
   enabled: boolean;
   instanceId?: string;
+  instanceTab?: string;
   cadence: Prefs['cadence'];
 }) {
   const session = useQuery({
@@ -321,12 +329,14 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
     enabled:signedIn,refetchInterval:30_000,staleTime:15_000,
   },liveClient);
   const realInstance = instancesQuery.data?.find((entry) => entry.id === rawId);
+  const detailReads=detailReadScope(instanceTab);
+  const backupId=detailReads.backups?rawId:undefined;
   const rosterQuery = useQuery(rosterOptions(rawId,signedIn&&realInstance?.edition==='java',cadence!=='paused',rosterGeneration(realInstance)),liveClient);
   const worldRuntimeQuery = useQuery(runtimeDetailOptions(rawId,signedIn&&realInstance?.software.toLowerCase()==='paper',cadence!=='paused',rosterGeneration(realInstance)),liveClient);
   const inventoryQuery = useQuery({
-    queryKey: [...scope, 'backups', rawId],
-    queryFn: ({ signal }) => api(V6Backups, instancePath(rawId ?? '', '/backups?view=v6'), { signal }),
-    enabled: signedIn && !!realInstance && realInstance.software !== 'velocity',
+    queryKey: [...scope, 'backups', backupId],
+    queryFn: ({ signal }) => api(V6Backups, instancePath(backupId ?? '', '/backups?view=v6'), { signal }),
+    enabled: signedIn && !!backupId && !!realInstance && realInstance.software !== 'velocity',
     refetchInterval: 15_000, staleTime: 10_000,
   }, liveClient);
   const auditQuery = useQuery({
@@ -349,7 +359,7 @@ export function useLiveWorkspace({ enabled, instanceId, cadence }: {
 
   const frames = useFrameHistory(authorized, cadence);
 
-  const consoleState = useConsole(authorized, rawId);
+  const consoleState = useConsole(authorized&&detailReads.console&&!!realInstance,detailReads.console?rawId:undefined);
   useEffect(() => {
     if (authorized) {
       connect();

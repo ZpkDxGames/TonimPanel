@@ -148,15 +148,6 @@ func textFile(name string) bool {
 	}
 	return false
 }
-func (j *PathJail) Write(name, value string) error {
-	if j.bedrock && strings.HasPrefix(name, "worlds/") || !j.safe(name) || !textFile(name) {
-		return Denied
-	}
-	if len(value) > TextLimit || !utf8.ValidString(value) || strings.ContainsRune(value, 0) {
-		return Invalid
-	}
-	return j.WriteTextStudio(TextWrite{Path: name, Content: value, CreateIfAbsent: true})
-}
 func (j *PathJail) Delete(name string, confirm bool) error {
 	if j.bedrock && strings.HasPrefix(name, "worlds/") || !confirm || !j.studioSafePath(name) || !textFile(name) {
 		return Denied

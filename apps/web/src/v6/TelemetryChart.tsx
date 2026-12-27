@@ -48,6 +48,9 @@ export function TelemetryChart({
   const [zoom, setZoom] = useState(false);
   const [table, setTable] = useState(false);
   const hasSamples = rows.some(row => row.value !== null);
+  // A slider needs distinct timestamps and at least one measurement. A
+  // singleton and an all-gap window instead expose an accessible static image.
+  const interactive = hasSamples && rows.length > 1;
   const hasRollups = rows.some(row => row.aggregated);
   const rate = series.startsWith('network')
     ? rateScale(Math.max(...rows.map((row) => Math.max(row.value ?? 0, row.maximum ?? 0)), 0))
@@ -77,11 +80,15 @@ export function TelemetryChart({
   );
   const { chartCurve } = usePrefs();
   const paths = chartPaths(rows, coords, floor, chartCurve);
-  const pinned = locked && rows.find(row => row.at === locked.at);
-  const focus = pinned || (cursor === null ? undefined : nearestPoint(rows, cursor));
+  const pinned = interactive && locked && rows.find(row => row.at === locked.at);
+  const focus = pinned || (!interactive || cursor === null ? undefined : nearestPoint(rows, cursor));
   const lastValue=rows.at(-1)?.value;
   const dotValue=(focus??rows.at(-1))?.value;
   const value = focus ? format(focus.value) : hasSamples ? 'Use arrow keys to explore. Enter pins a reading.' : 'No readings in this window.';
+  const singleton = !interactive && hasSamples ? rows.find(row => row.value !== null) : undefined;
+  const staticLabel = singleton
+    ? `${label} history: ${stamp(singleton.at)} ${format(singleton.value)}${singleton.aggregated ? ' bucket average' : ''}`
+    : `${label} history: No readings in this window.`;
   const cx = focus ? clamp(x(focus.at), left, right) : left;
   const n = w < 410 ? 3 : w < 640 ? 5 : 7;
   const select = (svg: SVGSVGElement, clientX: number, clientY: number) => {
@@ -106,22 +113,24 @@ export function TelemetryChart({
       <svg
         width="100%"
         height="100%"
-        // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: Focusable chart implements all slider key/value controls.
-        role="slider"
-        tabIndex={0}
-        aria-keyshortcuts="Shift+F10"
-        aria-label={label + ' history'}
-        aria-valuemin={first}
-        aria-valuemax={lastReading}
-        aria-valuenow={clamp(focus?.at ?? lastReading, first, lastReading)}
+        role={interactive ? 'slider' : 'img'}
+        aria-label={interactive ? label + ' history' : staticLabel}
+        {...(interactive ? {
+          tabIndex: 0,
+          'aria-keyshortcuts': 'Shift+F10',
+          'aria-valuemin': first,
+          'aria-valuemax': lastReading,
+          'aria-valuenow': clamp(focus?.at ?? lastReading, first, lastReading),
+          'aria-valuetext': focus ? stamp(focus.at) + ' ' + value + (focus.aggregated ? ' bucket average' : '') : value,
+        } : {})}
         aria-description={zoom ? 'Zoomed scale' : canZoom ? 'Full scale' : 'Observed scale'}
-        aria-valuetext={focus ? stamp(focus.at) + ' ' + value + (focus.aggregated ? ' bucket average' : '') : value}
         onPointerMove={(e) => {
-          if (!pinned && e.pointerType === 'mouse')
+          if (interactive && !pinned && e.pointerType === 'mouse')
             move(select(e.currentTarget, e.clientX, e.clientY)?.at ?? null);
         }}
         onPointerLeave={() => move(null)}
         onClick={(e) => {
+          if (!interactive) return;
           const row = select(e.currentTarget, e.clientX, e.clientY);
           if (row) {
             if (row.at === locked?.at) clear();
@@ -130,6 +139,7 @@ export function TelemetryChart({
         }}
         onBlur={clear}
         onKeyDown={(e) => {
+          if (!interactive) return;
           if (e.key === 'Escape') {
             clear();
             return;

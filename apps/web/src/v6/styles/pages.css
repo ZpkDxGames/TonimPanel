@@ -1115,14 +1115,7 @@ td .player-name + small {
   color: var(--text-secondary);
   margin-bottom: 8px;
 }
-.pilot-card .bottom {
-  justify-content: space-between;
-  color: var(--text-secondary);
-  pointer-events: none;
-}
-.pilot-card .cover { z-index: 1; }
 .pilot-card .identity, .pilot-inspector .identity { flex-wrap: wrap; }
-.pilot-card .stats { gap: 4px; grid-template-columns: 1fr 1.35fr 0.8fr; }
 .pilot-card .readout b, .pilot-inspector .health b { white-space: normal; overflow-wrap: anywhere; }
 .pilot-inspector .row { flex-wrap: wrap; gap: 8px; }
 .pilot-policy {

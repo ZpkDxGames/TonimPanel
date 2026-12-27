@@ -135,7 +135,7 @@ function App({preview}:{preview?:DemoSource}) {
   }, [hash, positions]);
   const [page='', id='', tab=''] = hash.slice(1).split('/');
   useEffect(()=>{if(page!=='players')setRequestedPlayer(undefined)},[page]);
-  const live=useLiveWorkspace({instanceId:page==='server'?id:undefined,enabled:!demo,cadence:prefs.cadence});
+  const live=useLiveWorkspace({instanceId:page==='server'?id:undefined,instanceTab:page==='server'?tab:undefined,enabled:!demo,cadence:prefs.cadence});
   const pilot = usePilotFeed(!demo && !!live.owner, prefs.cadence === 'paused');
   const [localOptions, setLocalOptions]=useState(readInstanceOptions);
   const liveData=useMemo(()=>loadOptions(live.snapshot,localOptions),[live.snapshot,localOptions]);

@@ -5,6 +5,7 @@ import {
 } from '../contracts';
 import { consoleModels, frameRow, gib, hostRows, instanceModel, liveSnapshot, playerModels, rosterEvents, hostLifecycleEvents, hostPressureEvent, tickMeasurement } from './live-adapters';
 import { formatRate } from './telemetry';
+import { detailReadScope } from "./live";
 import {readInstances,totals} from './model';
 
 const fixture = (name: string): unknown => JSON.parse(readFileSync(
@@ -181,5 +182,19 @@ describe('authoritative instance supplements',()=>{
     expect(liveSnapshot({...options,now:now+20_000}).players[0]).toMatchObject({ping:Number.NaN,world:'—'});
     expect(liveSnapshot({...options,details:{...runtime,sampled_at:null}}).servers[0]?.worldRuntime).toBeNull();
     expect(liveSnapshot({...options,details:{...runtime,worlds_complete:false}}).servers[0]?.worldRuntime?.complete).toBe(false);
+  });
+});
+describe("instance detail feed scopes", () => {
+  it("keeps console preview and existing backup consumers but stops irrelevant detail feeds", () => {
+    expect(detailReadScope(undefined)).toEqual({ console: true, backups: true });
+    expect(detailReadScope("")).toEqual({ console: true, backups: true });
+    expect(detailReadScope("overview")).toEqual({ console: true, backups: true });
+    expect(detailReadScope("console")).toEqual({ console: true, backups: false });
+    for (const tab of ["worlds", "backups"]) {
+      expect(detailReadScope(tab)).toEqual({ console: false, backups: true });
+    }
+    for (const tab of ["players", "events", "files", "mods", "settings", "gamerules"]) {
+      expect(detailReadScope(tab)).toEqual({ console: false, backups: false });
+    }
   });
 });

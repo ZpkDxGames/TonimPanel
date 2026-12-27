@@ -129,16 +129,16 @@ func TestBedrockRecheckAndFixtureLaunch(t *testing.T) {
 			if err = m.Create(cfg); err != nil {
 				t.Fatal(err)
 			}
-			if err = m.Action(cfg.ID, "start", true, 0); err != nil {
+			if err = m.ActionConfirmed(cfg.ID, "start", true, 0, nil); err != nil {
 				t.Fatal(err)
 			}
 			waitState(t, m, cfg.ID, "online")
-			if err = m.Action(cfg.ID, "stop", true, 0); err != nil {
+			if err = m.ActionConfirmed(cfg.ID, "stop", true, 0, nil); err != nil {
 				t.Fatal(err)
 			}
 			waitState(t, m, cfg.ID, "offline")
 			trusted = false
-			if err = m.Action(cfg.ID, "start", true, 0); err == nil {
+			if err = m.ActionConfirmed(cfg.ID, "start", true, 0, nil); err == nil {
 				t.Fatal("start after trust loss")
 			}
 			if !m.Profiles().Rejected {

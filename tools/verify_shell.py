@@ -22,6 +22,7 @@ import shutil
 
 import pexpect
 from playwright.sync_api import sync_playwright
+from shell_lab_env import disposable_shell_env
 
 import sys
 final="--final" in sys.argv
@@ -87,10 +88,10 @@ with tempfile.TemporaryDirectory() as temp:
     tls.load_cert_chain(cert, key)
     proxy.socket = tls.wrap_socket(proxy.socket, server_side=True)
     threading.Thread(target=proxy.serve_forever, daemon=True).start()
-    env = dict(os.environ, PANEL_DATA_DIR=str(lab / "state"), PANEL_LISTEN_ADDR=f"127.0.0.1:{port}", PANEL_PUBLIC_ORIGIN=origin)
-    if instances:
-        (lab/"instances").mkdir(mode=0o700)
-        env.update(PANEL_INSTANCES_DIR=str(lab/"instances"),PANEL_JAVA_PATH=str(Path(shutil.which("java")).resolve()))
+    java = shutil.which("java") if instances else None
+    if instances and java is None:
+        raise RuntimeError("The isolated instance harness requires a local JDK")
+    env = disposable_shell_env(lab, port, origin, java=java)
     if final:
         with socket.socket() as adapter:
             adapter.bind(("127.0.0.1",0))
