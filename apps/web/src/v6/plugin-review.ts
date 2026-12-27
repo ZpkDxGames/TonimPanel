@@ -116,6 +116,30 @@ export type RuntimeLabel =
 	| "Registered at startup"
 	| "Pending restart"
 	| "Not running";
+export const pluginInventoryMaxAge = 120_000;
+export function inventoryFresh(
+	inv: Inventory | undefined,
+	now: number,
+): boolean {
+	const at = Date.parse(inv?.scanned_at ?? "");
+	return Number.isFinite(at) && Math.abs(now - at) <= pluginInventoryMaxAge;
+}
+export function inventoryActionable(
+	inv: Inventory | undefined,
+	now: number,
+	fetching = false,
+): boolean {
+	return !!inv?.complete && !fetching && inventoryFresh(inv, now);
+}
+export function advisoryExpired(
+	advice: Advisory | undefined,
+	now: number,
+): boolean {
+	if (!advice || !["candidate", "current"].includes(advice.status))
+		return false;
+	const at = Date.parse(advice.checked_at);
+	return !Number.isFinite(at) || Math.abs(now - at) > 15 * 60_000;
+}
 export function runtimeFor(
 	a: Artifact,
 	inv: Inventory,
@@ -127,11 +151,16 @@ export function runtimeFor(
 		!r ||
 		!r.sampled_at ||
 		Math.abs(now - Date.parse(r.sampled_at)) > 15_000 ||
-		Math.abs(now - Date.parse(inv.scanned_at)) > 120_000
+		!inventoryFresh(inv, now)
 	)
 		return {
 			label: "Unknown",
 			detail: "A fresh runtime observation is unavailable.",
+		};
+	if (!inv.complete)
+		return {
+			label: "Unknown",
+			detail: "Incomplete artifact scan; matching identity is not established.",
 		};
 	if (r.state === "offline")
 		return {
@@ -220,8 +249,12 @@ export function compareArtifact(
 	a: Artifact,
 	own: Inventory,
 	peer: Inventory | undefined,
+	now: number,
 ): string {
 	if (!peer) return "Not scanned";
+	if (!inventoryFresh(own, now) || !inventoryFresh(peer, now))
+		return "Scan aged";
+	if (!own.complete || !peer.complete) return "Scan incomplete";
 	if (
 		a.format === "launcher" ||
 		a.metadata_status !== "read" ||

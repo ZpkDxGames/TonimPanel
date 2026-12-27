@@ -1,3 +1,4 @@
+import { instanceAdminTabs } from './routing';
 import {PluginManager} from "./PluginManager";
 import type {Artifact} from "./plugin-review";
 import { SkeletonRows } from './Skeleton';
@@ -236,6 +237,8 @@ export function InstanceAdmin({ id, section }: { id: string; section: string }) 
   if (!live || !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(id))
     return <AdminSection title="Server administration" detail="Administration requires a real authenticated instance." />;
   const instance = live.live.instances.find((item) => item.id === id);
+  if(!instance||!instanceAdminTabs(instance.software==='velocity',instance.edition==='bedrock').some(tab=>tab.toLowerCase()===section))
+    return <AdminSection title="Server administration" detail="This tool is unavailable for the selected runtime." />;
   const props: AdminProps = { bedrock:instance?.edition==='bedrock',offline:instance?.status==='offline', base: `/api/instances/${encodeURIComponent(id)}`, writeReady: live.writeReady, publicServer: instance?.exposure === 'public', reportExpired: live.retry };
   if (section === 'settings') return instance?.software === 'velocity'
     ? <AdminSection title="Server settings" detail="Velocity uses proxy configuration rather than server.properties. Browse its supported files in Files." />

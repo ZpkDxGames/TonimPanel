@@ -8,9 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -100,42 +98,32 @@ func status(s, reason string) Result { return Result{Status: s, Reason: reason} 
 
 // New loads a bounded local operator policy once. An unset path or absent file
 // disables all provider access. Never supply a path derived from the web.
-func New(configPath string) *Advisor {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
-	a := &Advisor{bindings: make(map[key]Binding), cache: make(map[key]cached), now: time.Now,
-		client: &http.Client{Transport: transport, Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+func New(configPath string, managedRoot ...string) *Advisor {
+	a := newAdvisor()
 	if configPath == "" {
 		return a
 	}
-	if !filepath.IsAbs(configPath) {
+	if len(managedRoot) != 1 {
 		a.invalid = true
 		return a
 	}
-	info, err := os.Lstat(configPath)
+	data, err := readOperatorPolicy(configPath, managedRoot[0])
 	if errors.Is(err, os.ErrNotExist) {
 		return a
 	}
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxConfig || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
-		a.invalid = true
-		return a
-	}
-	f, err := os.Open(configPath)
 	if err != nil {
 		a.invalid = true
 		return a
 	}
-	defer f.Close()
-	actual, err := f.Stat()
-	if err != nil || !os.SameFile(info, actual) || !actual.Mode().IsRegular() || (runtime.GOOS != "windows" && actual.Mode().Perm() != 0600) {
-		a.invalid = true
-		return a
-	}
-	data, err := io.ReadAll(io.LimitReader(f, maxConfig+1))
-	if err != nil || len(data) > maxConfig {
-		a.invalid = true
-		return a
-	}
+	return a.loadPolicy(data)
+}
+func newAdvisor() *Advisor {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	return &Advisor{bindings: make(map[key]Binding), cache: make(map[key]cached), now: time.Now,
+		client: &http.Client{Transport: transport, Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+}
+func (a *Advisor) loadPolicy(data []byte) *Advisor {
 	var c configuration
 	if !uniqueKeys(data) || !decode(data, &c, true) || len(c.Bindings) > maxEntries {
 		a.invalid = true

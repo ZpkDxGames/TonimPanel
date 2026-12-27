@@ -571,3 +571,42 @@ export function findText(text: string, query: string): FindResult {
 	}
 	return result;
 }
+
+export type DirectoryEntry = z.infer<typeof StudioListing>["entries"][number];
+export const directoryPageSize = 120;
+export function filterDirectory(
+	entries: readonly DirectoryEntry[],
+	filter: string,
+): DirectoryEntry[] {
+	const term = filter.trim().toLowerCase();
+	return entries
+		.filter((e) => e.name.toLowerCase().includes(term))
+		.sort(
+			(a, b) =>
+				Number(b.directory) - Number(a.directory) ||
+				a.name.localeCompare(b.name),
+		);
+}
+export function directoryPage(
+	entries: readonly DirectoryEntry[],
+	requested: number,
+	folder: string,
+) {
+	const pages = Math.max(1, Math.ceil(entries.length / directoryPageSize));
+	const page = Math.min(
+		pages - 1,
+		Math.max(0, Number.isSafeInteger(requested) ? requested : 0),
+	);
+	const start = page * directoryPageSize;
+	const visible = entries
+		.slice(start, start + directoryPageSize)
+		.map((entry) => ({ entry, path: joinPath(folder, entry.name) }));
+	return {
+		page,
+		pages,
+		start: visible.length ? start + 1 : 0,
+		end: start + visible.length,
+		total: entries.length,
+		visible,
+	};
+}

@@ -2,7 +2,7 @@
 
 The advisor is read-only and **disabled by default**. V10.2 includes an initial Modrinth metadata provider only. No existing instance, plugin, project or private artifact has a preconfigured mapping. A mapping is not an update instruction.
 
-Set `PANEL_PLUGIN_ADVISOR_CONFIG` to an absolute path in a trusted, daemon-readable operator configuration directory **outside managed server directories and the web file jail**. Use a regular file with mode `0600`. This is read once when the daemon starts. Missing or unset path disables checking; invalid entries fail closed. To change policy, arrange a separately approved daemon reload/restart; do not upload this file using the dashboard.
+Set `PANEL_PLUGIN_ADVISOR_CONFIG` to an absolute path in a trusted, daemon-readable operator configuration directory **outside managed server directories and the web file jail**. Use a single-link regular file owned by the daemon effective UID with exactly mode `0600`. The managed-instance boundary comes from `PANEL_INSTANCES_DIR`; the provider integration refuses ambiguous or unverified boundaries, symlink paths, editable managed paths, and any config parent not owned by root or the daemon or writable by a group/other account. Legitimate separate filesystems are supported if their identities establish the boundary; ambiguous same-device mount aliases are rejected. This is read once when the daemon starts. Missing or unset path disables checking; invalid entries fail closed. To change policy, arrange a separately approved daemon reload/restart; do not upload this file using the dashboard.
 
 Example (placeholders only; not valid actual provider IDs/hashes unless verified independently):
 

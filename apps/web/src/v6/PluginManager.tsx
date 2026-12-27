@@ -11,6 +11,9 @@ import {
 	PluginInventory,
 	PluginRuntime,
 	runtimeFor,
+	inventoryFresh,
+	inventoryActionable,
+	advisoryExpired,
 	type Artifact,
 	type Inventory,
 	type Runtime,
@@ -136,7 +139,8 @@ function Evidence({
 }) {
 	const state = runtimeFor(item, inventory, runtime, Date.now()),
 		policy = advice ?? item.policy;
-	const result = advice && !adviceError ? advice.release : null;
+	const expired = advisoryExpired(advice, Date.now());
+	const result = advice && !adviceError && !expired ? advice.release : null;
 	return (
 		<aside className="plugin-inspector" aria-label="Artifact inspector">
 			<div className="plugin-inspector-title">
@@ -166,13 +170,21 @@ function Evidence({
 			<div className="plugin-inspector-group plugin-advisor">
 				<div className="plugin-inline">
 					<h4>Update advisor</h4>
-					<Tag>{adviceError ? "Unavailable" : policyLabels[policy.status]}</Tag>
+					<Tag>
+						{expired
+							? "Check aged"
+							: adviceError
+								? "Unavailable"
+								: policyLabels[policy.status]}
+					</Tag>
 				</div>
 				<p>
-					{adviceError
-						? "The selected artifact or provider check could not be verified. Refresh before retrying."
-						: policy.reason ||
-							"Review mapped provider metadata without installing anything."}
+					{expired
+						? "The last provider check is older than 15 minutes. Refresh before using it."
+						: adviceError
+							? "The selected artifact or provider check could not be verified. Refresh before retrying."
+							: policy.reason ||
+								"Review mapped provider metadata without installing anything."}
 				</p>
 				{policy.project_id && (
 					<small>
@@ -184,7 +196,12 @@ function Evidence({
 						type="button"
 						className="button"
 						onClick={onCheck}
-						disabled={busy || checking || !item.sha256}
+						disabled={
+							busy ||
+							checking ||
+							!item.sha256 ||
+							!inventoryActionable(inventory, Date.now())
+						}
 					>
 						{checking
 							? "Checking…"
@@ -390,15 +407,24 @@ export function PluginManager(p: Props) {
 		runtime = rt.isError ? undefined : rt.data,
 		plugins = data?.items.filter((a) => a.format !== "launcher") ?? [],
 		launcher = data?.items.find((a) => a.format === "launcher");
+	const scanReady = inventoryActionable(data, Date.now(), inv.isFetching),
+		peerReady = inventoryActionable(
+			peer.isError ? undefined : peer.data,
+			Date.now(),
+			peer.isFetching,
+		);
 	const peerOnly =
-		peer.isError || !peer.data || !data?.complete
+		!scanReady || !peerReady || !peer.data
 			? []
 			: peer.data.items.filter(
 					(a) =>
 						a.format !== "launcher" &&
 						a.name &&
 						a.metadata_status === "read" &&
-						!plugins.some((p) => p.name === a.name && p.format === a.format),
+						!plugins.some((p) => p.name === a.name && p.format === a.format) &&
+						peer.data?.items.filter(
+							(x) => x.name === a.name && x.format === a.format,
+						).length === 1,
 				);
 	const rows = plugins.filter((a) => {
 		const hay = (a.name + " " + a.filename + " " + a.version).toLowerCase();
@@ -424,7 +450,8 @@ export function PluginManager(p: Props) {
 		selectedAdvice =
 			item &&
 			checking?.filename === item.filename &&
-			checking.sha === item.sha256
+			checking.sha === item.sha256 &&
+			scanReady
 				? advise.data
 				: undefined;
 	const selectedCheck =
@@ -438,12 +465,16 @@ export function PluginManager(p: Props) {
 		void rt.refetch();
 	};
 	async function upload(f: File, l: boolean) {
+		if (!p.writeReady || !inventoryActionable(data, Date.now(), inv.isFetching))
+			return;
 		if (await p.upload(f, l)) {
 			refresh();
 			if (peerId) void peer.refetch();
 		}
 	}
 	async function toggle(a: Artifact) {
+		if (!p.writeReady || !inventoryActionable(data, Date.now(), inv.isFetching))
+			return;
 		if (await p.toggle(a)) {
 			refresh();
 			if (peerId) void peer.refetch();
@@ -488,7 +519,7 @@ export function PluginManager(p: Props) {
 					</button>
 					<FilePick
 						launcher={false}
-						disabled={busy || !p.writeReady}
+						disabled={busy || !p.writeReady || !scanReady}
 						upload={(f, l) => void upload(f, l)}
 					/>
 				</div>
@@ -538,7 +569,7 @@ export function PluginManager(p: Props) {
 								!runtime.truncated &&
 								Math.abs(Date.now() - Date.parse(runtime.sampled_at)) <=
 									15000 &&
-								Math.abs(Date.now() - Date.parse(data.scanned_at)) <= 120000
+								scanReady
 									? failCount
 									: "—"}
 							</strong>
@@ -552,9 +583,13 @@ export function PluginManager(p: Props) {
 						</div>
 					</div>
 					<div className="plugin-freshness">
-						<small>Disk snapshot · {age(data.scanned_at)}</small>
 						<small>
-							{runtime?.state === "offline"
+							Disk snapshot · {age(data.scanned_at)}
+							{!inventoryFresh(data, Date.now()) && " · aged"}
+						</small>
+						<small>
+							{runtime?.state === "offline" &&
+							Math.abs(Date.now() - Date.parse(runtime.sampled_at)) <= 15000
 								? "Instance stopped"
 								: runtime &&
 										Math.abs(Date.now() - Date.parse(runtime.sampled_at)) <=
@@ -563,6 +598,12 @@ export function PluginManager(p: Props) {
 									: "Runtime evidence unavailable"}
 						</small>
 						{data.restart_required && <Tag>Pending restart</Tag>}
+						{!scanReady && (
+							<small>
+								Refresh a complete current snapshot before file actions or
+								advice.
+							</small>
+						)}
 						{!data.complete && (
 							<span className="warn">
 								Incomplete scan ·{" "}
@@ -627,11 +668,15 @@ export function PluginManager(p: Props) {
 							{peer.data && !peer.isError && (
 								<details className="plugin-peer-only">
 									<summary>
-										{data.complete
+										{scanReady && peerReady
 											? peerOnly.length + " peer-only declared identities"
-											: "Local scan incomplete · absence unverified"}
+											: "Partial, aged or refreshing scan · absence unverified"}
 									</summary>
-									{peerOnly.length > 0 ? (
+									{!scanReady || !peerReady ? (
+										<small>
+											Rescan both inventories before comparing absence.
+										</small>
+									) : peerOnly.length > 0 ? (
 										<ul>
 											{peerOnly.map((a) => (
 												<li key={a.filename}>
@@ -696,7 +741,12 @@ export function PluginManager(p: Props) {
 															{compareArtifact(
 																a,
 																data,
-																peer.isError ? undefined : peer.data,
+																peer.isError ||
+																	peer.isFetching ||
+																	inv.isFetching
+																	? undefined
+																	: peer.data,
+																Date.now(),
 															)}
 														</small>
 													)}
@@ -715,7 +765,9 @@ export function PluginManager(p: Props) {
 									);
 								})
 							) : (
-								<div className="plugin-empty">No matching plugin files.</div>
+								<div className="plugin-empty">
+									No matching inspected plugin files.
+								</div>
 							)}
 						</section>
 						{item ? (
@@ -726,16 +778,18 @@ export function PluginManager(p: Props) {
 								advice={selectedAdvice}
 								adviceError={selectedCheck && advise.isError}
 								checking={selectedCheck && advise.isFetching}
-								onCheck={() =>
+								onCheck={() => {
+									if (!inventoryActionable(data, Date.now(), inv.isFetching))
+										return;
 									check({
 										filename: item.filename,
 										sha: item.sha256,
 										seq: Date.now(),
-									})
-								}
+									});
+								}}
 								onToggle={() => void toggle(item)}
-								writeReady={p.writeReady}
-								busy={busy}
+								writeReady={p.writeReady && scanReady}
+								busy={busy || !scanReady}
 							/>
 						) : (
 							<aside className="plugin-inspector plugin-empty">
@@ -768,7 +822,7 @@ export function PluginManager(p: Props) {
 						)}
 						<FilePick
 							launcher
-							disabled={busy || !p.writeReady || !p.offline}
+							disabled={busy || !p.writeReady || !p.offline || !scanReady}
 							upload={(f, l) => void upload(f, l)}
 						/>
 					</details>

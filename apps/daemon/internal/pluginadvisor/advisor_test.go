@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,12 +15,8 @@ type transportFunc func(*http.Request) (*http.Response, error)
 func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 func fixture(t *testing.T, bindings ...Binding) *Advisor {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), "advisor.json")
 	b, _ := json.Marshal(configuration{true, bindings})
-	if err := os.WriteFile(p, b, 0600); err != nil {
-		t.Fatal(err)
-	}
-	a := New(p)
+	a := newAdvisor().loadPolicy(b)
 	if a.invalid {
 		t.Fatal("policy rejected")
 	}
@@ -151,12 +145,8 @@ func TestFailureAndCacheExpiry(t *testing.T) {
 }
 func TestConflictingMap(t *testing.T) {
 	b := standard()
-	p := filepath.Join(t.TempDir(), "advisor.json")
 	raw, _ := json.Marshal(configuration{true, []Binding{b, b}})
-	if err := os.WriteFile(p, raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	a := New(p)
+	a := newAdvisor().loadPolicy(raw)
 	if got := a.Policy(b.SHA256, b.Platform, b.Minecraft); got.Status != "unavailable" {
 		t.Fatal(got)
 	}

@@ -98,7 +98,14 @@ function Navigation({ page }: { page: string }) {
 const RecoveryCentre=lazy(()=>import('./RecoveryCentre').then(module=>({default:module.RecoveryCentre})));
 const OwnerSessions=lazy(()=>import('./WorkspaceTools').then(module=>({default:module.OwnerSessions})));
 const CreateInstance=lazy(()=>import('./WorkspaceTools').then(module=>({default:module.CreateInstance})));
-const queryClient = new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}});
+// Owner-only feature caches are created with the authenticated workspace.
+// A lost or changed identity unmounts this provider and cancels/removes its
+// queries synchronously in layout cleanup; a new session cannot read old data.
+function WorkspaceQueries({children}:{children:React.ReactNode}) {
+  const [client]=useState(()=>new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false,gcTime:60_000}}}));
+  useLayoutEffect(()=>()=>{client.clear()},[client]);
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
 const light = matchMedia('(prefers-color-scheme:light)');
 type DemoSource={initial:Snapshot;advance:(snapshot:Snapshot)=>Snapshot};
 function App({preview}:{preview?:DemoSource}) {
@@ -259,6 +266,7 @@ function App({preview}:{preview?:DemoSource}) {
   const lastHostSample=visible.hostData?.rows.at(-1);
   const inventoryFailure = !demo && needsInventory ? live.initialInventoryError : null;
   return (
+    <WorkspaceQueries key={demo?'preview':live.owner?.username}>
     <Preferences.Provider value={prefs}>
       <ToastProvider>
         <PromptProvider>
@@ -336,12 +344,13 @@ function App({preview}:{preview?:DemoSource}) {
         </PromptProvider>
       </ToastProvider>
     </Preferences.Provider>
+    </WorkspaceQueries>
   );
 }
 const root=document.getElementById('root');
 if(root){
  const app=createRoot(root);
- const render=(preview?:DemoSource)=>app.render(<QueryClientProvider client={queryClient}><App preview={preview}/></QueryClientProvider>);
+ const render=(preview?:DemoSource)=>app.render(<App preview={preview}/> );
  if(import.meta.env.DEV&&new URLSearchParams(location.search).get('demo')==='1')void import('./demo').then(render).catch(()=>render());
  else render();
 }

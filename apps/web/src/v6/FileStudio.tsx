@@ -30,6 +30,9 @@ import {
 	editorLineEndings,
 	toEditorDisplay,
 	fromEditorDisplay,
+	filterDirectory,
+	directoryPage,
+	type DirectoryEntry,
 } from "./file-studio-model";
 import "./styles/file-studio.css";
 type Props = {
@@ -64,6 +67,7 @@ async function getText(base: string, path: string) {
 	return t;
 }
 const maxTabs = 8;
+const emptyDirectory: DirectoryEntry[] = [];
 const message = (e: unknown) =>
 	e instanceof RequestError
 		? e.status === 401
@@ -344,6 +348,7 @@ export function FileStudio(p: Props) {
 	const { view, change, count } = useFileStudioSession(p.base),
 		ask = usePrompt(),
 		[filter, findFiles] = useState(""),
+		[directoryIndex, setDirectoryIndex] = useState(0),
 		[notice, notify] = useState<{ text: string; bad?: boolean } | null>(null),
 		[mode, setMode] = useState<"editor" | "review">("editor"),
 		[newDialog, setNew] = useState(false),
@@ -367,14 +372,17 @@ export function FileStudio(p: Props) {
 		retry: false,
 		staleTime: 20000,
 	});
-	const entries = listing.isError ? [] : (listing.data?.entries ?? []),
-		shown = [...entries]
-			.filter((a) => a.name.toLowerCase().includes(filter.trim().toLowerCase()))
-			.sort(
-				(a, b) =>
-					Number(b.directory) - Number(a.directory) ||
-					a.name.localeCompare(b.name),
-			);
+	const entries = listing.isError
+		? emptyDirectory
+		: (listing.data?.entries ?? emptyDirectory);
+	const shown = useMemo(
+		() => filterDirectory(entries, filter),
+		[entries, filter],
+	);
+	const page = useMemo(
+		() => directoryPage(shown, directoryIndex, folder),
+		[shown, directoryIndex, folder],
+	);
 	const dirty = view.tabs.filter(tabDirty).length;
 	function report(e: unknown) {
 		if (e instanceof RequestError && e.status === 401) p.reportExpired();
@@ -410,6 +418,7 @@ export function FileStudio(p: Props) {
 	function cd(path: string) {
 		change((v) => ({ ...v, folder: path }));
 		findFiles("");
+		setDirectoryIndex(0);
 		setMobileEditor(false);
 	}
 	async function openFile(name: string) {
@@ -845,7 +854,10 @@ export function FileStudio(p: Props) {
 				<aside className="studio-explorer" aria-label="File explorer">
 					<div className="studio-explorer-head">
 						<strong>Explorer</strong>
-						<small>{shown.length} entries</small>
+						<small>
+							{shown.length}
+							{filter.trim() ? " of " + entries.length : ""} entries
+						</small>
 					</div>
 					<label className="studio-file-filter">
 						<Icon name="search" size={15} />
@@ -853,7 +865,10 @@ export function FileStudio(p: Props) {
 							type="search"
 							aria-label="Filter directory"
 							value={filter}
-							onChange={(e) => findFiles(e.target.value)}
+							onChange={(e) => {
+								findFiles(e.target.value);
+								setDirectoryIndex(0);
+							}}
 							placeholder="Filter current folder…"
 						/>
 					</label>
@@ -882,9 +897,8 @@ export function FileStudio(p: Props) {
 						) : listing.isPending ? (
 							<SkeletonRows label="Reading directory" />
 						) : shown.length ? (
-							shown.map((e) => {
-								const path = joinPath(folder, e.name),
-									open = view.tabs.some((t) => t.path === path),
+							page.visible.map(({ entry: e, path }) => {
+								const open = view.tabs.some((t) => t.path === path),
 									active = tab?.path === path;
 								return (
 									<button
@@ -941,6 +955,41 @@ export function FileStudio(p: Props) {
 						)}
 					</div>
 					<footer>
+						{!listing.isError && !listing.isPending && page.pages > 1 && (
+							<nav
+								className="studio-directory-pagination"
+								aria-label="Directory pages"
+								style={{
+									display: "flex",
+									gap: 8,
+									alignItems: "center",
+									justifyContent: "space-between",
+									flexWrap: "wrap",
+								}}
+							>
+								<button
+									className="button"
+									type="button"
+									aria-label="Previous directory page"
+									disabled={page.page === 0}
+									onClick={() => setDirectoryIndex(page.page - 1)}
+								>
+									Previous
+								</button>
+								<small aria-live="polite">
+									{page.start}–{page.end} of {page.total}
+								</small>
+								<button
+									className="button"
+									type="button"
+									aria-label="Next directory page"
+									disabled={page.page + 1 >= page.pages}
+									onClick={() => setDirectoryIndex(page.page + 1)}
+								>
+									Next
+								</button>
+							</nav>
+						)}
 						<small>
 							Only permitted directory entries. No recursive discovery or shell
 							access.

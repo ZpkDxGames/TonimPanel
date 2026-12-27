@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {routeFor} from './routing';
+import {instanceAdminTabs,routeFor} from './routing';
 describe('single v6 dashboard entry',()=>{
  it.each([
   ['/overview','','#overview'],['/login','','#overview'],['/activity','','#activity'],
@@ -15,5 +15,13 @@ describe('single v6 dashboard entry',()=>{
   ['/instances/%2e%2e/console','','#overview'],['/','#server/bad%2Fid','#overview'],
  ])('maps %s without a legacy shell', (path, hash, expected)=>{
   expect(routeFor(path,hash)).toBe(expected);
+ });
+});
+
+describe('instance capability deep-link guard',()=>{
+ it('exposes Java admin tabs while restricting Velocity and Bedrock',()=>{
+  expect(instanceAdminTabs(false,false)).toEqual(['Settings','Gamerules','Mods','Files']);
+  expect(instanceAdminTabs(true,false)).toEqual(['Files','Mods']);
+  expect(instanceAdminTabs(false,true)).toEqual(['Settings','Files']);
  });
 });

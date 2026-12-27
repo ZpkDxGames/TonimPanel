@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import pty
 import secrets
 import select
@@ -113,7 +114,19 @@ def main():
                         raise RuntimeError("embedded shell readiness timeout")
                     time.sleep(.25)
                 check(True, "embedded public shell ready")
-                for endpoint in ("/api/shell/health", "/api/access/capabilities", "/api/vps/tasks/latest"):
+                # Ensure the deployed binary actually serves its content-addressed
+                # JS/CSS assets, not merely the index shell.
+                assets = re.findall(rb'["\x27](/assets/[^"\x27 ]+\.(?:js|css))["\x27]', body)
+                check(bool(assets) and any(x.endswith(b".js") for x in assets),
+                      "embedded production script/style references")
+                for asset in set(assets):
+                    status, headers, content = request(asset.decode("ascii"))
+                    check(status == 200 and len(content) > 0,
+                          "embedded asset served: " + asset.decode("ascii"))
+                secured = ["/api/shell/health", "/api/access/capabilities", "/api/vps/tasks/latest"]
+                if args.version.startswith("10."):
+                    secured.append("/api/recovery/catalogue")
+                for endpoint in secured:
                     check(request(endpoint)[0] == 401, endpoint + " rejects anonymous access")
                 digest = hmac.digest(seed, struct.pack(">Q", int(time.time()) // 30), "sha1")
                 offset = digest[-1] & 15
@@ -133,6 +146,13 @@ def main():
                 check(status == 200 and json.loads(body) == {
                     "whitelist_instance_id": None, "permissions_instance_id": None},
                     "both optional access providers disabled by default")
+                if args.version.startswith("10."):
+                    status, _, body = request("/api/recovery/catalogue", cookie=cookie)
+                    catalogue = json.loads(body)
+                    check(status == 200 and catalogue["enabled"] is False and catalogue["items"] == [],
+                          "external recovery catalogue disabled by default")
+                    check(request("/api/recovery/catalogue", cookie=cookie, site="cross-site")[0] == 403,
+                          "cross-site recovery catalogue denied")
                 check(request("/api/shell/health", cookie=cookie, site="cross-site")[0] == 403,
                       "cross-site session rejected")
                 check(request("/api/auth/logout", "POST", cookie=cookie)[0] == 204,
@@ -154,6 +174,11 @@ def main():
                   "SQLite integrity")
             check(db.execute("PRAGMA foreign_key_check").fetchall() == [],
                   "SQLite foreign keys")
+            check(db.execute("PRAGMA user_version").fetchone() == (6,),
+                  "SQLite schema version 6")
+            if args.version.startswith("10."):
+                check(db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='audit_operation_stages'").fetchone() ==
+                      ("audit_operation_stages",), "additive audit stage table")
 
 
 if __name__ == "__main__":

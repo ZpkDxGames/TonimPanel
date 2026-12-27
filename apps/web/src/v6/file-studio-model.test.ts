@@ -14,6 +14,9 @@ import {
 	highlight,
 	diagnostics,
 	diffLines,
+	filterDirectory,
+	directoryPage,
+	directoryPageSize,
 	findText,
 	editorLineEndings,
 	toEditorDisplay,
@@ -222,4 +225,25 @@ test("strict shared File Studio golden fixtures", () => {
 			false,
 		);
 	}
+});
+
+test("directory pagination filters all 10,000 entries then renders only one bounded page", () => {
+	const all = Array.from({ length: 10000 }, (_, i) => ({
+		name: "entry-" + String(i).padStart(5, "0") + ".yml",
+		directory: false,
+		editable: true,
+		size: 1,
+	}));
+	const sorted = filterDirectory(all, "");
+	const first = directoryPage(sorted, 0, "plugins");
+	expect(first.visible).toHaveLength(directoryPageSize);
+	expect(first.start).toBe(1);
+	expect(first.total).toBe(10000);
+	const last = directoryPage(sorted, 9999, "plugins");
+	expect(last.end).toBe(10000);
+	expect(last.visible.at(-1)?.path).toBe("plugins/entry-09999.yml");
+	const match = directoryPage(filterDirectory(all, "09999"), 0, "plugins");
+	expect(match.visible[0]?.entry.name).toBe("entry-09999.yml");
+	expect(match.total).toBe(1);
+	expect(directoryPage([], 9, "").start).toBe(0);
 });

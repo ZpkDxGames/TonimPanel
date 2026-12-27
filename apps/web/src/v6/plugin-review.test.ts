@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
 	runtimeFor,
 	compareArtifact,
+	inventoryActionable,
+	advisoryExpired,
 	PluginInventory,
 	PluginRuntime,
 	type Artifact,
@@ -140,22 +142,66 @@ describe("V10.2 trustworthy artifact evidence", () => {
 	});
 	it("compares exact unique declarations and fingerprints, not filename aliases or releases", () => {
 		expect(
-			compareArtifact(a, inv, {
-				...inv,
-				items: [{ ...a, filename: "renamed.jar" }],
-			}),
+			compareArtifact(
+				a,
+				inv,
+				{
+					...inv,
+					items: [{ ...a, filename: "renamed.jar" }],
+				},
+				now,
+			),
 		).toBe("Same artifact");
 		expect(
-			compareArtifact(a, inv, {
-				...inv,
-				items: [{ ...a, sha256: "b".repeat(64) }],
-			}),
+			compareArtifact(
+				a,
+				inv,
+				{
+					...inv,
+					items: [{ ...a, sha256: "b".repeat(64) }],
+				},
+				now,
+			),
 		).toBe("Different bytes · same version");
 		expect(
-			compareArtifact(a, inv, { ...inv, items: [{ ...a, name: "different" }] }),
+			compareArtifact(
+				a,
+				inv,
+				{ ...inv, items: [{ ...a, name: "different" }] },
+				now,
+			),
 		).toBe("Not found");
 		expect(
-			compareArtifact(a, inv, { ...inv, complete: false, items: [] }),
+			compareArtifact(a, inv, { ...inv, complete: false, items: [] }, now),
 		).toBe("Scan incomplete");
 	});
+});
+
+it("withholds controls, comparisons and startup identity on partial or aged inventory", () => {
+	expect(inventoryActionable(inv, now)).toBe(true);
+	expect(inventoryActionable(inv, now, true)).toBe(false);
+	expect(inventoryActionable({ ...inv, complete: false }, now)).toBe(false);
+	expect(inventoryActionable({ ...inv, scanned_at: "" }, now)).toBe(false);
+	expect(inventoryActionable(inv, now + 120001)).toBe(false);
+	expect(compareArtifact(a, inv, { ...inv, scanned_at: s(-120001) }, now)).toBe(
+		"Scan aged",
+	);
+	expect(compareArtifact(a, { ...inv, complete: false }, inv, now)).toBe(
+		"Scan incomplete",
+	);
+	expect(runtimeFor(a, { ...inv, complete: false }, rt, now).label).toBe(
+		"Unknown",
+	);
+	expect(
+		advisoryExpired(
+			{ ...a.policy, status: "candidate", checked_at: s() },
+			now + 900001,
+		),
+	).toBe(true);
+	expect(
+		advisoryExpired({ ...a.policy, status: "current", checked_at: s() }, now),
+	).toBe(false);
+	expect(
+		advisoryExpired({ ...a.policy, status: "candidate", checked_at: "" }, now),
+	).toBe(true);
 });
