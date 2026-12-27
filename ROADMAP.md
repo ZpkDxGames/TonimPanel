@@ -209,6 +209,6 @@ Jailed Finder-style editor, bounded syntax and diff, session drafts and revision
 
 Consolidate the four stacked V10 slices and address integrated release blockers without new major features. Stable version 10.5.0 promoted from the verified 10.5.0-rc.1 candidate, one embedded daemon/SPA, exact source and QA. [Release and rollback gates](docs/V10.5-RELEASE.md). Native ARM64 smoke, CI, production readiness and separate deployment approval remain independent gates.
 
-## V11.0.0-rc.1 - Network Atlas integrated candidate
+## V11.0.0 - Network Atlas stable source
 
-Consolidate the V10.6 audit and five approved Atlas design checkpoints without new major features. Review complete UI, evidence and operation boundaries, measure the exact build, test synthetic V10.5 upgrade/rollback, and record [release gates](docs/V11.0-RELEASE.md). Native target CI/ARM64 smoke, stable promotion, actual rollout and publication require separate approval.
+Consolidate the V10.6 audit and five approved Atlas design checkpoints without new major features. Review complete UI, evidence and operation boundaries, measure the exact build, test synthetic V10.5 upgrade/rollback, and record [release gates](docs/V11.0-RELEASE.md). Stable source is promoted from the verified RC; exact CI/native ARM64 smoke, merge, actual rollout and publication remain distinct gates.
