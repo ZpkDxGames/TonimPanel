@@ -1,5 +1,5 @@
-import { memo, useMemo, useState } from "react";
-import { useArchive, type ArchiveRange } from "./live";
+import { memo, useMemo } from "react";
+import { useArchive } from "./live";
 import type { Rollup } from "./live-adapters";
 import { formatRate } from "./telemetry";
 import { fmt } from "./model";
@@ -8,13 +8,13 @@ import { TelemetryChart } from "./TelemetryChart";
 import { Picker, SegmentedControl, tone } from "./UI";
 import { Icon } from "./Icon";
 import { stats } from "./vps-metrics-fixture";
-import {
-	archiveCSV,
-	archiveMarkers,
-	seriesFor,
-	type Metric,
-} from "./archive-data";
+import { archiveCSV, archiveMarkers, seriesFor } from "./archive-data";
 
+import {
+	extremumLabel,
+	suppliedCoverage,
+	type ArchiveViewState,
+} from "./metrics-view";
 const ranges = [
 	["15m", "15 min"],
 	["1h", "1 hour"],
@@ -54,13 +54,21 @@ function Export({ data }: { data: Rollup }) {
 }
 export const Archive = memo(function Archive({
 	enabled,
+	view,
+	onViewChange,
 }: {
 	enabled: boolean;
+	view: ArchiveViewState;
+	onViewChange(next: ArchiveViewState): void;
 }) {
-	const [range, setRange] = useState<ArchiveRange>("1h"),
-		[metric, setMetric] = useState<Metric>("cpu"),
-		[compare, setCompare] = useState(false),
-		[part, setPart] = useState("2");
+	const { range, metric, compare, part } = view;
+	const setRange = (range: ArchiveViewState["range"]) =>
+		onViewChange({ ...view, range });
+	const setMetric = (metric: ArchiveViewState["metric"]) =>
+		onViewChange({ ...view, metric });
+	const setCompare = (compare: boolean) => onViewChange({ ...view, compare });
+	const setPart = (part: ArchiveViewState["part"]) =>
+		onViewChange({ ...view, part });
 	const query = useArchive(range, enabled),
 		data = enabled && !query.isError ? query.data : undefined;
 	const pending = enabled && query.isPending;
@@ -76,6 +84,7 @@ export const Archive = memo(function Archive({
 			[data, metric],
 		),
 		markers = useMemo(() => (data ? archiveMarkers(data) : []), [data]);
+	const firstRow = rows.at(0);
 	const summary = stats(rows),
 		end = (rows.at(-1)?.at ?? 0) + (data?.bucket_seconds ?? 0) * 1000;
 	const format = (v: number | null) =>
@@ -84,14 +93,20 @@ export const Archive = memo(function Archive({
 		windows = [rows.slice(-2 * n, -n), rows.slice(-n)],
 		sides = windows.map(stats);
 	return (
-		<section className="panel history-studio" aria-label="Historical metrics">
+		<section
+			className="panel history-studio atlas-metrics-archive"
+			aria-label="Historical metrics"
+		>
 			<header className="studio-head">
 				<div>
 					<small className="studio-kicker">
 						<Icon name="chart" size={13} /> Host archive
 					</small>
 					<h2>Historical readings</h2>
-					<p>Completed buckets from the local collector.</p>
+					<p>
+						Completed buckets from the local collector. No live measurements are
+						substituted.
+					</p>
 				</div>
 				<div className="studio-actions">
 					<Picker
@@ -119,7 +134,10 @@ export const Archive = memo(function Archive({
 					]}
 				/>
 				{data && (
-					<small>{data.bucket_seconds / 60} min buckets · local time</small>
+					<small>
+						{query.isFetching ? "Refreshing · " : ""}
+						{data.bucket_seconds / 60} min buckets · local time
+					</small>
 				)}
 			</div>
 			{!data ? (
@@ -151,14 +169,24 @@ export const Archive = memo(function Archive({
 				</div>
 			) : (
 				<>
-					<div className="studio-workbench">
-						<div className="studio-trace" style={tone(color)}>
+					<div className="studio-workbench atlas-archive-workbench">
+						<div
+							className="studio-trace atlas-archive-trace"
+							style={tone(color)}
+						>
 							<header>
 								<div>
 									<small className="studio-kicker">
 										{label} · bucket means
 									</small>
-									<strong>{format(summary.average)}</strong>
+									<strong>
+										{summary.count
+											? format(summary.average)
+											: "No measured values"}
+									</strong>
+									<small>
+										{suppliedCoverage(summary.count, summary.total, "buckets")}
+									</small>
 								</div>
 								{graph.button}
 							</header>
@@ -174,11 +202,13 @@ export const Archive = memo(function Archive({
 								capacity={null}
 							/>
 							<small>
-								{when(rows[0]?.at ?? end)} to {when(end)} · mean of available
-								bucket means
+								{firstRow
+									? when(firstRow.at) + " to " + when(end)
+									: "No recorded window"}{" "}
+								· mean of available bucket means
 							</small>
 						</div>
-						<aside className="studio-evidence">
+						<aside className="studio-evidence atlas-archive-evidence">
 							<small className="studio-kicker">Reading evidence</small>
 							<dl>
 								<div>
@@ -192,7 +222,13 @@ export const Archive = memo(function Archive({
 									<dd>{rows.length - summary.count}</dd>
 								</div>
 								<div>
-									<dt>Measured peak</dt>
+									<dt>
+										{extremumLabel(
+											"Measured peak",
+											summary.peakCount,
+											summary.count,
+										)}
+									</dt>
 									<dd>
 										{summary.peak === null
 											? "Not collected"
@@ -200,7 +236,13 @@ export const Archive = memo(function Archive({
 									</dd>
 								</div>
 								<div>
-									<dt>Measured low</dt>
+									<dt>
+										{extremumLabel(
+											"Measured low",
+											summary.lowCount,
+											summary.count,
+										)}
+									</dt>
 									<dd>
 										{summary.low === null
 											? "Not collected"
@@ -228,7 +270,7 @@ export const Archive = memo(function Archive({
 											["8", "Eighth window"],
 										]}
 										change={(v) => {
-											if (["2", "4", "8"].includes(v)) setPart(v);
+											if (v === "2" || v === "4" || v === "8") setPart(v);
 										}}
 									/>
 									{sides.map((x, i) => (
@@ -237,7 +279,9 @@ export const Archive = memo(function Archive({
 											<b>{format(x.average)}</b>
 											<small>
 												{x.count} measured · starts{" "}
-												{when(windows[i]?.[0]?.at ?? end)}
+												{windows[i]?.[0]
+													? when(windows[i][0].at)
+													: "no supplied bucket"}
 											</small>
 										</p>
 									))}

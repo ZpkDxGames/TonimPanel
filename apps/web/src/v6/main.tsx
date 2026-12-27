@@ -38,6 +38,7 @@ import {InstanceWorkspaceSession} from './InstanceWorkspaceSession';
 import { Fleet, Detail, type FleetViewState } from './Fleet';
 import { PilotDetail } from './Pilot';
 import { Metrics } from './Metrics';
+import {initialMetricsView,type MetricsViewState} from './metrics-view';
 import { Activity, defaultActivityView, type ActivityViewState } from './Activity';
 import { Chat, defaultChatView, type ChatViewState } from './Chat';
 import { Players, defaultPlayersView, type PlayersViewState, type PlayerInspectorRequest } from './Players';
@@ -60,6 +61,9 @@ import './styles/atlas-overview.css';
 import './styles/atlas-fleet.css';
 import './styles/atlas-instance.css';
 import './styles/atlas-instance-tools.css';
+import './styles/atlas-metrics.css';
+import './styles/atlas-activity.css';
+import './styles/atlas-analysis-skeleton.css';
 
 function Navigation({ page }: { page: string }) {
   const index = destinations.findIndex(([id]) => page === id);
@@ -141,6 +145,7 @@ function App({preview}:{preview?:DemoSource}) {
   const [requestedPlayer,setRequestedPlayer] = useState<PlayerInspectorRequest>();
   const [chatView,setChatView] = useState<ChatViewState>(()=>({...defaultChatView}));
   const [activityView,setActivityView] = useState<ActivityViewState>(defaultActivityView);
+  const [metricsView,setMetricsView] = useState<MetricsViewState>(initialMetricsView);
   const [positions] = useState(() => new RoutePositions());
   const main = useRef<HTMLElement>(null);
   const previousHash = useRef(hash);
@@ -231,6 +236,7 @@ function App({preview}:{preview?:DemoSource}) {
       setRequestedPlayer(undefined);
       setChatView({...defaultChatView});
       setActivityView(defaultActivityView());
+      setMetricsView(initialMetricsView());
     }
   }, [demo, live.phase, out, positions]);
   function openPlayer(player:PlayerInspectorRequest) {
@@ -342,7 +348,7 @@ function App({preview}:{preview?:DemoSource}) {
                     ) : page === 'players' ? (
                       <Players instances={live.live.instances} enabled={!demo} ready={live.writeReady} connecting={live.phase==='connecting'||live.phase==='checking'} privatePilot={!!independentPilot} view={playersView} change={setPlayersView} requestedPlayer={requestedPlayer} requestHandled={()=>setRequestedPlayer(undefined)}/>
                     ) : page === 'metrics' ? (
-                      <Metrics {...workspace} />
+                      <Metrics {...workspace} view={metricsView} onViewChange={setMetricsView}/>
                     ) : page === 'activity' ? (
                       <Activity {...workspace} view={activityView} change={setActivityView}/>
                     ) : page === 'chat' ? (

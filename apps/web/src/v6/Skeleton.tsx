@@ -61,13 +61,19 @@ function PanelSkeleton({ chart = false, children }: { chart?: boolean; children?
   </section>;
 }
 
-/** The same table/inspector silhouette as the V9.4 process workbench. */
+/** Passive analytical workspace geometry matches the live Atlas strips and charts. */
+function AnalysisStripSkeleton({count=4}:{count?:number}) {
+  return <section className="panel sk-analysis-strip" data-cells={count}>{slots.slice(0,count).map(slot=><div key={slot}><SkeletonLine width="medium"/><SkeletonLine width="short" size="value"/><SkeletonLine width="long"/></div>)}</section>;
+}
+function MetricsGeometry() {
+  return <div className="sk-atlas-metrics"><AnalysisStripSkeleton count={5}/><div className="sk-analysis-toolbar"><SkeletonLine width="medium"/><SkeletonLine width="medium" size="control"/></div><div className="sk-analysis-charts">{slots.slice(0,4).map(slot=><section key={slot} className="panel sk-analysis-chart"><div><SkeletonLine width="medium"/><SkeletonLine width="short" size="control"/></div><SkeletonLine width="short" size="value"/><div className="sk-chart"/><SkeletonLine width="long"/></section>)}</div><section className="panel sk-analysis-ledger"><SkeletonLine width="medium"/><div>{slots.slice(0,2).map(slot=><div key={slot}><SkeletonLine width="long"/><SkeletonLine width="full"/><SkeletonLine width="medium"/></div>)}</div></section></div>;
+}
 function ActivityGeometry() {
-  return <section className="panel sk-activity-workbench">
+  return <div className="sk-atlas-activity"><AnalysisStripSkeleton/><section className="panel sk-activity-workbench">
     <div className="sk-activity-tools"><SkeletonLine width="medium" size="control"/><SkeletonLine width="medium" size="control"/></div>
     <div className="sk-activity-split"><div className="sk-activity-table"><SkeletonRows label="Loading task observations…" rows={5}/></div><div className="sk-activity-inspector"><SkeletonLine width="long" size="value"/><SkeletonLine width="full"/><SkeletonLine width="medium"/><div className="sk-chart"/></div></div>
-    <div className="sk-activity-summary">{slots.slice(0,4).map(slot=><div key={slot}><SkeletonLine width="medium"/><SkeletonLine size="value" width="long"/><SkeletonLine width="full"/></div>)}</div>
-  </section>;
+    <div className="sk-loading-coverage"><SkeletonLine width="long"/><SkeletonLine width="short"/></div>
+  </section></div>;
 }
 function ChatGeometry() {
   return <section className="panel sk-chat-panel">
@@ -81,7 +87,7 @@ function PageGeometry({ page }: { page: string }) {
     case 'fleet':
       return <><KpiSkeleton /><div className="split sk-split"><div className="sk-fleet"><SkeletonLine width="medium" /><div className="instances">{slots.slice(0, 4).map(slot => <InstanceSkeleton key={slot}/>)}</div></div><PanelSkeleton><SkeletonLine width="long" size="value" /><div className="sk-chart" /></PanelSkeleton></div></>;
     case 'metrics':
-      return <><KpiSkeleton count={5}/><div className="pair sk-split"><PanelSkeleton/><PanelSkeleton/></div><div className="pair sk-split"><PanelSkeleton chart/><PanelSkeleton chart/></div></>;
+      return <MetricsGeometry/>;
     case 'players':
       return <><KpiSkeleton/><div className="sk-forms"><PanelSkeleton/></div><div className="split sk-split"><PanelSkeleton/><PanelSkeleton/></div></>;
     case 'activity':

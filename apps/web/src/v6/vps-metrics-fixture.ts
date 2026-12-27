@@ -110,6 +110,8 @@ export function stats(points: readonly ChartPoint[]) {
     peak: highs.length ? Math.max(...highs) : null,
     count: n.length,
     total: points.length,
+    lowCount: lows.length,
+    peakCount: highs.length,
   };
 }
 export function uptimeText(ms: number) {
