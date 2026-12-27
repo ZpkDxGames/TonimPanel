@@ -186,3 +186,25 @@ Verify V9.3 access safeguards and full inherited browser/CI gates before review.
 existing behavior and both optional access capabilities are disabled. Exact
 candidate CI, native ARM64 smoke, provider acceptance, and owner-approved
 maintenance are distinct gates; see [V9.5 release checklist](docs/V9_5_RELEASE.md).
+
+## V10.1 — operational studio (private candidate)
+
+Overview detects sustained, observed pressure; Metrics accesses five existing archive windows; notification stage grouping retains raw evidence. [Review, QA and release gates](docs/V10.1-REVIEW.md). No deployment or public release has been performed.
+
+## V10.2 — plugin lifecycle (private candidate)
+
+Bounded local inventory, explicit startup evidence, peer comparison and read-only reviewed metadata advisor are implemented. Staged update/rollback execution remains a future separately reviewed workflow. [Review and release gates](docs/V10.2-REVIEW.md). No publication or deployment.
+
+## V10.3 — Recovery and maintenance centre (private candidate)
+
+Registered world catalogue, external manifest evidence, recorded Drive state, bounded maintenance inventory and retention preview implemented. Automatic scheduling, cleanup, restore, external import and real upload remain separate future workflows. [Verification and rollout gates](docs/V10.3-REVIEW.md). No publication/deployment.
+
+
+## V10.4 - File Studio and player identity evidence (private candidate)
+
+Jailed Finder-style editor, bounded syntax and diff, session drafts and revision-guarded atomic save/create; separate exact observed live player evidence from backend access records without widening mutations. [Review and rollout gates](docs/V10.4-REVIEW.md), [wire and concurrency policy](docs/FILE-STUDIO-CONTROL.md). No publication/deployment.
+
+
+## V10.5 - consolidated stable source
+
+Consolidate the four stacked V10 slices and address integrated release blockers without new major features. Stable version 10.5.0 promoted from the verified 10.5.0-rc.1 candidate, one embedded daemon/SPA, exact source and QA. [Release and rollback gates](docs/V10.5-RELEASE.md). Native ARM64 smoke, CI, production readiness and separate deployment approval remain independent gates.

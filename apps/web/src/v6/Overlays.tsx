@@ -674,12 +674,12 @@ export function Notifications({ data }: { data: Snapshot }) {
                     <Signal event={event} />
                     <div>
                       <div className="tv-event-meta">
-                        <span className={event.level}>{severity[event.level]}</span>
+                        <span className={event.level}>{event.operation ? event.operation.stage==='failure'?'Failed':event.operation.stage==='requested'?'Requested':'Accepted' : severity[event.level]}</span>
                         <span>{source}</span>
                         {!read && !inHistory && <span className="info">Unread</span>}
                       </div>
                       <strong>{event.title}</strong>
-                      <p>{event.message}</p>
+                      <p>{inHistory?event.message:(event.acceptance??event.message)}</p>{inHistory&&event.acceptance&&<small>{event.acceptance}</small>}
                       <small>
                         {event.category} · {event.urgency} priority ·{' '}
                       </small>

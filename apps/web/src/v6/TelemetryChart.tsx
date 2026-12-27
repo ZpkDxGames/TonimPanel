@@ -22,7 +22,10 @@ export function TelemetryChart({
   unit,
   digits = 1,
   capacity = null,
+  markers=[], windowEnd,
 }: {
+  markers?: readonly {id:string;at:number;label:string;kind:string}[];
+  windowEnd?:number;
   graph: ReturnType<typeof useGraph>;
   points: ChartPoint[];
   series: string;
@@ -63,7 +66,9 @@ export function TelemetryChart({
     floor = h - 32,
     top = w < 400 ? 58 : 42;
   const first = rows[0]?.at ?? 0,
-    last = rows.at(-1)?.at ?? 0;
+    lastReading = rows.at(-1)?.at ?? 0,
+    last=windowEnd??lastReading;
+  const stamp=(at:number)=>windowEnd ? new Date(at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}) : clock(at);
   const x = (at: number) => first === last ? (left + right) / 2 : left + ((at - first) / (last - first)) * (right - left);
   const axisY = (tick: number) => floor - ((floor - top) * tick) / (ticks.at(-1)??1);
   const y = (value: number) => axisY(value * factor);
@@ -107,10 +112,10 @@ export function TelemetryChart({
         aria-keyshortcuts="Shift+F10"
         aria-label={label + ' history'}
         aria-valuemin={first}
-        aria-valuemax={last}
-        aria-valuenow={clamp(focus?.at ?? last, first, last)}
+        aria-valuemax={lastReading}
+        aria-valuenow={clamp(focus?.at ?? lastReading, first, lastReading)}
         aria-description={zoom ? 'Zoomed scale' : canZoom ? 'Full scale' : 'Observed scale'}
-        aria-valuetext={focus ? clock(focus.at) + ' ' + value + (focus.aggregated ? ' bucket average' : '') : value}
+        aria-valuetext={focus ? stamp(focus.at) + ' ' + value + (focus.aggregated ? ' bucket average' : '') : value}
         onPointerMove={(e) => {
           if (!pinned && e.pointerType === 'mouse')
             move(select(e.currentTarget, e.clientX, e.clientY)?.at ?? null);
@@ -180,10 +185,11 @@ export function TelemetryChart({
               x={x(at)}
               y={h - 10}
             >
-              {rows.length ? clock(at).slice(0, last - first < 300000 ? 8 : 5) : ''}
+              {rows.length ? last-first>=86_400_000 ? new Date(at).toLocaleString(undefined,last-first>86_400_000 ? {month:'short',day:'numeric'}:{hour:'2-digit',minute:'2-digit'}) : clock(at).slice(0, last-first<300000?8:5) : ''}
             </text>
           );
         })}
+        {markers.filter(m=>m.at>=first&&m.at<last).map(m=><g key={m.id} className="studio-marker"><title>{stamp(m.at)} · {m.label}</title><path d={'M'+x(m.at)+' '+top+'V'+floor}/><circle cx={x(m.at)} cy={top} r="3"/></g>)}
         {rows.flatMap(row => {
           if (row.value === null || !row.aggregated || (row.minimum == null && row.maximum == null)) return [];
           return <line key={'range-'+row.at} x1={x(row.at)} x2={x(row.at)}
@@ -208,7 +214,7 @@ export function TelemetryChart({
           />
         )}
         {!focus && lastValue != null && (
-          <circle className="sample-pulse" cx={x(last)} cy={y(lastValue)} />
+          <circle className="sample-pulse" cx={x(lastReading)} cy={y(lastValue)} />
         )}
         {dotValue != null && (
           <circle
@@ -216,7 +222,7 @@ export function TelemetryChart({
             style={{
               transform:
                 'translate(' +
-                (focus ? cx : x(last)) +
+                (focus ? cx : x(lastReading)) +
                 'px,' +
                 y(dotValue) +
                 'px)',
@@ -231,7 +237,7 @@ export function TelemetryChart({
           className="glass tooltip"
           style={{ left: clamp(cx > w / 2 ? cx - 220 : cx + 12, 4, Math.max(4,w - Math.min(220,w * .88) - 4)) }}
         >
-          <time>{clock(focus.at)}</time>
+          <time>{stamp(focus.at)}</time>
           <strong>{focus.value == null ? 'No sample' : value}</strong>
           {focus.aggregated && <small>Bucket average{focus.maximum != null ? ' · peak ' + format(focus.maximum) : ''}{focus.minimum != null ? ' · low ' + format(focus.minimum) : ''}</small>}
           {pinned && <small>Pinned</small>}

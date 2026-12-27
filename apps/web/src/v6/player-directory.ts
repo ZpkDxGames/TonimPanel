@@ -41,7 +41,7 @@ export function observation(server: Instance, query: RosterSnapshot | undefined,
 type Membership = {
   serverId: string; serverName: string; software: Instance['software']; at: number;
   current: boolean; state: RosterObservation['state']; online: boolean; allowlisted: boolean; operator: boolean; banned: boolean;
-  names: string[]; onlineNames: string[];
+  names: string[]; onlineNames: string[]; onlineReports:number;
 };
 export type DirectoryPlayer = {
   id: string; name: string; names: string[]; memberships: Membership[];
@@ -66,11 +66,14 @@ export function buildDirectory(observations: readonly RosterObservation[]): Dire
       for (const entry of entries) {
         const membership = members.get(entry.id) ?? {
           serverId:observed.server.id,serverName:observed.server.name,software:observed.server.software,
-          at:observed.at,current,state:observed.state,online:false,allowlisted:false,operator:false,banned:false,names:[],onlineNames:[],
+          at:observed.at,current,state:observed.state,online:false,allowlisted:false,operator:false,banned:false,names:[],onlineNames:[],onlineReports:0,
         };
         membership[key] = true;
         if (!membership.names.includes(entry.name)) membership.names.push(entry.name);
-        if (key==='online' && !membership.onlineNames.includes(entry.name)) membership.onlineNames.push(entry.name);
+        if (key==='online') {
+          membership.onlineReports++;
+          if(!membership.onlineNames.includes(entry.name)) membership.onlineNames.push(entry.name);
+        }
         members.set(entry.id,membership);
       }
     }
@@ -106,7 +109,7 @@ export function coverage(observations: readonly RosterObservation[], players: re
   const total=observations.length;
   const online=players.filter(p=>p.online.length>0).length;
   return { reporting, stopped,total,online,complete:total>0&&reporting+stopped===total,
-    known:reporting+stopped>0, ambiguous:players.filter(p=>p.online.length>1).length };
+    known:reporting+stopped>0, ambiguous:players.filter(duplicatePresence).length };
 }
 
 export function selectedMemberships(player: DirectoryPlayer, mode:DirectoryMode, serverId: string) {
@@ -123,11 +126,48 @@ export function filterDirectory(players: readonly DirectoryPlayer[], mode:Direct
   });
 }
 
+// Exact-server details are permitted for a unique fresh online UUID even if
+// another UUID uses the same nickname. Duplicate UUID rows (including within
+// one roster) and overlapping server observations remain unresolved.
+export function duplicatePresence(player:DirectoryPlayer) {
+  return player.online.length>1 || player.online.some(m=>m.onlineReports!==1);
+}
+export function exactCurrentMembership(player:DirectoryPlayer, now:number) {
+  const member=player.online[0];
+  return player.online.length===1&&!duplicatePresence(player)&&member?.current&&Number.isFinite(member.at)&&member.at>0&&member.at<=now+3_000&&now-member.at<rosterMaxAgeMs
+    ? member : undefined;
+}
+export function identityReadBlock(player:DirectoryPlayer,now:number) {
+  if(player.conflictingName||player.names.length!==1) return 'Ambiguous nickname identity';
+  if(duplicatePresence(player)) return 'Ambiguous current presence';
+  if(!player.memberships.some(m=>m.current&&m.at>0&&m.at<=now+3_000&&now-m.at<rosterMaxAgeMs))return 'No current identity evidence';
+  return undefined;
+}
+export function playerActionBlock(player:DirectoryPlayer,now:number) {
+  if(player.memberships.some(m=>m.operator))return 'Protected operator record';
+  return identityReadBlock(player,now);
+}
+export function blockedNicknameActions(players:readonly DirectoryPlayer[],now:number) {
+  const out=new Map<string,string>();
+  for(const player of players) {
+    const reason=playerActionBlock(player,now);
+    if(!reason)continue;
+    for(const name of player.names)out.set(name.toLowerCase(),reason);
+  }
+  return out;
+}
+export function identityEvidence(player:DirectoryPlayer,directory:readonly DirectoryPlayer[]) {
+  const names=new Set(player.names.map(n=>n.toLowerCase()));
+  return [player,...directory.filter(other=>other.id!==player.id && other.names.some(n=>names.has(n.toLowerCase())))]
+    .map(other=>({id:other.id,name:other.name,names:other.names,selected:other.id===player.id,memberships:other.memberships,
+      sharedNames:other.names.filter(n=>names.has(n.toLowerCase()))}));
+}
+
 export function detailFor(player: DirectoryPlayer, serverId: string | undefined, runtime: RuntimeDetails | undefined, now: number, queryError: boolean, ready: boolean) {
-  // A concurrent multi-backend observation or a name conflict must not become a
-  // guessed position. Native roster + exact server/UUID + fresh detail required.
-  if (!ready || queryError || player.online.length!==1 || player.conflictingName ||
-    player.online[0]?.serverId!==serverId || !runtime?.sampled_at) return null;
+  // Independent fresh samples: exact server from the request, exact UUID from
+  // native roster and adapter. Nickname is never an identity join key.
+  const member=exactCurrentMembership(player,now);
+  if (!ready || queryError || !member || member.serverId!==serverId || !runtime?.sampled_at) return null;
   const at=Date.parse(runtime.sampled_at);
   if (!Number.isFinite(at)||now-at>=rosterMaxAgeMs||at-now>3_000) return null;
   const matches=runtime.players.filter(p=>p.uuid===player.id);

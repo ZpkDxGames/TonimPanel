@@ -31,13 +31,13 @@ export function PageHeader({
   children: ReactNode;
 }) {
   return (
-    <div className="page-head">
-      <div>
+    <header className="page-head workspace-heading">
+      <div className="workspace-title">
         <h1>{title}</h1>
         <p>{subtitle}</p>
       </div>
-      <div className="context">{children}</div>
-    </div>
+      <div className="context workspace-tools">{children}</div>
+    </header>
   );
 }
 export function StatusPill({ state }: { state: Status }) {

@@ -20,12 +20,13 @@ import (
 	"tonimpanel/daemon/internal/contracts"
 	"tonimpanel/daemon/internal/instances"
 	"tonimpanel/daemon/internal/pilot"
+	"tonimpanel/daemon/internal/pluginadvisor"
 	"tonimpanel/daemon/internal/storage"
 	"tonimpanel/daemon/internal/telemetry"
 )
 
 // ReleaseVersion identifies the shipped panel, not game or plugin versions.
-const ReleaseVersion = "9.5.0"
+const ReleaseVersion = "10.5.0"
 
 type Panel struct {
 	WhitelistInstanceID     string
@@ -39,6 +40,12 @@ type Panel struct {
 	CPUFootprint            *instances.CPUFootprintSampler
 	Instances               *instances.Manager
 	Storage                 *instances.StorageSampler
+	PluginAdvisor           *pluginadvisor.Advisor
+	pluginScan              sync.Mutex
+	RecoveryManifest        string
+	ManagedInstanceRoot     string
+	recoveryRead            sync.Mutex
+	recoveryRegistered      sync.Mutex
 	JavaPath                string
 	Console                 ConsoleSource
 	Hub                     telemetry.Hub
@@ -282,6 +289,8 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case path == "/api/recovery/catalogue":
+		p.recoveryExternal(w, r)
 	case path == "/api/drive/status" && r.Method == http.MethodGet:
 		p.driveStatus(w, r)
 	case path == "/api/drive/connect" && r.Method == http.MethodPost:

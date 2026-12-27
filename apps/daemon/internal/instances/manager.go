@@ -50,6 +50,7 @@ type entry struct {
 	client                  *mcproto.Client
 	stopRPC                 context.CancelFunc
 	console                 Console
+	plugins                 *pluginStartup
 	config                  Config
 	status                  string
 	child                   Child
@@ -64,6 +65,7 @@ type entry struct {
 	recent                  []time.Time
 }
 type Manager struct {
+	diskScan          sync.Mutex
 	stagingBedrock    bool
 	footprintRevision uint64
 	mu                sync.Mutex
@@ -343,6 +345,31 @@ func (m *Manager) audit(id, action, summary, outcome string) error {
 	_, e := m.db.Exec("INSERT INTO audit_logs(timestamp,instance_id,action,summary,outcome) VALUES(?,?,?,?,?)", time.Now().UTC().Format(time.RFC3339Nano), id, action, summary, outcome)
 	return e
 }
+
+// operationStage correlates only rows written for this invocation. The request row
+// is durable before its effect, including if the process dies before the outcome.
+func (m *Manager) operationStage(id, action, summary, outcome string, requestID int64) (int64, error) {
+	tx, err := m.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec("INSERT INTO audit_logs(timestamp,instance_id,action,summary,outcome) VALUES(?,?,?,?,?)", time.Now().UTC().Format(time.RFC3339Nano), id, action, summary, outcome)
+	if err != nil {
+		return 0, err
+	}
+	row, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if requestID == 0 {
+		requestID = row
+	}
+	if _, err = tx.Exec("INSERT INTO audit_operation_stages(audit_id,request_id) VALUES(?,?)", row, requestID); err != nil {
+		return 0, err
+	}
+	return requestID, tx.Commit()
+}
 func (m *Manager) Action(id, action string, confirm bool, countdown int) error {
 	return m.ActionConfirmed(id, action, confirm, countdown, nil)
 }
@@ -361,8 +388,9 @@ func (m *Manager) ActionConfirmed(id, action string, confirm bool, countdown int
 	default:
 		return ErrState
 	}
-	if err := m.audit(id, "instance."+action, "Owner requested power action", "requested"); err != nil {
-		return err
+	operation, stageErr := m.operationStage(id, "instance."+action, "Owner requested power action", "requested", 0)
+	if stageErr != nil {
+		return stageErr
 	}
 	var err error
 	switch {
@@ -422,7 +450,8 @@ func (m *Manager) ActionConfirmed(id, action string, confirm bool, countdown int
 	if err != nil {
 		outcome = "failure"
 	}
-	return errors.Join(err, m.audit(id, "instance."+action, "Power request processed", outcome))
+	_, stageErr = m.operationStage(id, "instance."+action, "Power request processed", outcome, operation)
+	return errors.Join(err, stageErr)
 }
 func (m *Manager) Command(id, text string) error {
 	m.mu.Lock()
@@ -431,8 +460,9 @@ func (m *Manager) Command(id, text string) error {
 	if en == nil {
 		return sql.ErrNoRows
 	}
-	if err := m.audit(id, "instance.command", "Console submission (contents redacted)", "requested"); err != nil {
-		return err
+	operation, stageErr := m.operationStage(id, "instance.command", "Console submission (contents redacted)", "requested", 0)
+	if stageErr != nil {
+		return stageErr
 	}
 	var e error
 	cmd := strings.TrimSpace(text)
@@ -447,7 +477,8 @@ func (m *Manager) Command(id, text string) error {
 	if e != nil {
 		outcome = "failure"
 	}
-	return errors.Join(e, m.audit(id, "instance.command", "Console submission (contents redacted)", outcome))
+	_, stageErr = m.operationStage(id, "instance.command", "Console submission (contents redacted)", outcome, operation)
+	return errors.Join(e, stageErr)
 }
 func (m *Manager) cancelStop(en *entry) {
 	if en.stop != nil {
@@ -518,6 +549,7 @@ type tail struct {
 	proxy        bool
 	secret, pass string
 	console      *Console
+	plugins      *pluginStartup
 	mu           sync.Mutex
 	lines        []string
 	ready        bool
@@ -544,6 +576,9 @@ func (t *tail) append(stream, line string) {
 	}
 	if t.console != nil {
 		t.console.append(stream, line)
+		if t.plugins != nil {
+			t.plugins.observe(stream, line, time.Now())
+		}
 	}
 	if len(t.lines) == 50 {
 		copy(t.lines, t.lines[1:])
@@ -608,7 +643,8 @@ func (m *Manager) launch(en *entry) error {
 	}
 	c = en.config
 	ctx, cancel := context.WithCancel(context.Background())
-	logs := &tail{proxy: c.Software == "velocity", console: &en.console, secret: c.secret, pass: password(c.secret)}
+	pluginEvidence := newPluginStartup(c.Software, time.Now())
+	logs := &tail{plugins: pluginEvidence, proxy: c.Software == "velocity", console: &en.console, secret: c.secret, pass: password(c.secret)}
 	out, er := &lineWriter{tail: logs, stream: "stdout"}, &lineWriter{tail: logs, stream: "stderr"}
 	en.footprintGeneration++
 	m.footprintRevision++
@@ -620,6 +656,7 @@ func (m *Manager) launch(en *entry) error {
 	en.dirty = false
 	en.status = "starting"
 	en.child = child
+	en.plugins = pluginEvidence
 	// Pin the kernel identity at launch, independently of the existing
 	// per-process metrics. Failure leaves only the footprint unavailable.
 	en.footprintStart = 0
@@ -649,6 +686,7 @@ func (m *Manager) launch(en *entry) error {
 		m.cancelStop(en)
 		en.stopManagement()
 		en.child = nil
+		en.plugins = nil
 		en.footprintStart = 0
 		en.metrics = Metrics{}
 		en.heartbeat = time.Time{}

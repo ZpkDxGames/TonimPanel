@@ -104,7 +104,12 @@ func (s *StorageSampler) collect(ctx context.Context, attempts map[string]storag
 		if attempts != nil {
 			attempts[target.id] = storageAttempt{target: target, at: now}
 		}
+		if !s.manager.diskScan.TryLock() {
+			delete(attempts, target.id)
+			continue
+		}
 		size, err := s.measure(ctx, target)
+		s.manager.diskScan.Unlock()
 		s.mu.Lock()
 		if err != nil {
 			delete(s.samples, target.id)

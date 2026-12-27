@@ -32,6 +32,7 @@ import { PromptProvider } from './UI';
 import { Operations } from './Operations';
 import { Tools } from './Tools';
 import { Overview } from './Overview';
+import {FileStudioSession} from './FileStudioSession';
 import { Fleet, Detail, type FleetViewState } from './Fleet';
 import { PilotDetail } from './Pilot';
 import { Metrics } from './Metrics';
@@ -50,6 +51,7 @@ import './styles/graph-menu.css';
 import './styles/overlays.css';
 import './styles/foundation.css';
 import './styles/players.css';
+import './styles/studio.css';
 
 function Navigation({ page }: { page: string }) {
   const index = destinations.findIndex(([id]) => page === id);
@@ -93,9 +95,17 @@ function Navigation({ page }: { page: string }) {
     </nav>
   );
 }
+const RecoveryCentre=lazy(()=>import('./RecoveryCentre').then(module=>({default:module.RecoveryCentre})));
 const OwnerSessions=lazy(()=>import('./WorkspaceTools').then(module=>({default:module.OwnerSessions})));
 const CreateInstance=lazy(()=>import('./WorkspaceTools').then(module=>({default:module.CreateInstance})));
-const queryClient = new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}});
+// Owner-only feature caches are created with the authenticated workspace.
+// A lost or changed identity unmounts this provider and cancels/removes its
+// queries synchronously in layout cleanup; a new session cannot read old data.
+function WorkspaceQueries({children}:{children:React.ReactNode}) {
+  const [client]=useState(()=>new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false,gcTime:60_000}}}));
+  useLayoutEffect(()=>()=>{client.clear()},[client]);
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
 const light = matchMedia('(prefers-color-scheme:light)');
 type DemoSource={initial:Snapshot;advance:(snapshot:Snapshot)=>Snapshot};
 function App({preview}:{preview?:DemoSource}) {
@@ -134,7 +144,7 @@ function App({preview}:{preview?:DemoSource}) {
     if(demo)tick(current=>current?(typeof update==='function'?update(current):update):current);
   };
   const active =
-    page === 'server' || page === 'create' || page === 'bedrock' ? 'fleet' : destinations.some(([key]) => key === page) ? page : 'overview';
+    page === 'server' || page === 'create' || page === 'bedrock' || page==='recovery' ? 'fleet' : destinations.some(([key]) => key === page) ? page : 'overview';
   const theme = prefs.theme === 'system' ? (system ? 'light' : 'dark') : prefs.theme;
   const patch = (next: Partial<Prefs>) => set((p) => ({ ...p, ...next }));
   useLayoutEffect(() => {
@@ -251,16 +261,17 @@ function App({preview}:{preview?:DemoSource}) {
   const all = readInstances(visible);
   const independentPilot = all.some(s => s.id === 'tonimbedrock') ? null : pilot;
   const workspace = { data: visible, all, pilot, scopeLabel: inventoryScope(all.length, !!independentPilot, !!visible.instanceReadingsStale) };
-  const needsInventory = ['overview','fleet','players','metrics','server','create'].includes(page);
+  const needsInventory = ['overview','fleet','players','metrics','server','create','recovery'].includes(page);
   const loadingInventory = !demo && needsInventory && live.initialInventoryPending;
   const lastHostSample=visible.hostData?.rows.at(-1);
   const inventoryFailure = !demo && needsInventory ? live.initialInventoryError : null;
   return (
+    <WorkspaceQueries key={demo?'preview':live.owner?.username}>
     <Preferences.Provider value={prefs}>
       <ToastProvider>
         <PromptProvider>
           <ContextMenu patch={patch}>
-            <Operations data={data} update={setDemo} live={demo?undefined:live} onLocalOption={(id,patch)=>setLocalOptions(saveInstanceOptions(id,patch))}>
+            <Operations data={data} update={setDemo} live={demo?undefined:live} onLocalOption={(id,patch)=>setLocalOptions(saveInstanceOptions(id,patch))}><FileStudioSession>
               <button type="button"
                 className="skip"
                 onClick={(e) => {
@@ -306,6 +317,8 @@ function App({preview}:{preview?:DemoSource}) {
                       <Detail key={id} {...workspace} id={id} tab={tab} />
                     ) : page === 'fleet' ? (
                       <Fleet {...workspace} view={fleetView} onViewChange={setFleetView}/>
+                    ) : page==='recovery' ? (
+                     <Suspense fallback={<section className="panel"><SkeletonRows label="Loading recovery centre."/></section>}><RecoveryCentre {...workspace}/></Suspense>
                     ) : page === 'players' ? (
                       <Players instances={live.live.instances} enabled={!demo} ready={live.writeReady} connecting={live.phase==='connecting'||live.phase==='checking'} privatePilot={!!independentPilot} view={playersView} change={setPlayersView} requestedPlayer={requestedPlayer} requestHandled={()=>setRequestedPlayer(undefined)}/>
                     ) : page === 'metrics' ? (
@@ -326,17 +339,18 @@ function App({preview}:{preview?:DemoSource}) {
               </div>
               <SurfaceDepth />
               <Tooltip />
-            </Operations>
+            </FileStudioSession></Operations>
           </ContextMenu>
         </PromptProvider>
       </ToastProvider>
     </Preferences.Provider>
+    </WorkspaceQueries>
   );
 }
 const root=document.getElementById('root');
 if(root){
  const app=createRoot(root);
- const render=(preview?:DemoSource)=>app.render(<QueryClientProvider client={queryClient}><App preview={preview}/></QueryClientProvider>);
+ const render=(preview?:DemoSource)=>app.render(<App preview={preview}/> );
  if(import.meta.env.DEV&&new URLSearchParams(location.search).get('demo')==='1')void import('./demo').then(render).catch(()=>render());
  else render();
 }

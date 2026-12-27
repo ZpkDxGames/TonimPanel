@@ -1,12 +1,13 @@
 package contracts
 
 type ApiAuditEvent struct {
-	Id         uint64 `json:"id"`
-	Timestamp  string `json:"timestamp"`
-	InstanceId string `json:"instance_id"`
-	Action     string `json:"action"`
-	Summary    string `json:"summary"`
-	Outcome    string `json:"outcome"`
+	OperationId *int64 `json:"operation_id,omitempty"`
+	Id          uint64 `json:"id"`
+	Timestamp   string `json:"timestamp"`
+	InstanceId  string `json:"instance_id"`
+	Action      string `json:"action"`
+	Summary     string `json:"summary"`
+	Outcome     string `json:"outcome"`
 }
 
 type ApiAuthLoginRequest struct {

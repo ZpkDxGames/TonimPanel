@@ -25,7 +25,38 @@ Use api_instance_create for POST /api/instances. List and detail GETs use api_in
 GET /api/instances/{id}/players returns api_players with online, allowlist, operators, bans and UTC history. GET /api/instances/{id}/gamerules returns api_gamerules. A disconnected result has connected=false and empty collections. Summary counts become null. Total players is null when any active instance lacks a count. POST /api/instances/{id}/players/action uses api_player_action. Ban, deop and allowlist_remove require explicit true confirmation. PATCH /api/instances/{id}/gamerules uses api_gamerule_change. The daemon checks the current rule type and converts the canonical text value to boolean or signed 32-bit integer. Successful mutations return 204. A rejection returns 409 and unavailable management returns 503. ADR-014 documents the protocol version and trust boundary.
 
 ## Slice 5
-All paths below are relative to /api/instances/{id}/. GET files?path= returns api_files_listing (empty path means root). GET text?path= and PUT text share api_files_text. DELETE text takes api_files_delete. GET settings returns api_files_settings. PATCH settings takes api_files_patch with a matching revision. POST eula takes api_files_acceptance. GET mods returns api_files_mods. POST toggle takes api_files_toggle. POST upload?path= accepts raw JAR bytes up to 256 MiB. Use server.jar for the launcher or a basename in the software-specific folder. GET backups returns api_files_backups. POST backups takes api_files_backup_action with a world name for create or archive filename for verify, restore and delete. Send an empty confirm_name unless restoring (exact instance name) or deleting (exact archive filename). GET download?path= returns verified zstd bytes via same-origin fetch. Successful mutations return 204. Protected paths and rejected confirmations return 403. Invalid payloads return 400. Conflicts, checksum failures or busy operations return 409. GET requires exactly one same-origin Sec-Fetch-Site, optional single exact Origin and a read-only authenticated lookup. Mutations require both exact headers and authentication.
+All paths below are relative to /api/instances/{id}/. GET files?path= returns api_files_listing (empty path means root). GET text?path= returns api_files_text; PUT text uses the File Studio write contract below. DELETE text takes api_files_delete. GET settings returns api_files_settings. PATCH settings takes api_files_patch with a matching revision. POST eula takes api_files_acceptance. GET mods returns api_files_mods. POST toggle takes api_files_toggle. POST upload?path= accepts raw JAR bytes up to 256 MiB. Use server.jar for the launcher or a basename in the software-specific folder. GET backups returns api_files_backups. POST backups takes api_files_backup_action with a world name for create or archive filename for verify, restore and delete. Send an empty confirm_name unless restoring (exact instance name) or deleting (exact archive filename). GET download?path= returns verified zstd bytes via same-origin fetch. Successful mutations return 204. Protected paths and rejected confirmations return 403. Invalid payloads return 400. Conflicts, checksum failures or busy operations return 409. GET requires exactly one same-origin Sec-Fetch-Site, optional single exact Origin and a read-only authenticated lookup. Mutations require both exact headers and authentication.
+
+### V10.4 File Studio
+
+The optional passive reads `GET files?path=…&view=studio` and
+`GET text?path=…&view=studio` return `api_files_studio_listing` and
+`api_files_studio_text`. Listing entries add the measured UTC
+`modified_at` timestamp; sizes remain raw bytes. Text adds an opaque
+64-character lowercase hexadecimal `revision`. Neither is a load-state
+claim. Legacy GET without `view=studio` keeps the exact
+`api_files_listing` / `api_files_text` response shape.
+
+`PUT text` requires exactly four fields (no query parameters): `path`,
+`content`, `expected_revision`, and `create_if_absent`. Replace uses
+`api_files_studio_write` with the last observed revision and
+`create_if_absent: false`. Create uses `api_files_studio_create` with
+an empty revision and `create_if_absent: true` (existing parent directory
+required). Older two-field writes are rejected, as are duplicate/unknown
+keys, mixed preconditions or invalid revision syntax. Content is UTF-8,
+bounded to 1 MiB of raw bytes, without NUL. A successful mutation returns
+204; re-read afterward. 409 or a lost acknowledgement requires a fresh
+read, never an automatic overwrite or retry.
+
+Revisions bind observed bytes and file/path identity/metadata; replace
+preserves mode, owner, group and applicable access ACL, rejects unknown
+metadata, and uses a final stale check then atomic rename. It is not a
+filesystem compare-and-swap against an uncooperative external writer
+after the final check. Atomic create refuses any existing destination.
+Confirmed legacy DELETE still uses `api_files_delete` and has no
+client revision or CAS guarantee; protected or unreadable text is refused.
+Protected paths/content and Bedrock world/offline restrictions remain
+enforced by the daemon. Deploy UI and daemon together.
 
 ## Slice 6 adapter
 Disabled unless PANEL_ADAPTER_PORT is a numeric port 1024–65535. Use a distinct unused port. The daemon binds tcp4 127.0.0.1 only. Never reverse-proxy this port. On the host, as the service user with the correct PANEL_DATA_DIR, run `/opt/mcpanel/mcpanel init-adapter INSTANCE_ID` after creating the instance. This generates a per-instance 256-bit random credential in `PANEL_DATA_DIR/adapter-INSTANCE_ID.secret` (0600, no overwrite). SQLite holds only its SHA-256 verifier. Let the trusted adapter read that file directly outside the instance tree. Never put its contents in browser settings, arguments, logs or instance files. For rotation stop the sender, securely move the enrollment file aside, rerun enrollment, restart the sender, then destroy the old copy. Deleting the instance removes the verifier. Remove obsolete enrollment files separately.

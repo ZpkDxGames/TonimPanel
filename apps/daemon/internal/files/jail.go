@@ -136,17 +136,10 @@ func (j *PathJail) safe(name string) bool {
 	return valid(name) && (j.secret == "" || !strings.Contains(name, j.secret))
 }
 func (j *PathJail) Text(name string) (string, error) {
-	if !j.safe(name) || !textFile(name) {
-		return "", Denied
-	}
-	b, e := read(j.root, name)
-	if e != nil {
-		return "", e
-	}
-	if strings.Contains(string(b), "mcp6_") || j.secret != "" && strings.Contains(string(b), j.secret) {
-		return "", Denied
-	}
-	return string(b), nil
+	// Keep the legacy response shape, but share the same protected text/path
+	// policy and pinned observation as the revisioned read.
+	v, err := j.ReadTextStudio(name)
+	return v.Content, err
 }
 func textFile(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
@@ -162,21 +155,38 @@ func (j *PathJail) Write(name, value string) error {
 	if len(value) > TextLimit || !utf8.ValidString(value) || strings.ContainsRune(value, 0) {
 		return Invalid
 	}
-	return save(j.root, name, []byte(value))
+	return j.WriteTextStudio(TextWrite{Path: name, Content: value, CreateIfAbsent: true})
 }
 func (j *PathJail) Delete(name string, confirm bool) error {
-	if j.bedrock && strings.HasPrefix(name, "worlds/") || !confirm || !j.safe(name) || !textFile(name) {
+	if j.bedrock && strings.HasPrefix(name, "worlds/") || !confirm || !j.studioSafePath(name) || !textFile(name) {
 		return Denied
 	}
-	dir, e := directory(j.root, path.Dir(name))
+	parent, base := path.Dir(name), path.Base(name)
+	dir, e := directory(j.root, parent)
 	if e != nil {
 		return e
 	}
 	defer dir.Close()
-	f, e := regular(dir, path.Base(name))
+	p, e := studioStat(dir)
 	if e != nil {
 		return e
 	}
-	f.Close()
-	return unix.Unlinkat(fd(dir), path.Base(name), 0)
+	f, e := regular(dir, base)
+	if e != nil {
+		return e
+	}
+	defer f.Close()
+	value, stat, e := readStudio(f)
+	if e != nil {
+		return e
+	}
+	if j.protectedMetadata(value) {
+		return Denied
+	}
+	if !studioParentStill(j.root, parent, p) || !studioCurrent(dir, base, stat) {
+		return Conflict
+	}
+	// Legacy confirmed delete has no client revision or atomic CAS unlink.
+	// As with update, an uncooperative writer can race the final path check.
+	return unix.Unlinkat(fd(dir), base, 0)
 }

@@ -1,22 +1,24 @@
+import { instanceAdminTabs } from './routing';
+import {PluginManager} from "./PluginManager";
+import type {Artifact} from "./plugin-review";
 import { SkeletonRows } from './Skeleton';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { z } from 'zod';
 import { request, RequestError } from '../api/request';
-import { FileListing, FileMods, FileSettings, FileText, Rules, fixtures } from '../contracts';
+import { FileSettings, Rules, fixtures } from '../contracts';
 import { liveErrorMessage } from './live';
 import { useOperations } from './Operations';
 import { FormPicker, Picker, usePrompt } from './UI';
 import './styles/admin.css';
 
+const FileStudio=lazy(()=>import("./FileStudio").then(m=>({default:m.FileStudio})));
 type AdminProps = { bedrock?:boolean; offline?:boolean; base: string; writeReady: boolean; publicServer: boolean; reportExpired: () => void };
 
 const textLimit = 1024 * 1024;
 const jarLimit = 256 * textLimit;
-const bytes = (value: number) => value >= textLimit ? `${(value / textLimit).toFixed(2)} MiB` : `${value} B`;
 const pathParam = (path: string) => `?path=${encodeURIComponent(path)}`;
-const basename = (path: string) => path.split('/').at(-1) ?? '';
 
 async function load<T>(path: string, schema: z.ZodType<T>, signal?: AbortSignal): Promise<T> {
   return schema.parse(await request(path, { signal, cache: 'no-store' }));
@@ -197,10 +199,10 @@ function Gamerules(props: AdminProps) {
   </AdminSection>;
 }
 
-function uploadJar(base: string, file: File, progress: (percent: number) => void): Promise<void> {
+function uploadJar(base: string, file: File, progress: (percent: number) => void, launcher=false): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${base}/upload${pathParam(file.name)}`);
+    xhr.open("POST", base+"/upload"+pathParam(file.name)+(launcher?"&view=launcher":""));
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) progress(Math.min(100, Math.round(100 * event.loaded / event.total)));
     };
@@ -210,158 +212,39 @@ function uploadJar(base: string, file: File, progress: (percent: number) => void
     xhr.send(file);
   });
 }
-function Mods(props: AdminProps) {
-  const { base, writeReady } = props;
-  const ask = usePrompt();
-  const job = useJob(props);
-  const q = useQuery({ queryKey: ['v6-admin', base, 'mods'], queryFn: ({ signal }) => load(`${base}/mods`, FileMods, signal) });
-  const [filter, find] = useState('');
-  const [progress, track] = useState<number | null>(null);
-  const list = q.data?.items.filter((item) => item.name.toLowerCase().includes(filter.toLowerCase()));
-  async function upload(file: File) {
-    if (!/^[a-z0-9._-]+\.jar$/i.test(file.name) || file.size === 0 || file.size > jarLimit) {
-      job.report({ error: true, message: 'Choose a non-empty JAR of at most 256 MiB with a safe filename.' });
-      return;
-    }
-    if (!await ask({ title: 'Install this JAR?', detail: `${file.name} will be uploaded to the instance. Only install JARs you trust; they run with the Minecraft service’s permissions.`, accept: 'Upload JAR', danger: true })) return;
-    track(0);
-    try {
-      await job.run(async () => { await uploadJar(base, file, track); await q.refetch(); }, 'JAR uploaded.');
-    } finally {
-      track(null);
-    }
-  }
-  return <AdminSection title="Mods & plugins" detail="Manage trusted JARs and the Minecraft launcher without leaving the panel.">
-    {job.status}
-    {q.isError || !q.data ? <LoadState loading={q.isPending} error={q.error} retry={() => { void q.refetch(); }} label="JARs" /> : <>
-      <p>256 MiB maximum. <code>server.jar</code> replaces the launcher{q.data.folder ? `; other JARs go into /${q.data.folder}.` : '.'}</p>
-      {q.data.restart_required && <p className="warn">Restart required.</p>}
-      <div className="v6-admin-grid">
-        <label>Upload JAR<input type="file" accept=".jar" disabled={job.busy || !writeReady} onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = '';
-          if (file) void upload(file);
-        }} /></label>
-        <label>Search JARs<input type="search" value={filter} onChange={(event) => find(event.target.value)} /></label>
-      </div>
-      {progress !== null && <progress aria-label="JAR upload progress" value={progress} max={100} />}
-      {list?.length ? <ul className="v6-admin-list">{list.map((item) => (
-        <li key={item.name}><div><strong>{item.name}</strong><p>{item.enabled ? 'Enabled' : 'Disabled'} · {bytes(item.size)}{item.version ? ` · ${item.version}` : ''}</p></div>
-          {item.name !== 'server.jar' && <button type="button" className="button" disabled={job.busy || !writeReady} onClick={async () => {
-            const action = item.enabled ? 'Disable' : 'Enable';
-            if (!await ask({ title: `${action} ${item.name}?`, detail: 'The daemon stages this change. A running server may require a restart.', accept: action })) return;
-            void job.run(async () => { await send(`${base}/toggle`, fixtures.api_files_toggle.parse({ name: item.name })); await q.refetch(); }, 'JAR state updated.');
-          }}>{item.enabled ? 'Disable' : 'Enable'}</button>}
-        </li>
-      ))}</ul> : <p>No matching JARs.</p>}
-    </>}
-  </AdminSection>;
+function Mods(props: AdminProps & {label:"Plugins"|"Mods";peers:{id:string;name:string}[]}) {
+ const {base,writeReady}=props, ask=usePrompt(),job=useJob(props);
+ const [progress,track]=useState<number|null>(null);
+ async function upload(file:File,launcher:boolean){
+   if (!/^[a-z0-9._-]+[.]jar$/i.test(file.name)||file.size===0||file.size>jarLimit||(launcher?file.name!=="server.jar":file.name.toLowerCase()==="server.jar")){
+    job.report({error:true,message:launcher?"Select an exact server.jar (max 256 MiB).":"Select a trusted plugin JAR (max 256 MiB); server.jar uses the separate launcher action."});return false;
+   }
+   if(launcher&&!props.offline)return false;
+   if(!await ask({title:launcher?"Replace this stopped instance's launcher?":"Upload this plugin JAR?",detail:launcher?"This replaces server.jar. Keep a verified cold backup and confirm the target Minecraft/platform build before starting. The panel does not validate runtime compatibility.":file.name+" is executable code. Only install a JAR you trust. The file action does not prove startup compatibility.",accept:launcher?"Replace server.jar":"Upload plugin",danger:true}))return false;
+   track(0);let completed=false;
+   try{await job.run(async()=>{await uploadJar(base,file,track,launcher);completed=true},launcher?"Launcher replaced on disk; startup is unverified.":"Plugin JAR uploaded on disk.");}finally{track(null)}
+   return completed;
+ }
+ async function toggle(item:Artifact){
+   const verb=item.disk_state==="installed"?"Disable":"Enable", name=item.filename;
+   if(!await ask({title:verb+" "+name+"?",detail:"This changes the local filename. A running server may require a restart; no plugin hot-reload is issued.",accept:verb}))return false;
+   let completed=false;await job.run(async()=>{await send(base+"/toggle",fixtures.api_files_toggle.parse({name}));completed=true},"Local file state updated.");return completed;
+ }
+ return <PluginManager base={base} label={props.label} peers={props.peers} offline={!!props.offline} writeReady={writeReady} busy={job.busy} status={job.status} progress={progress} upload={upload} toggle={toggle} reportExpired={props.reportExpired}/>;
 }
-
-function Files(props: AdminProps) {
-  const { base } = props;
-  const ask = usePrompt();
-  const job = useJob(props);
-  const [folder, cd] = useState('');
-  const [file, open] = useState<{ path: string; value: string; original: string | null } | null>(null);
-  const q = useQuery({ queryKey: ['v6-admin', base, 'files', folder], queryFn: ({ signal }) => load(`${base}/files${pathParam(folder)}`, FileListing, signal), refetchOnWindowFocus: false });
-  const writeReady=props.writeReady && (!props.bedrock || (props.offline && folder.split('/')[0]!=='worlds'));
-  const filePath = (name: string) => folder ? `${folder}/${name}` : name;
-  const dirty = file !== null && (file.original === null || file.original !== file.value);
-  async function leave() {
-    return !dirty || !!await ask({ title: 'Discard unsaved edits?', detail: 'Your changes to this text file have not been saved.', accept: 'Discard edits', danger: true });
-  }
-  async function saveFile() {
-    if (!file) return;
-    if (file.value.includes('\0') || new TextEncoder().encode(file.value).length > textLimit) {
-      job.report({ error: true, message: 'Text files must be at most 1 MiB and contain no NUL characters.' });
-      return;
-    }
-    const currentFile = file;
-    await job.run(async () => {
-      if (currentFile.original !== null) {
-        const current = await load(`${base}/text${pathParam(currentFile.path)}`, FileText);
-        if (current.content !== currentFile.original) throw new RequestError(409);
-      } else {
-        const parent = await load(`${base}/files${pathParam(folder)}`, FileListing);
-        if (parent.entries.some((entry) => entry.name === basename(currentFile.path))) throw new RequestError(409);
-      }
-      await send(`${base}/text`, FileText.parse({ path: currentFile.path, content: currentFile.value }), 'PUT');
-      open({ ...currentFile, original: currentFile.value });
-      await q.refetch();
-    }, 'Text file saved.');
-  }
-  return <AdminSection title="Files" detail={props.bedrock?'Stop Bedrock before editing text files. Worlds are read-only here. Use Backups for consistent offline snapshots.':'Browse the instance directory and edit permitted UTF-8 files. Protected paths remain unavailable.'}>
-    {job.status}
-    <div className="actions"><code className="v6-admin-path">/{folder}</code>{folder && <button type="button" className="button" disabled={job.busy} onClick={async () => {
-      if (await leave()) { open(null); cd(folder.split('/').slice(0, -1).join('/')); }
-    }}>Parent directory</button>}</div>
-    {q.isError || !q.data ? <LoadState loading={q.isPending} error={q.error} retry={() => { void q.refetch(); }} label="files" /> : <>
-      <ul className="v6-admin-list" aria-label="Directory contents">
-        {q.data.entries.map((entry) => <li key={entry.name}>
-          <span>{entry.name}{entry.directory ? '/' : ''}</span>
-          {entry.directory || entry.editable ? <button type="button" className="button" disabled={job.busy} aria-label={`${entry.directory ? 'Open' : 'Edit'} ${entry.name}`} onClick={async () => {
-            if (!await leave()) return;
-            const next = filePath(entry.name);
-            if (entry.directory) { open(null); cd(next); return; }
-            void job.run(async () => {
-              const result = await load(`${base}/text${pathParam(next)}`, FileText);
-              if (result.path !== next) throw new RequestError(409);
-              open({ path: result.path, value: result.content, original: result.content });
-            }, 'Text file opened.', true);
-          }}>{entry.directory ? 'Open folder' : writeReady ? 'Edit file' : 'View file'}</button> : <small>{bytes(entry.size)} · Read-only</small>}
-        </li>)}
-      </ul>
-      {!q.data.entries.length && <p>This directory is empty.</p>}
-      <form className="v6-admin-grid" onSubmit={async (event) => {
-        event.preventDefault();
-        const name = new FormData(event.currentTarget).get('filename');
-        if (typeof name !== 'string' || !await leave()) return;
-        if (q.data.entries.some((entry) => entry.name === name)) {
-          job.report({ error: true, message: 'A file or directory with that name already exists.' });
-          return;
-        }
-        open({ path: filePath(name), value: '', original: null });
-      }}>
-        <label>New text file<input name="filename" placeholder="notes.txt" required maxLength={88} pattern="[A-Za-z0-9_]+[.](txt|json|yml|yaml|cfg|toml|md)" /></label>
-        <button type="submit" className="button" disabled={job.busy || !writeReady}>New file</button>
-      </form>
-    </>}
-    {file && <form className="v6-admin-form" onSubmit={(event) => { event.preventDefault(); void saveFile(); }}>
-      <label>Text editor: <code>{file.path}</code>
-        <textarea value={file.value} rows={10} readOnly={!writeReady || job.busy} onChange={(event) => { const value = event.target.value; open((current) => current ? { ...current, value } : null); }} />
-      </label>
-      <div className="actions">
-        <button type="submit" className="primary" disabled={!dirty || !writeReady || job.busy}>Save file</button>
-        <button type="button" className="button" disabled={job.busy} onClick={async () => { if (await leave()) open(null); }}>Close editor</button>
-        {file.original !== null && <button type="button" className="button danger" disabled={!writeReady || job.busy} onClick={async () => {
-          const target = file.path;
-          const name = basename(target);
-          const input = await ask({ title: 'Delete this text file?', detail: `This permanently deletes /${target}. Type ${name} to confirm.`, input: 'Exact filename', exactInput: true, accept: 'Delete file', danger: true });
-          if (input === null) return;
-          if (input !== name) { job.report({ error: true, message: 'Filename did not match. No file was deleted.' }); return; }
-          void job.run(async () => {
-            await send(`${base}/text`, fixtures.api_files_delete.parse({ path: target, confirm: true }), 'DELETE');
-            open(null);
-            await q.refetch();
-          }, 'Text file deleted.');
-        }}>Delete file</button>}
-      </div>
-    </form>}
-  </AdminSection>;
-}
-
 export function InstanceAdmin({ id, section }: { id: string; section: string }) {
   const { live } = useOperations();
   if (!live || !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(id))
     return <AdminSection title="Server administration" detail="Administration requires a real authenticated instance." />;
   const instance = live.live.instances.find((item) => item.id === id);
+  if(!instance||!instanceAdminTabs(instance.software==='velocity',instance.edition==='bedrock').some(tab=>tab.toLowerCase()===section))
+    return <AdminSection title="Server administration" detail="This tool is unavailable for the selected runtime." />;
   const props: AdminProps = { bedrock:instance?.edition==='bedrock',offline:instance?.status==='offline', base: `/api/instances/${encodeURIComponent(id)}`, writeReady: live.writeReady, publicServer: instance?.exposure === 'public', reportExpired: live.retry };
   if (section === 'settings') return instance?.software === 'velocity'
     ? <AdminSection title="Server settings" detail="Velocity uses proxy configuration rather than server.properties. Browse its supported files in Files." />
     : <Settings key={id} {...props} />;
   if (section === 'gamerules') return <Gamerules key={id} {...props} />;
-  if (section === 'mods') return <Mods key={id} {...props} />;
-  if (section === 'files') return <Files key={id} {...props} />;
+  if (section === 'mods') return <Mods key={id} {...props} label={instance?.software==='fabric'||instance?.software==='neoforge'?'Mods':'Plugins'} peers={live.live.instances.filter(s=>s.id!==id&&s.edition==='java'&&s.software===instance?.software).map(s=>({id:s.id,name:s.name}))}/>;
+  if (section === 'files') return <Suspense fallback={<SkeletonRows label="Loading File Studio"/>}><FileStudio key={id} {...props}/></Suspense>;
   return <AdminSection title="Server administration" detail="This tool is unavailable." />;
 }

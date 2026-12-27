@@ -4,6 +4,7 @@ import type { Instance } from './live-adapters';
 import { useAccessQuery, usePlayerRuntimeDetail, useRosterQueries } from './live';
 import {
   activeBackend, buildDirectory, coverage, detailFor, filterDirectory, javaBackends, observation,
+  exactCurrentMembership, duplicatePresence, identityEvidence, identityReadBlock, playerActionBlock, blockedNicknameActions,
   rosterStateLabel, rosterGeneration,
   type DirectoryMode, type DirectoryPlayer, type LastGood,
 } from './player-directory';
@@ -42,18 +43,19 @@ type DirectoryProps = {
 };
 type SelectPlayer = (player:DirectoryPlayer)=>void;
 type AccessActions={network?: (player?: DirectoryPlayer)=>void; permissions?: (player:DirectoryPlayer)=>void; permissionsName?:string; ready:boolean};
-function eligible(player:DirectoryPlayer){return !player.conflictingName&&player.names.length===1&&player.memberships.some(m=>m.current)}
+function eligible(player:DirectoryPlayer){return !playerActionBlock(player,Date.now())}
+function permissionReadEligible(player:DirectoryPlayer){return !identityReadBlock(player,Date.now())}
 function formatAt(at: number) {
   return at>0 ? new Date(at).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit'}) : 'Not collected';
 }
 function presenceText(player:DirectoryPlayer, complete:boolean) {
-  return player.online.length>1 ? 'Multiple servers' : player.online.length===1 ? 'Online' :
+  return player.online.length>1 ? 'Multiple servers' : duplicatePresence(player)?'Ambiguous presence':player.online.length===1 ? 'Online' :
     player.stale.length ? 'Last reported' : complete ? 'Not online' : 'Not verified';
 }
 function Presence({ player, complete }: { player:DirectoryPlayer; complete:boolean }) {
   const status=presenceText(player,complete);
-  const current=player.online.length===1;
-  return <span className={`badge directory-presence ${current?'good':player.online.length>1||player.stale.length?'warn':''}`}><i className="dot"/>{status}</span>;
+  const current=player.online.length===1&&!duplicatePresence(player);
+  return <span className={`badge directory-presence ${current?'good':duplicatePresence(player)||player.stale.length?'warn':''}`}><i className="dot"/>{status}</span>;
 }
 function roleFor(serverId:string) {
   const lower=serverId.toLowerCase();
@@ -77,19 +79,19 @@ function RecordsCell({player}:{player:DirectoryPlayer}) {
 function RowName({player,selected,onSelect,menu}:{player:DirectoryPlayer;selected:boolean;onSelect:SelectPlayer;menu:ReturnType<ReturnType<typeof useMenu>>}) {
   return <button className="directory-name" type="button" aria-label={`Inspect ${player.name} (${player.id})`} aria-pressed={selected}
     data-tip="View player · Right-click or Shift+F10 for actions" onClick={()=>onSelect(player)} onKeyDown={menu.onKeyDown}>
-    <PlayerSkin player={player} headOnly network />
+    <PlayerSkin player={player} headOnly network={!player.conflictingName} />
     <span><strong>{player.name}</strong><small>{player.conflictingName?'Identity ambiguity':`UUID · ${player.id.slice(0,8)}…`}</small></span>
     <Icon name="chevron" size={15}/>
   </button>;
 }
 function rowMenu(menu:ReturnType<typeof useMenu>,player:DirectoryPlayer,select:SelectPlayer,copy:(text:string,what:string)=>void,access:AccessActions) {
-  const target=player.online.length===1&&!player.conflictingName?player.online[0]:undefined;
+  const target=!player.conflictingName?exactCurrentMembership(player,Date.now()):undefined;
   return menu([
     {label:'Info',icon:'chat-info',run:()=>select(player)},
     {label:'Copy UUID',icon:'copy',run:()=>copy(player.id,'Player UUID')},
     {label:'Copy nickname',icon:'copy',run:()=>copy(player.name,'Nickname')},
-    ...(access.network?[{label:'Network whitelist',icon:'users',disabled:!access.ready,run:()=>access.network?.(player)}]:[]),
-    ...(access.permissions?[{label:`${access.permissionsName??'Towny'} permissions`,icon:'settings',disabled:!access.ready||!eligible(player),run:()=>access.permissions?.(player)}]:[]),
+    ...(access.network?[{label:'Network whitelist',icon:'users',disabled:!access.ready||!eligible(player),run:()=>access.network?.(player)}]:[]),
+    ...(access.permissions?[{label:`${access.permissionsName??'Towny'} permissions`,icon:'settings',disabled:!access.ready||!permissionReadEligible(player),run:()=>access.permissions?.(player)}]:[]),
     ...(target ? [{label:`Open ${target.serverName} players`,icon:'users',run:()=>{location.hash=`#server/${target.serverId}/players`}}] : []),
   ]);
 }
@@ -145,32 +147,53 @@ function PlayerList({rows,selected,complete,narrow,sort,descending,select,sortBy
   </section>;
 }
 
-function PlayerInspector({player,complete,ready,now,instances,poll,access,close}:{player:DirectoryPlayer;complete:boolean;ready:boolean;now:number;instances:readonly Instance[];poll:boolean;access:AccessActions;close?:()=>void}) {
-  const ops=useOperations();
-  const serverId=player.online.length===1&&!player.conflictingName?player.online[0]?.serverId:undefined;
+function IdentityEvidence({player,directory,detail,now}:{player:DirectoryPlayer;directory:readonly DirectoryPlayer[];detail:ReturnType<typeof detailFor>;now:number}){
+  const ops=useOperations(),[page,setPage]=useState(0);
+  const entries=identityEvidence(player,directory), perPage=6, pages=Math.max(1,Math.ceil(entries.length/perPage)), activePage=Math.min(page,pages-1);
+  const block=playerActionBlock(player,now);
+  return <section className="directory-inspector-section identity-evidence" aria-label="Identity evidence">
+    <div className="row identity-evidence-heading"><h3>Identity evidence</h3><span className={'badge '+(detail?'good':'')}>{detail?'Exact sample matched':'Profile evidence'}</span></div>
+    <p className="directory-muted">Native roster sources remain distinct. A nickname is never used to join gameplay telemetry or identities.</p>
+    {block&&<div className="identity-action-lock"><Icon name="lock" size={15}/><span><strong>Player actions locked</strong><small>{block}. Read-only evidence remains available.</small></span></div>}
+    <div className="identity-evidence-list">
+      {entries.slice(activePage*perPage,(activePage+1)*perPage).map(entry=><article className="identity-evidence-card" key={entry.id} data-selected={entry.selected}>
+        <div className="row"><strong>{entry.name}</strong><span className="badge">{entry.selected?'Selected UUID':'Separate UUID'}</span></div>
+        <div className="directory-uuid"><code>{entry.id}</code><button type="button" className="square" aria-label={'Copy UUID for '+entry.name+' ('+entry.id+')'} onClick={()=>ops.copy(entry.id,'Player UUID')}><Icon name="copy" size={14}/></button></div>
+        {entry.names.length>1&&<small>Reported names: {entry.names.join(', ')}</small>}
+        {entry.memberships.map(m=><div className="identity-source" key={m.serverId}>
+          <div><strong>{m.serverName}</strong><small>{m.current?'Native roster · '+(m.online?'Online':'Access record'):rosterStateLabel(m.state)}{m.current&&m.onlineReports>1?' · duplicate UUID':''}</small></div>
+          <time dateTime={m.at>0?new Date(m.at).toISOString():undefined}>{m.at>0?new Date(m.at).toLocaleString():'Not collected'}</time>
+        </div>)}
+      </article>)}
+    </div>
+    {pages>1&&<div className="row"><button type="button" className="button" disabled={activePage===0} onClick={()=>setPage(activePage-1)}>Previous</button><small>UUIDs {activePage*perPage+1}–{Math.min(entries.length,(activePage+1)*perPage)} of {entries.length}</small><button type="button" className="button" disabled={activePage===pages-1} onClick={()=>setPage(activePage+1)}>Next</button></div>}
+  </section>;
+}
+function PlayerInspector({player,directory,complete,ready,now,instances,poll,access,close}:{player:DirectoryPlayer;directory:readonly DirectoryPlayer[];complete:boolean;ready:boolean;now:number;instances:readonly Instance[];poll:boolean;access:AccessActions;close?:()=>void}) {
+  const serverId=exactCurrentMembership(player,now)?.serverId;
   const backend=instances.find(s=>s.id===serverId);
-  const enabled=ready&&backend?.software==='paper'&&backend.capabilities.deep_metrics_adapter&&activeBackend(backend);
+  const enabled=ready&&backend?.software==='paper'&&backend.pid!=null&&backend.capabilities.deep_metrics_adapter&&activeBackend(backend);
   const details=usePlayerRuntimeDetail(serverId,enabled,poll,rosterGeneration(backend));
   const detail=detailFor(player,serverId,details.data,now,details.isError,ready&&enabled);
   return <div className="player-inspector-body">
-    <div className="directory-profile"><div className="directory-profile-head"><PlayerSkin player={player} headOnly network/></div><div><h3>{player.name}</h3><Presence player={player} complete={complete}/></div></div>
-    {player.conflictingName&&<p className="directory-notice">Multiple observed names or UUIDs share this nickname. Identity is not merged by name.</p>}
-    {player.online.length>1&&<p className="directory-notice">Seen on multiple backends in independent samples. The player may be switching servers; an exact current location is not verified.</p>}
+    <div className="directory-profile"><div className="directory-profile-head"><PlayerSkin player={player} headOnly network={!player.conflictingName}/></div><div><h3>{player.name}</h3><Presence player={player} complete={complete}/></div></div>
+    {player.conflictingName&&<p className="directory-notice">Nickname evidence is ambiguous. Read-only gameplay may still match an exact fresh UUID.</p>}
+    {duplicatePresence(player)&&<p className="directory-notice">Overlapping or duplicate UUID observations prevent verification of an exact current location.</p>}
     <section className="directory-inspector-section"><h3>Current gameplay</h3>
       <ServerCell player={player}/>
       {enabled&&details.isPending?<SkeletonRows label="Loading player telemetry…" rows={2}/>:<dl className="directory-detail-grid">
+        <div className="directory-coordinates"><dt>Identity match</dt><dd>{detail?"Exact UUID · "+(backend?.name??serverId):"Not verified"}</dd></div>
         <div><dt>World</dt><dd>{detail?.player.world_folder??'—'}</dd></div>
         <div><dt>Ping</dt><dd>{detail?`${detail.player.ping_ms} ms`:'—'}</dd></div>
         <div className="directory-coordinates"><dt>Position (X / Y / Z)</dt><dd>{detail?[detail.player.x,detail.player.y,detail.player.z].map(value=>value.toFixed(2)).join(' / '):'—'}</dd></div>
         <div className="directory-coordinates"><dt>Telemetry sample</dt><dd>{detail?formatAt(detail.at):'Not collected'}</dd></div>
       </dl>}
-      {!detail&&!(enabled&&details.isPending)&&<p className="directory-muted">{details.isError?'Player detail request unavailable.': 'Live world, position and ping require an unambiguous online UUID and a fresh Paper adapter sample.'}</p>}
+      {!detail&&!(enabled&&details.isPending)&&<p className="directory-muted">{details.isError?'Player detail request unavailable.': 'Live world, position and ping require a unique fresh roster UUID and a fresh exact sample from that Paper process.'}</p>}
     </section>
-    <section className="directory-inspector-section"><h3>Player identity</h3>
-      <div className="directory-readout"><small>Minecraft UUID</small><div className="directory-uuid"><code>{player.id}</code><button type="button" className="square" onClick={()=>ops.copy(player.id,'Player UUID')} aria-label="Copy UUID"><Icon name="copy" size={15}/></button></div></div>
-      {player.names.length>1&&<div className="directory-readout"><small>Reported names</small><p>{player.names.join(', ')}</p></div>}
-      <div className="directory-readout"><small>Network whitelist</small>{access.network?<button type="button" className="button" disabled={!access.ready} onClick={()=>access.network?.(player)}>View nickname access <Icon name="chevron" size={14}/></button>:<p>Not collected · Velocity access is separate</p>}</div>
-      <div className="directory-readout"><small>LuckPerms rank</small>{access.permissions?<button type="button" className="button" disabled={!access.ready||!eligible(player)} onClick={()=>access.permissions?.(player)}>View {access.permissionsName??"Towny"} permissions <Icon name="chevron" size={14}/></button>:<p>Not collected · optional permission integration disabled</p>}</div>
+    <IdentityEvidence key={player.id} player={player} directory={directory} detail={detail} now={now}/>
+    <section className="directory-inspector-section"><h3>Access integrations</h3>
+      <div className="directory-readout"><small>Network whitelist</small>{access.network?<button type="button" className="button" disabled={!access.ready||!eligible(player)} onClick={()=>access.network?.(player)}>View nickname access <Icon name="chevron" size={14}/></button>:<p>Not collected · Velocity access is separate</p>}</div>
+      <div className="directory-readout"><small>LuckPerms rank</small>{access.permissions?<button type="button" className="button" disabled={!access.ready||!permissionReadEligible(player)} onClick={()=>access.permissions?.(player)}>View {access.permissionsName??"Towny"} permissions <Icon name="chevron" size={14}/></button>:<p>Not collected · optional permission integration disabled</p>}</div>
     </section>
     <section className="directory-inspector-section"><h3>Backend records</h3><p className="directory-muted">Recorded Paper/Java permissions are not the network whitelist or a LuckPerms rank.</p>
       {player.memberships.map(member=><div key={member.serverId} className="directory-membership">
@@ -205,13 +228,13 @@ function emptyMessage(mode:DirectoryMode,summary:Coverage,filtered:boolean,loadi
 
 export function Players({instances,enabled,ready,connecting,privatePilot,view,change,requestedPlayer,requestHandled}:DirectoryProps) {
   const capabilities=useAccessQuery(AccessCapabilities,'/api/access/capabilities',enabled&&ready);
-  const [accessDialog,setAccessDialog]=useState<{kind:'network';name?:string}|{kind:'permissions';player:DirectoryPlayer}|null>(null);
+  const [accessDialog,setAccessDialog]=useState<{kind:'network';name?:string;playerId?:string}|{kind:'permissions';player:DirectoryPlayer}|null>(null);
   const accessConfig=capabilities.isError?undefined:capabilities.data;
   const whitelistServer=instances.find(s=>s.id===accessConfig?.whitelist_instance_id&&s.software==='velocity');
   const permissionServer=instances.find(s=>s.id===accessConfig?.permissions_instance_id&&s.software==='paper'&&s.edition==='java');
   const access:AccessActions={ready:enabled&&ready&&!capabilities.isFetching,
-    network:whitelistServer?(player)=>setAccessDialog({kind:'network',name:player?.name}):undefined,
-    permissions:permissionServer?(player)=>setAccessDialog({kind:'permissions',player}):undefined,
+    network:whitelistServer?(player)=>{if(!player||eligible(player))setAccessDialog({kind:'network',name:player?.name,playerId:player?.id})}:undefined,
+    permissions:permissionServer?(player)=>{if(permissionReadEligible(player))setAccessDialog({kind:'permissions',player})}:undefined,
     permissionsName:permissionServer?.name};
   const prefs=usePrefs();
   const poll=prefs.cadence!=='paused';
@@ -235,6 +258,8 @@ export function Players({instances,enabled,ready,connecting,privatePilot,view,ch
   const directory=buildDirectory(reports);
   const summary=coverage(reports,directory);
   const permissionTarget=accessDialog?.kind==='permissions'?directory.find(p=>p.id===accessDialog.player.id):undefined;
+  const networkTarget=accessDialog?.kind==='network'&&accessDialog.playerId?directory.find(p=>p.id===accessDialog.playerId):undefined;
+  const blockedNicknames=blockedNicknameActions(directory,now);
   const effectiveServer=backends.some(s=>s.id===view.serverId)?view.serverId:'all';
   const visible=directorySort(filterDirectory(directory,view.mode,effectiveServer,view.search),view.sort,view.descending,summary.complete);
   const selected=visible.find(p=>p.id===view.selected)??(view.selected?undefined:visible[0]);
@@ -272,7 +297,7 @@ export function Players({instances,enabled,ready,connecting,privatePilot,view,ch
       <SummaryTile label={summary.complete?'Java players online':'Observed Java players'} value={summary.known?summary.online:'—'} detail={summary.complete?'Unique UUIDs · all Java backends accounted for':`${summary.reporting}/${summary.total} backends reporting`}/>
       <SummaryTile label="Roster coverage" value={`${summary.reporting}/${summary.total}`} detail={summary.stopped?`${summary.stopped} stopped · not counted as reporting`:'Native Java management protocol'}/>
       <SummaryTile label="Backend access records" value={summary.reporting?records:'—'} detail="Observed unique UUIDs · not network whitelist"/>
-      <SummaryTile label="Multiple server observations" value={summary.reporting?summary.ambiguous:'—'} detail="Overlapping presence counts only once"/>
+      <SummaryTile label="Ambiguous presence" value={summary.reporting?summary.ambiguous:'—'} detail="Overlapping or duplicate UUID observations"/>
     </dl>
     <section className="directory-coverage panel" aria-label="Java backend roster availability">
       <div className="row"><h2>Servers</h2><small>Velocity proxy excluded{privatePilot||instances.some(s=>s.edition==='bedrock')?' · Bedrock roster not collected':''}</small></div>
@@ -298,11 +323,11 @@ export function Players({instances,enabled,ready,connecting,privatePilot,view,ch
           loading&&!summary.known&&!activeFilter?<div className="directory-empty"><SkeletonRows label={connecting?'Connecting to live player rosters…':'Loading Java player rosters…'} rows={4}/></div>:
           <div className="directory-empty"><Icon name={activeFilter?'search':'users'} size={25}/><h3>{emptyMessage(view.mode,summary,activeFilter,loading)}</h3>{activeFilter?<button className="link" type="button" onClick={()=>patch({serverId:'all',search:'',selected:undefined})}>Clear filters</button>:!summary.complete&&ready&&enabled&&<button type="button" className="link" onClick={refresh}>Refresh roster</button>}</div>}
       </section>
-      {inline&&<aside className="panel directory-inspector" aria-label="Player inspector" tabIndex={selected?0:undefined}><h2>Player inspector</h2>{selected?<PlayerInspector player={selected} complete={summary.complete} instances={instances} now={now} ready={ready&&enabled} poll={poll} access={access}/>:<p className="directory-muted">Select a player to inspect current information and backend records.</p>}</aside>}
+      {inline&&<aside className="panel directory-inspector" aria-label="Player inspector" tabIndex={selected?0:undefined}><h2>Player inspector</h2>{selected?<PlayerInspector player={selected} directory={directory} complete={summary.complete} instances={instances} now={now} ready={ready&&enabled} poll={poll} access={access}/>:<p className="directory-muted">Select a player to inspect current information and backend records.</p>}</aside>}
     </div>
-    {drawer&&!inline&&selected&&<Modal title="Player inspector" kind="sheet directory-sheet" dismiss={()=>setDrawer(false)}>{close=><PlayerInspector player={selected} complete={summary.complete} instances={instances} now={now} ready={ready&&enabled} poll={poll} access={access} close={close}/>}</Modal>}
-    {accessDialog?.kind==='network'&&whitelistServer&&<NetworkAccess ready={enabled&&ready} instanceId={whitelistServer.id} initialName={accessDialog.name} dismiss={()=>setAccessDialog(null)}/>}
-    {accessDialog?.kind==='permissions'&&permissionServer&&<PlayerPermissions key={accessDialog.player.id} ready={enabled&&ready&&!!permissionTarget&&eligible(permissionTarget)} player={permissionTarget??accessDialog.player} instanceId={permissionServer.id} instanceName={permissionServer.name} dismiss={()=>setAccessDialog(null)}/>}
+    {drawer&&!inline&&selected&&<Modal title="Player inspector" kind="sheet directory-sheet" dismiss={()=>setDrawer(false)}>{close=><PlayerInspector player={selected} directory={directory} complete={summary.complete} instances={instances} now={now} ready={ready&&enabled} poll={poll} access={access} close={close}/>}</Modal>}
+    {accessDialog?.kind==='network'&&whitelistServer&&<NetworkAccess ready={enabled&&ready&&(!accessDialog.playerId||!!networkTarget&&eligible(networkTarget)&&networkTarget.name===accessDialog.name)} blockedNicknames={blockedNicknames} instanceId={whitelistServer.id} initialName={accessDialog.name} dismiss={()=>setAccessDialog(null)}/>}
+    {accessDialog?.kind==='permissions'&&permissionServer&&<PlayerPermissions key={accessDialog.player.id} ready={enabled&&ready&&!!permissionTarget&&permissionReadEligible(permissionTarget)} player={permissionTarget??accessDialog.player} instanceId={permissionServer.id} instanceName={permissionServer.name} dismiss={()=>setAccessDialog(null)}/>}
     <p className="directory-footer">The directory reports observed identities. Optional network access and LuckPerms ranks are separate from native backend operations. {capabilities.isError?'Access capabilities could not be checked.':!whitelistServer&&!permissionServer?'Access integrations are disabled.':''}</p>
   </div>;
 }

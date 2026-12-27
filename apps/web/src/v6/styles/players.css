@@ -154,3 +154,27 @@
 .directory-handoff > output { min-width:0; flex:1; display:grid; gap:var(--xs); }
 .directory-handoff strong { overflow-wrap:anywhere; }
 .directory-handoff small { color:var(--text-secondary); }
+
+/* Separate read-only identity records: no nickname-based grouping. */
+.identity-evidence-heading { flex-wrap:wrap; gap:var(--sm); }
+.identity-evidence-list { display:grid; gap:var(--sm); min-width:0; }
+.identity-evidence-card { min-width:0; display:grid; gap:var(--sm); padding:var(--md); background:var(--bg-recessed); border:var(--line); border-radius:var(--well); }
+.identity-evidence-card[data-selected="true"] { border-color:var(--border-strong); }
+.identity-evidence-card > .row { flex-wrap:wrap; }
+.identity-evidence-card strong,.identity-evidence-card small,.identity-evidence-card time,.identity-evidence-card code { min-width:0; overflow-wrap:anywhere; }
+.identity-evidence-card .directory-uuid { display:flex; align-items:center; min-width:0; justify-content:space-between; }
+.identity-evidence-card .directory-uuid code { flex:1; }
+.identity-source { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.76fr); align-items:start; gap:var(--sm); border-top:var(--line); padding-top:var(--sm); min-width:0; }
+.identity-source > div { display:grid; gap:var(--xs); min-width:0; }
+.identity-source strong { font:var(--label); color:var(--text-primary); }
+.identity-source time { text-align:right; color:var(--text-secondary); font-size:.69rem; }
+.identity-action-lock { display:flex; align-items:flex-start; gap:var(--sm); background:var(--bg-recessed); border:var(--line); border-inline-start:3px solid var(--warn); padding:var(--md); border-radius:var(--well); }
+.identity-action-lock > svg { flex:none; margin-top:2px; color:var(--warn); }
+.identity-action-lock > span { display:grid; min-width:0; gap:var(--xs); }
+.identity-action-lock strong { font:var(--label); }
+.identity-action-lock small { color:var(--text-secondary); }
+.identity-evidence > .row { flex-wrap:wrap; }
+@container workspace (max-width:520px) {
+  .identity-source { grid-template-columns:1fr; gap:var(--xs); }
+  .identity-source time { text-align:left; }
+}

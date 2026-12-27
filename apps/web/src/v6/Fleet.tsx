@@ -11,6 +11,7 @@ import { useGraph, useMenu, usePrefs } from './Overlays';
 import { useOperations, bootTime } from './Operations';
 import { TelemetryChart } from './TelemetryChart';
 import { ResourceTrend } from './ResourceTrend';
+import { instanceAdminTabs } from './routing';
 import { RESOURCE_TREND_SECONDS } from './resource-trend';
 import { address, busy, healthyInstance, healthUnknown, resourceWarnings, running } from './model';
 import { uptimeText } from './vps-metrics-fixture';
@@ -178,8 +179,8 @@ export function Fleet({ all, data, pilot = null, scopeLabel, view, onViewChange 
           {data.instanceReadingsStale || data.hostData?.stale ? "Stale · last reported" : prefs.cadence === 'paused' ? 'Paused' : 'Updating'} ·{' '}
           <time>{clock(data.updatedAt)}</time>
         </span>
-        <a className="button" href="#metrics">
-          Host metrics <Icon name="arrow" size={15} />
+        <a className="button" href="#recovery">
+          Recovery centre <Icon name="arrow" size={15} />
         </a>
         {data.authoritative && <a className="button" href="#create">Create instance <Icon name="arrow" size={15}/></a>}
       </PageHeader>
@@ -736,6 +737,18 @@ function Cockpit({ s, data }: ServerView) {
 }
 export function Detail({ data, all, id, tab }: Workspace & { id?: string; tab?: string }) {
   const s = all.find((server) => server.id === id);
+  const serverTabs = ['Overview', 'Console', 'Players', 'Worlds', 'Backups', 'Events'];
+  const adminTabs = data.authoritative && s ? instanceAdminTabs(!!s.proxy,!!s.bedrock) : [];
+  const tabs = [...serverTabs,...adminTabs];
+  const current = tabs.find((t) => t.toLowerCase() === tab) ?? 'Overview';
+  const admin = adminTabs.find(section=>section.toLowerCase()===tab);
+  const serverId=s?.id;
+  useEffect(()=>{
+    // The URL parser cannot know runtime capabilities. Normalize only an
+    // unsupported selected-instance tab, and never mount its request hooks.
+    if(serverId&&tab&&current.toLowerCase()!==tab&&location.hash==='#server/'+serverId+'/'+tab)
+      location.replace('#server/'+serverId);
+  },[serverId,tab,current]);
   if (!s)
     return (
       <PageHeader title="Instance unavailable" subtitle="Select a server from Fleet">
@@ -744,11 +757,6 @@ export function Detail({ data, all, id, tab }: Workspace & { id?: string; tab?: 
         </a>
       </PageHeader>
     );
-  const serverTabs = ['Overview', 'Console', 'Players', 'Worlds', 'Backups', 'Events'];
-  const adminTabs = s.bedrock ? ['Settings','Files'] : ['Settings','Gamerules','Mods','Files'];
-  const admin = adminTabs.find((section)=>section.toLowerCase()===tab);
-  const tabs = data.authoritative ? [...serverTabs, ...(s.proxy ? ['Files','Mods'] : adminTabs)] : serverTabs;
-  const current = tabs.find((t) => t.toLowerCase() === tab) ?? 'Overview';
   const href = '#server/' + id + '/';
   return (
     <>
@@ -770,7 +778,7 @@ export function Detail({ data, all, id, tab }: Workspace & { id?: string; tab?: 
             href={href + t.toLowerCase()}
             aria-current={current === t ? 'page' : undefined}
           >
-            {t}
+            {t==='Mods'&&(s.software.toLowerCase()==='paper'||s.proxy)?'Plugins':t}
           </a>
         ))}
       </nav>

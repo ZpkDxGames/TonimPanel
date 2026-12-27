@@ -21,6 +21,7 @@ import (
 	"tonimpanel/daemon/internal/instances"
 	"tonimpanel/daemon/internal/panel"
 	"tonimpanel/daemon/internal/pilot"
+	"tonimpanel/daemon/internal/pluginadvisor"
 	"tonimpanel/daemon/internal/storage"
 	"tonimpanel/daemon/internal/telemetry"
 	"tonimpanel/daemon/internal/webui"
@@ -75,6 +76,9 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		handler.PluginAdvisor = pluginadvisor.New(os.Getenv("PANEL_PLUGIN_ADVISOR_CONFIG"), os.Getenv("PANEL_INSTANCES_DIR"))
+		handler.RecoveryManifest = os.Getenv("PANEL_RECOVERY_CATALOG")
+		handler.ManagedInstanceRoot = os.Getenv("PANEL_INSTANCES_DIR")
 		google := panel.GoogleConfig{
 			ClientID:        os.Getenv("PANEL_GOOGLE_CLIENT_ID"),
 			OwnerEmail:      os.Getenv("PANEL_GOOGLE_OWNER_EMAIL"),

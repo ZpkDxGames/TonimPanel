@@ -1,3 +1,4 @@
+import { Archive } from "./Archive";
 import { diskUsageBand, diskUsageLabel, formatRate, usageBand } from "./telemetry";
 import { useQuery } from "@tanstack/react-query";
 import { request } from "../api/request";
@@ -231,11 +232,12 @@ function Trend({
 export function Metrics({ data, all, pilot, scopeLabel }: Workspace) {
 	const { cadence } = usePrefs();
 	const { live } = useOperations();
-	const cpuFootprint = useQuery({
+	const [mode,setMode]=useState<"live"|"archive">("live");
+ const cpuFootprint = useQuery({
 		queryKey: ["v6", "cpu-footprint", live?.owner?.username],
-		enabled: data.authoritative === true && !!live?.owner,
+		enabled: mode==="live" && data.authoritative === true && !!live?.owner,
 		queryFn: async ({ signal }) => CpuFootprint.parse(await request("/api/vps/instances/cpu-footprint", { signal, cache: "no-store" })),
-		refetchInterval: 3000,
+		refetchInterval: mode==="live" && cadence!=="paused" ? 3000 : false,
 		gcTime: 0,
 	});
 	const [, markCpuExpired] = useState(0);
@@ -249,6 +251,7 @@ export function Metrics({ data, all, pilot, scopeLabel }: Workspace) {
 	}, [cpuFootprint.data?.sampled_at]);
 	const alignedCpu = alignedCpuFootprint(cpuFootprint.isError || !live?.owner || data.hostData?.stale ? undefined : cpuFootprint.data, all.map(({ id }) => id), Date.now());
 	const [range, setRange] = useState("1min");
+
 	const [compute, cpu] = useState<"cpu" | "load">("cpu"),
 		[network, traffic] = useState<"networkRx" | "networkTx">("networkRx"),
 		[storage, disk] = useState<"disk" | "diskRead" | "diskWrite">("disk");
@@ -290,7 +293,7 @@ export function Metrics({ data, all, pilot, scopeLabel }: Workspace) {
 			>
 				<span className="live">
 					<Icon name="layers" size={15} />
-					{demo
+					{mode==='archive'?'Collector archive':demo
 						? "Simulated"
 						: cadence === "paused"
 							? "Paused"
@@ -300,10 +303,9 @@ export function Metrics({ data, all, pilot, scopeLabel }: Workspace) {
 									? "Live telemetry"
 									: "Waiting for telemetry"}
 				</span>
-				<a className="button" href="#fleet">
-					Open fleet <Icon name="arrow" size={15} />
-				</a>
+				<SegmentedControl label="Metrics source" value={mode} change={setMode} options={[['live','Live'],['archive','Archive']]}/>
 			</PageHeader>
+			{mode==='archive'?<Archive enabled={data.authoritative===true&&!!live?.owner}/>:<>
 			<section className="panel snapshot">
 				<div className="row">
 					<h2>Host snapshot · latest sample</h2>
@@ -358,7 +360,8 @@ export function Metrics({ data, all, pilot, scopeLabel }: Workspace) {
 				</p>
 			</section>
 			<div className="section row">
-				<h2>Resource trends</h2>
+				<div className="studio-section-title"><small className="studio-kicker">Observability</small><h2>Resource trends</h2></div>
+
 				<SegmentedControl
 					label="Timeframe"
 					options={WINDOWS.map((w) => [w.id, w.label] as const)}
@@ -427,7 +430,7 @@ export function Metrics({ data, all, pilot, scopeLabel }: Workspace) {
 			<p className="note">
 				Dashed amber segments indicate missing samples. Statistics use available
 				readings only. Historical buckets show means and available extrema; missing bucket extrema are excluded from reported peaks and lows.
-			</p>
+			</p></>}
 		</>
 	);
 }

@@ -161,6 +161,10 @@ CREATE UNIQUE INDEX session_public_id ON sessions(id); PRAGMA user_version=6;`)
 	default:
 		return errors.New("unsupported schema version")
 	}
+	// Additive metadata only. V9 binaries ignore it; existing audit rows never change.
+	if _, err = tx.Exec("CREATE TABLE IF NOT EXISTS audit_operation_stages(audit_id INTEGER PRIMARY KEY REFERENCES audit_logs(id) ON DELETE CASCADE,request_id INTEGER NOT NULL)"); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 func digest(password, salt []byte) []byte {

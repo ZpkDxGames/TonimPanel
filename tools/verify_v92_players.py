@@ -103,7 +103,7 @@ def check(page, lab, origin, instance):
     def select(p):
         name=f"Inspect {p['name']} ({p['id']})"
         page.get_by_role("button",name=name,exact=True).click()
-    summary("Java players online",5);summary("Roster coverage","3/3");summary("Multiple server observations",1)
+    summary("Java players online",5);summary("Roster coverage","3/3");summary("Ambiguous presence",1)
     table=page.get_by_role("table",name="Players",exact=True)
     expect(table.locator("tbody tr[data-player-id]")).to_have_count(5)
     expect(table.locator(f"tr[data-player-id='{moving['id']}']")).to_contain_text("Multiple servers")

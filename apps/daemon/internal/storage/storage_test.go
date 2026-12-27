@@ -111,6 +111,50 @@ func TestUpgradeV1(t *testing.T) {
 	}
 }
 
+func TestAuditCorrelationSurvivesReopen(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	open := func() *Store {
+		t.Helper()
+		s, err := Open(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	// The database at V9.5 had schema 6 but no correlation table.
+	if _, err := s.DB.Exec(`DROP TABLE audit_operation_stages;
+INSERT INTO audit_logs VALUES(1,'2026-12-27T10:00:00Z','legacy','instance.start','preserve me','success');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	if _, err := s.DB.Exec(`INSERT INTO audit_logs VALUES(2,'2026-12-27T10:01:00Z','test','instance.command','redacted','requested'),(3,'2026-12-27T10:01:01Z','test','instance.command','redacted','success'); INSERT INTO audit_operation_stages VALUES(2,2),(3,2);`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = open()
+	defer s.DB.Close()
+	var version, correlated int
+	var legacy string
+	if err := s.DB.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 6 {
+		t.Fatal(version, err)
+	}
+	if err := s.DB.QueryRow("SELECT summary FROM audit_logs WHERE id=1 AND outcome='success'").Scan(&legacy); err != nil || legacy != "preserve me" {
+		t.Fatal(legacy, err)
+	}
+	if err := s.DB.QueryRow("SELECT count(*) FROM audit_operation_stages WHERE request_id=2 AND audit_id IN (2,3)").Scan(&correlated); err != nil || correlated != 2 {
+		t.Fatal(correlated, err)
+	}
+}
+
 func TestUpgradeV3(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {

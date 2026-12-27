@@ -1,21 +1,19 @@
 import { PilotCard } from './Pilot';
 import { cpuText } from './data-trust';
 import { formatRate, usageBand } from "./telemetry";
-import { useEventMenu } from "./Operations";
+import { IncidentDesk } from "./IncidentDesk";
 import { useGraph, usePrefs } from "./Overlays";
-import { resourceWarnings, states } from "./model";
+import { states } from "./model";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
 import {
 	Traffic,
 	Bar,
 	CompactMetric,
-	EventRow,
 	InstanceCard,
 	PageHeader,
 	Picker,
 	SegmentedControl,
-	Signal,
 	tone,
 } from "./UI";
 import { clock, fmt, totals, type Workspace, type Prefs } from "./model";
@@ -79,8 +77,7 @@ export function Overview({
 	resize: (n: number) => void;
 	changeDensity: (density: Prefs["density"]) => void;
 }) {
-	const menu = useEventMenu(),
-		prefs = usePrefs();
+	const prefs = usePrefs();
 	const { worlds, healthy, unverified, players, slots } = totals(all),
 		proxy = all.find((s) => s.proxy);
 	const demo = import.meta.env.DEV && !data.authoritative;
@@ -112,7 +109,6 @@ export function Overview({
 	const summary = stats(points);
 	const cpuBand = usageBand(host.cpu);
 	const ramBand = usageBand(host.memory, host.ramGiB ?? 0);
-	const warning = data.events.find((e) => e.level === "warn");
 	const [name, unit, color, digits] = signals[series];
 	const graph = useGraph("host:" + series, series === "network" ? "Total network" : name, color, series === "cpu" || series === "memory");
 	const cpuGraph = useGraph("host:cpu", "Host CPU", "accent", true);
@@ -132,9 +128,6 @@ export function Overview({
 					(40 - p.value * 0.38),
 		)
 		.join(" ");
-	const stopped = all.filter((instance) => !instance.telemetryStale && instance.state === "offline").length;
- const attention = all.filter((instance) => !instance.telemetryStale && (instance.state === "degraded" || instance.state === "crashed" ||
-   (instance.state === "online" && resourceWarnings(instance).length > 0))).length;
 	const proxyWarning =
 		proxy?.state === "degraded" || proxy?.state === "crashed";
 	return (
@@ -305,47 +298,7 @@ export function Overview({
 						</small>
 					</div>
 				</section>
-				<section className="panel alerts">
-					<div className="row">
-						<h2>Alerts & activity</h2>
-						<a className="link" href="#history">
-							Event history <Icon name="arrow" size={15} />
-						</a>
-					</div>
-					{warning && (
-						<div
-							className="warning"
-							{...menu(warning)}
-							data-tip={warning.message}
-						>
-							<Signal event={warning} />
-							<div>
-								<strong>{warning.title}</strong>
-								<p>{warning.message}</p>
-							</div>
-							<a className="button" href={eventTarget(warning.serverId)}>
-								Inspect
-							</a>
-						</div>
-					)}
-					<div className="feed">
-						{data.events
-							.filter((e) => e !== warning)
-							.slice(0, 3)
-							.map((e) => (
-								<EventRow key={e.id} event={e} />
-							))}
-					</div>
-					<div className="summary row">
-						<small>Fleet health</small>
-						<div className="live">
-							<i className={healthy && healthy === all.length ? "dot good" : "dot"} />
-							{healthy} managed healthy{unverified > 0 && <span> · {unverified} unverified</span>}
-							{stopped > 0 && <span><i className="dot"/> {stopped} stopped</span>}
-                            {attention > 0 && <span className="warn"><i className="dot warn"/> {attention} {attention === 1 ? "needs" : "need"} attention</span>}
-						</div>
-					</div>
-				</section>
+				<IncidentDesk data={data} instances={all}/>
 			</div>
 			<div className="section row overview-instance-heading">
 				<h2>Instances</h2>

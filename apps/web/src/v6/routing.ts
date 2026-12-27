@@ -3,11 +3,15 @@ const rootRoutes: Readonly<Record<string,string>>={
  '/':'overview','/index.html':'overview','/overview':'overview','/dashboard':'overview',
  '/instances':'fleet','/instances/new':'create','/create':'create','/fleet':'fleet','/console':'fleet',
  '/health':'metrics','/history':'metrics','/metrics':'metrics',
- '/players':'players','/chat':'chat','/activity':'activity','/preferences':'preferences','/login':'overview',
+ '/recovery':'recovery','/players':'players','/chat':'chat','/activity':'activity','/preferences':'preferences','/login':'overview',
 };
-const acceptedRoutes=new Set(['overview','fleet','players','metrics','activity','chat','preferences','create']);
+const acceptedRoutes=new Set(['overview','fleet','players','metrics','activity','chat','preferences','create','recovery']);
 const detailRoutes=new Set(['overview','console','players','worlds','backups','events','files','mods','settings','gamerules']);
 const validId=/^[a-z0-9][a-z0-9_-]{0,62}$/;
+/** Match the actual capability-scoped tabs for both normal navigation and deep links. */
+export function instanceAdminTabs(proxy:boolean,bedrock:boolean):readonly string[]{
+ return proxy?['Files','Mods']:bedrock?['Settings','Files']:['Settings','Gamerules','Mods','Files'];
+}
 function instancePart(value:string|undefined){
  if(!value)return null;
  try{const decoded=decodeURIComponent(value);return validId.test(decoded)?decoded:null;}

@@ -10,13 +10,36 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"time"
 )
 
+type StudioItem struct {
+	Name       string `json:"name"`
+	Directory  bool   `json:"directory"`
+	Size       uint64 `json:"size"`
+	Editable   bool   `json:"editable"`
+	ModifiedAt string `json:"modified_at"`
+}
+type StudioListing struct {
+	Entries []StudioItem `json:"entries"`
+}
+
 func (j *PathJail) List(name string) (Listing, error) {
-	result := Listing{Entries: []Item{}}
+	studio, e := j.ListStudio(name)
+	out := Listing{Entries: []Item{}}
+	if e != nil {
+		return out, e
+	}
+	for _, i := range studio.Entries {
+		out.Entries = append(out.Entries, Item{i.Name, i.Directory, i.Size, i.Editable})
+	}
+	return out, nil
+}
+func (j *PathJail) ListStudio(name string) (StudioListing, error) {
+	result := StudioListing{Entries: []StudioItem{}}
 	if name == "" {
 		name = "."
-	} else if !j.safe(name) {
+	} else if !j.studioSafePath(name) {
 		return result, Denied
 	}
 	dir, e := directory(j.root, name)
@@ -30,7 +53,7 @@ func (j *PathJail) List(name string) (Listing, error) {
 	}
 	for _, entry := range entries {
 		n := entry.Name()
-		if !j.safe(n) {
+		if !j.studioSafePath(n) {
 			continue
 		}
 		f, e := open(dir, n, unix.O_RDONLY, 0)
@@ -42,7 +65,7 @@ func (j *PathJail) List(name string) (Listing, error) {
 		if e != nil {
 			continue
 		}
-		result.Entries = append(result.Entries, Item{n, info.IsDir(), uint64(info.Size()), !info.IsDir() && textFile(n) && info.Size() <= TextLimit})
+		result.Entries = append(result.Entries, StudioItem{n, info.IsDir(), uint64(info.Size()), !info.IsDir() && textFile(n) && info.Size() <= TextLimit, info.ModTime().UTC().Format(time.RFC3339Nano)})
 	}
 	sort.Slice(result.Entries, func(i, k int) bool { return result.Entries[i].Name < result.Entries[k].Name })
 	return result, nil

@@ -1,0 +1,6 @@
+{
+  "path": "configs/example.yml",
+  "content": "enabled: true\n",
+  "expected_revision": "",
+  "create_if_absent": true
+}

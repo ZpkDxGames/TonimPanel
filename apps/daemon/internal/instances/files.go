@@ -12,12 +12,20 @@ import (
 type Workspace struct {
 	Jail                    *files.PathJail
 	Folder, Name            string
+	Platform, Version       string
 	Restart                 bool
 	Offline, Proxy, Bedrock bool
 	vault                   func() (*os.File, error)
+	existingVault           func() (*os.File, error)
 }
 
 func (w Workspace) Vault() (*os.File, error) { return w.vault() }
+func (w Workspace) ExistingVault() (*os.File, error) {
+	if w.existingVault == nil {
+		return nil, files.Denied
+	}
+	return w.existingVault()
+}
 
 // Reserve an instance without holding the supervisor mutex over disk or network IO.
 func (m *Manager) Access(id, action string, fn func(Workspace) error) (err error) {
@@ -41,9 +49,19 @@ func (m *Manager) Access(id, action string, fn func(Workspace) error) (err error
 	en.busy = true
 	offline := en.child == nil && en.status == "offline"
 	en.blockStart = offline
-	w := Workspace{Bedrock: cfg.Edition == "bedrock", Proxy: cfg.Software == "velocity", Jail: files.New(dir, cfg.secret), Name: cfg.Name, Folder: files.Folder(cfg.Software), Restart: en.dirty, Offline: offline}
+	w := Workspace{Bedrock: cfg.Edition == "bedrock", Proxy: cfg.Software == "velocity", Jail: files.New(dir, cfg.secret), Name: cfg.Name, Folder: files.Folder(cfg.Software), Platform: cfg.Software, Version: cfg.Version, Restart: en.dirty, Offline: offline}
 	if w.Bedrock {
 		w.Jail = files.NewBedrock(dir)
+	}
+	w.existingVault = func() (*os.File, error) {
+		f, unavailable := files.OpenMaintenanceVault(m.layout.root, id, cfg.Device, cfg.Inode)
+		if unavailable {
+			return nil, files.Denied
+		}
+		if f == nil {
+			return nil, os.ErrNotExist
+		}
+		return f, nil
 	}
 	w.vault = func() (*os.File, error) {
 		name := fmt.Sprintf(".backups-%s-%d-%d", id, cfg.Device, cfg.Inode)

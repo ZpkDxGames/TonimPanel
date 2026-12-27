@@ -387,3 +387,25 @@ ambiguous explicit roles, protected identities and unsafe inheritance. The
 existing identity, revision, confirmation, audit and uncertainty rules remain.
 The standalone bridge is versioned 9.5.0. Do not enable it against live player
 data until actual production group/UUID review and separate activation.
+
+## V10.1 candidate: observed state, not inferred completion
+
+Keep browser-session incidents, persistent daemon measurements and immutable audit separate. Exact new power/console correlations use an additive SQLite side table; never reconstruct pre-upgrade relationships from similar strings or timestamps. Use existing time-bucket and marker endpoints on demand, not a parallel telemetry service. The selected window owns its time axis, coverage and units. See [candidate review](docs/V10.1-REVIEW.md).
+
+## V10.2 candidate: local artifacts and remote metadata are different evidence
+
+Preserve jailed plugin file state, bounded exact descriptor/digest observations, and startup generations independently. No filename-based enabled=healthy inference and no guessed provider identity. A default-disabled read-only advisor binds reviewed artifact digests, exact configured target/platform, project/release IDs and release channel; pinned custom ports never query providers. Separate the existing stopped launcher action from plugin upload. See [review](docs/V10.2-REVIEW.md) and [provider policy](docs/PLUGIN-PROVIDER-MAPPING.md).
+
+## V10.3 candidate: scoped recovery evidence, not inferred restorability
+
+Preserve registered world vault and Drive flows. Separate registered world snapshots, explicit operator-attested cold/rollback metadata, historical offsite transfer evidence and bounded managed disk observations. Operator manifest is stat-only and manual-review-only; mounts are refused. Maintenance shares the filesystem worker and strict registration predicate. UTC preview is never a deletion plan. [Review and gates](docs/V10.3-REVIEW.md).
+
+
+## V10.4 candidate: exact document revision and independent identity evidence
+
+Preserve existing authority and path jail; enforce an expected exact revision or atomic create-if-absent on the existing text PUT. Keep draft until verified readback, never retry automatically, and disclose the last-mile noncooperating SSHFS race. Separate observed UUID/server/freshness from allowlist/operator evidence; nickname collisions may permit exact read-only data but cannot unlock access writes. [Review](docs/V10.4-REVIEW.md) and [file contract](docs/FILE-STUDIO-CONTROL.md).
+
+
+## V10.5: explicit release gate, not an implied deployed version
+
+Consolidate the stacked features without widening operator authority. Reset owner-session query evidence, bound rendering and stale artifact controls, reject unsupported direct instance routes; keep optional configuration under an operator-only path policy. One immutable embedded V10.5.0 stable artifact, matching V9.5 protected rollback, and native ARM64 gate before promotion; V10.5.0-rc.1 evidence remains historical. See [release runbook](docs/V10.5-RELEASE.md).
