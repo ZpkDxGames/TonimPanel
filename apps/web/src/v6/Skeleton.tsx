@@ -75,10 +75,13 @@ function ActivityGeometry() {
     <div className="sk-loading-coverage"><SkeletonLine width="long"/><SkeletonLine width="short"/></div>
   </section></div>;
 }
+function PlayersGeometry() {
+  return <div className="sk-atlas-players"><AnalysisStripSkeleton/><section className="panel sk-player-scope"><SkeletonLine width="medium"/><div>{slots.slice(0,4).map(slot=><span key={slot}><SkeletonLine width="long"/><SkeletonLine width="short"/></span>)}</div></section><div className="sk-player-workbench"><section className="panel sk-player-directory"><div className="sk-player-tools"><SkeletonLine width="medium" size="control"/><SkeletonLine width="full" size="control"/></div><SkeletonRows label="Loading player observations." rows={5}/></section><aside className="panel sk-player-inspector"><div className="sk-identity"><SkeletonLine size="avatar"/><span><SkeletonLine width="long" size="value"/><SkeletonLine width="short"/></span></div><SkeletonLine width="full" size="control"/><div className="sk-player-evidence">{slots.slice(0,4).map(slot=><div key={slot}><SkeletonLine width="medium"/><SkeletonLine width="long" size="value"/></div>)}</div><SkeletonLine width="full"/><SkeletonLine width="full" size="control"/></aside></div></div>;
+}
 function ChatGeometry() {
-  return <section className="panel sk-chat-panel">
-    <div className="sk-chat-list"><SkeletonLine width="medium"/><div className="sk-chat-recent">{slots.slice(0,4).map(slot=><div key={slot}><SkeletonLine size="avatar"/><span><SkeletonLine width="long"/><SkeletonLine width="medium"/></span></div>)}</div></div>
-    <div className="sk-chat-thread"><div className="sk-chat-heading"><SkeletonLine size="avatar"/><span><SkeletonLine width="medium"/><SkeletonLine width="long"/></span></div><ChatSkeleton/><div className="sk-chat-compose"><SkeletonLine width="full" size="control"/><SkeletonLine size="avatar"/></div></div>
+  return <section className="panel sk-chat-panel sk-atlas-chat">
+    <div className="sk-chat-list"><SkeletonLine width="medium"/><div className="sk-chat-recent">{slots.slice(0,4).map(slot=><div key={slot}><SkeletonLine size="avatar"/><span><SkeletonLine width="long"/><SkeletonLine width="medium"/></span></div>)}</div><div className="sk-chat-roster"><SkeletonLine width="medium"/>{slots.slice(0,3).map(slot=><div key={slot}><SkeletonLine size="avatar"/><SkeletonLine width="long"/></div>)}</div></div>
+    <div className="sk-chat-thread"><div className="sk-chat-heading"><SkeletonLine size="avatar"/><span><SkeletonLine width="medium"/><SkeletonLine width="long"/></span></div><ChatSkeleton/><div className="sk-chat-compose-area"><div className="sk-chat-compose-tools"><SkeletonLine width="short" size="control"/><SkeletonLine width="short" size="control"/></div><div className="sk-chat-compose"><SkeletonLine width="full" size="control"/><SkeletonLine size="avatar"/></div><SkeletonLine width="long"/></div></div>
   </section>;
 }
 
@@ -89,7 +92,7 @@ function PageGeometry({ page }: { page: string }) {
     case 'metrics':
       return <MetricsGeometry/>;
     case 'players':
-      return <><KpiSkeleton/><div className="sk-forms"><PanelSkeleton/></div><div className="split sk-split"><PanelSkeleton/><PanelSkeleton/></div></>;
+      return <PlayersGeometry/>;
     case 'activity':
       return <ActivityGeometry/>;
     case 'chat':

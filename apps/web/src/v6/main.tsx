@@ -64,6 +64,9 @@ import './styles/atlas-instance-tools.css';
 import './styles/atlas-metrics.css';
 import './styles/atlas-activity.css';
 import './styles/atlas-analysis-skeleton.css';
+import './styles/atlas-players.css';
+import './styles/atlas-chat.css';
+import './styles/atlas-people-skeleton.css';
 
 function Navigation({ page }: { page: string }) {
   const index = destinations.findIndex(([id]) => page === id);
