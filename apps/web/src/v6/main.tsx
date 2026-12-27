@@ -32,6 +32,7 @@ import { PromptProvider } from './UI';
 import { Operations } from './Operations';
 import { Tools } from './Tools';
 import { Overview } from './Overview';
+import { emptyAtlasView, parseAtlasRouting, type AtlasViewState } from './atlas-topology';
 import {FileStudioSession} from './FileStudioSession';
 import { Fleet, Detail, type FleetViewState } from './Fleet';
 import { PilotDetail } from './Pilot';
@@ -52,6 +53,9 @@ import './styles/overlays.css';
 import './styles/foundation.css';
 import './styles/players.css';
 import './styles/studio.css';
+import './styles/atlas-foundation.css';
+import './styles/atlas-topology.css';
+import './styles/atlas-overview.css';
 
 function Navigation({ page }: { page: string }) {
   const index = destinations.findIndex(([id]) => page === id);
@@ -108,6 +112,15 @@ function WorkspaceQueries({children}:{children:React.ReactNode}) {
 }
 const light = matchMedia('(prefers-color-scheme:light)');
 type DemoSource={initial:Snapshot;advance:(snapshot:Snapshot)=>Snapshot};
+// This is a local presentation preference, not actual Velocity configuration or
+// authorization. Only exact software/identity-validated mappings are drawn.
+const atlasPresentationKey='orbit-atlas-presentation-v1';
+function restoreAtlasView():AtlasViewState {
+  const raw:unknown=restore(atlasPresentationKey);
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return emptyAtlasView();
+  const stored=raw as Record<string,unknown>;
+  return {...emptyAtlasView(),mode:stored.mode==='list'?'list':'map',routing:parseAtlasRouting(stored.routing)};
+}
 function App({preview}:{preview?:DemoSource}) {
   const demo=!!preview;
   const [hash, route] = useState(readWorkspaceRoute),
@@ -118,6 +131,8 @@ function App({preview}:{preview?:DemoSource}) {
     [series, change] = useState<Series>('cpu'),
     [range, resize] = useState(60);
   const [fleetView, setFleetView] = useState<FleetViewState>({ filter: 'all' });
+  const [atlasView, changeAtlasView]=useState<AtlasViewState>(restoreAtlasView);
+  useEffect(()=>{save(atlasPresentationKey,{mode:atlasView.mode,routing:atlasView.routing})},[atlasView.mode,atlasView.routing]);
   const [playersView,setPlayersView] = useState<PlayersViewState>({...defaultPlayersView});
   const [requestedPlayer,setRequestedPlayer] = useState<PlayerInspectorRequest>();
   const [chatView,setChatView] = useState<ChatViewState>(()=>({...defaultChatView}));
@@ -207,6 +222,7 @@ function App({preview}:{preview?:DemoSource}) {
     if (out || (!demo && live.phase === 'signed-out')) {
       positions.clear();
       setFleetView({ filter: 'all' });
+      changeAtlasView(current=>current.selectedId===undefined?current:{...current,selectedId:undefined});
       setPlayersView({...defaultPlayersView});
       setRequestedPlayer(undefined);
       setChatView({...defaultChatView});
@@ -332,7 +348,7 @@ function App({preview}:{preview?:DemoSource}) {
                     ) : page === 'create' ? (
                       demo ? <p>Creating instances is available only on a connected TonimPanel.</p> : <Suspense fallback={<section className="panel"><SkeletonRows label="Loading instance setup…"/></section>}><CreateInstance /></Suspense>
                     ) : (
-                      <Overview {...workspace} {...{ range, resize, series, change }} changeDensity={density => patch({density})} />
+                      <Overview {...workspace} {...{ range, resize, series, change, atlasView, changeAtlasView }} changeDensity={density => patch({density})} />
                     )}
                   </div>
                 </main>

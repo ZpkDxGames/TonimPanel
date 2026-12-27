@@ -18,8 +18,8 @@ describe('V9 color scheme', () => {
   });
   it.each(samples)('adapts %s to accessible action ink, focus, links and graph marks in both themes', color => {
     for (const [mode, surfaces] of [
-      ['dark', ['#090b10', '#0c0f16', '#121621', '#181e2d', '#20273b']],
-      ['light', ['#f2f4f8', '#e7ebf2', '#ffffff', '#f8fafc', '#eef2f7']],
+      ['dark', ['#090b10', '#0c0f16', '#121621', '#181e2d', '#20273b', '#10151e', '#111924', '#171e29', '#202a38', '#2a374b']],
+      ['light', ['#f2f4f8', '#e7ebf2', '#ffffff', '#f8fafc', '#eef2f7', '#edf1f6', '#e5ebf3', '#f4f7fb', '#e2e9f4']],
     ] as const) {
       const scheme = deriveAccentScheme(color, mode);
       const graph = deriveGraphColor(color, mode);

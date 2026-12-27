@@ -4,6 +4,10 @@ import { InitialWorkspaceSkeleton, SkeletonRows, WorkspaceSkeleton } from './Ske
 import { RoutePositions } from './view-continuity';
 
 describe('V9 workspace loading contract', () => {
+  it('uses passive Network Atlas overview silhouette',()=>{
+    const html=renderToStaticMarkup(<WorkspaceSkeleton page="overview"/>);
+    expect(html).toContain('sk-atlas-overview');expect(html).toContain('atlas-host-strip');expect(html).toContain('atlas-skeleton-map');expect(html).toContain('atlas-skeleton-inspector');expect(html).toContain('atlas-skeleton-pulse');expect(html).toContain('atlas-skeleton-incident');expect(html).not.toMatch(/<button|<input|<a |Running|GiB/);
+  });
   it.each(['overview', 'fleet', 'players', 'metrics', 'activity', 'chat', 'server', 'bedrock', 'preferences', 'create'])('renders passive %s geometry', page => {
     const html = renderToStaticMarkup(<WorkspaceSkeleton page={page} />);
     expect(html).toContain('aria-busy="true"');

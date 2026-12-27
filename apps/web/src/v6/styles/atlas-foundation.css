@@ -1,0 +1,338 @@
+/* Network Atlas 1 — shared visual foundation.
+ * Keep semantic, identity, accent customization and graph tokens owned by the
+ * existing theme subsystem. Matte workspaces; translucent chrome only.
+ */
+:root {
+  --workspace-max: 1864px;
+  --workspace-gutter: 24px;
+  --title: 650 30px/1.18 var(--heading);
+  --section: 650 17px/1.28 var(--heading);
+  --sub: 620 14px/1.32 var(--heading);
+  --label: 500 12px/1.38 var(--body);
+  --metric: 500 13px/1.38 var(--mono);
+  --panel: 12px;
+  --well: 9px;
+  --hero: 18px;
+  --atlas-shell-radius: 16px;
+  --atlas-shell-inset: 12px;
+  --atlas-shell-rail: 58px;
+  --atlas-chrome: rgba(30, 40, 55, 0.91);
+  --atlas-nav-active: color-mix(in srgb, var(--accent) 16%, var(--bg-elevated));
+  --atlas-nav-edge: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+  --atlas-nav-ink: var(--text-primary);
+  --atlas-divider: var(--border-strong);
+}
+:root[data-theme="dark"] {
+  --bg-canvas: #10151e;
+  --bg-recessed: #111924;
+  --bg-surface: #171e29;
+  --bg-elevated: #202a38;
+  --bg-hover: #2a374b;
+  --glass-surface: rgba(25, 35, 49, 0.88);
+  --frost: blur(18px) saturate(125%);
+  --overhead: radial-gradient(ellipse 76% 520px at 12% 0%, rgb(86 109 146 / 0.18), transparent);
+  --border-subtle: rgb(192 210 237 / 0.11);
+  --border-strong: rgb(192 210 237 / 0.21);
+  --border-specular: rgb(231 240 255 / 0.18);
+  --text-primary: #f3f6fc;
+  --text-secondary: #c2cede;
+  --text-tertiary: #abb9cd;
+  --text-muted: #9dacc2;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.17);
+  --float: 0 14px 40px rgb(0 0 0 / 0.31), 0 2px 8px rgb(0 0 0 / 0.12);
+}
+:root[data-theme="light"] {
+  --bg-canvas: #edf1f6;
+  --bg-recessed: #e5ebf3;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f4f7fb;
+  --bg-hover: #e2e9f4;
+  --glass-surface: rgba(250, 252, 255, 0.92);
+  --frost: blur(18px) saturate(112%);
+  --overhead: radial-gradient(ellipse 76% 520px at 12% 0%, rgb(98 128 178 / 0.10), transparent);
+  --border-subtle: rgb(44 66 99 / 0.11);
+  --border-strong: rgb(44 66 99 / 0.22);
+  --border-specular: rgb(255 255 255 / 0.96);
+  --text-primary: #172337;
+  --text-secondary: #34445c;
+  --text-tertiary: #485b73;
+  --text-muted: #53657d;
+  --shadow: 0 1px 2px rgb(23 35 55 / 0.07);
+  --float: 0 14px 40px rgb(23 35 55 / 0.14), 0 2px 8px rgb(23 35 55 / 0.06);
+  --atlas-chrome: rgba(250, 252, 255, 0.90);
+  --atlas-nav-ink: var(--text-primary);
+}
+
+/* Keep the mobile dock's fixed visible geometry and the existing keyboard
+ * inset guard. Mobile chrome remains shallow and labels remain discoverable.
+ */
+@media (max-width: 640px) {
+  :root {
+    --title: 650 26px/1.2 var(--heading);
+    --section: 650 16px/1.28 var(--heading);
+  }
+  .bar .profile-card {
+    background: transparent;
+    box-shadow: none;
+    border-color: transparent;
+    padding-inline-start: 2px;
+  }
+  .bar .profile-card:is(:hover, [aria-expanded="true"]) {
+    border-color: var(--border-strong);
+    background: var(--bg-hover);
+  }
+  .bar .tools .square {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+  .bar .tabs {
+    border-color: var(--border-strong);
+  }
+  .bar .tabs .marker {
+    background: var(--atlas-nav-active);
+    border-color: var(--atlas-nav-edge);
+    box-shadow: none;
+  }
+  .bar .tabs a svg {
+    color: var(--text-secondary);
+  }
+  .bar .tabs a[aria-current="page"] svg {
+    color: var(--link);
+  }
+}
+@media (max-width: 360px) {
+  .bar .profile-copy small { font-size: 10.5px; }
+}
+
+/* A layer on the shell, not the shell itself: backdrop-filter on the ancestor
+ * would make position:fixed sidebar and dock descendants viewport-relative to
+ * the wrong containing block. The separate pseudo-element has no descendants
+ * or pointer hit region; search and anchored dialogs remain unclipped.
+ */
+@media (min-width: 641px) {
+  :root {
+    --shell-height: 84px;
+    --workspace-gutter: 24px;
+  }
+  html {
+    scroll-padding-top: calc(var(--shell-height) + 12px);
+  }
+  .bar.glass {
+    height: var(--shell-height);
+    padding-top: var(--atlas-shell-inset);
+    background: none;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .bar .inner {
+    position: relative;
+    isolation: isolate;
+    height: var(--atlas-shell-rail);
+    width: min(var(--workspace-max), calc(100% - 2 * var(--workspace-gutter)));
+    margin-inline: auto;
+    padding-inline: 12px;
+    column-gap: 12px;
+  }
+  .bar .inner::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--atlas-chrome);
+    border: var(--strong);
+    border-radius: var(--atlas-shell-radius);
+    backdrop-filter: var(--frost);
+    box-shadow: inset 0 1px var(--border-specular), 0 4px 15px var(--depth);
+  }
+  main {
+    width: min(var(--workspace-max), calc(100% - 2 * var(--workspace-gutter)));
+    padding-block: 8px 36px;
+    margin-inline: auto;
+  }
+  .bar .profile-card {
+    background: transparent;
+    box-shadow: none;
+    border-color: transparent;
+    padding: 4px 8px 4px 2px;
+    border-radius: var(--well);
+    max-width: min(215px, 100%);
+  }
+  .bar .profile-card:is(:hover, [aria-expanded="true"]) {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
+  .bar .profile-copy strong {
+    font-size: 13px;
+    font-weight: 650;
+  }
+  .bar .portrait {
+    width: 34px;
+    height: 34px;
+  }
+  .bar .tools {
+    gap: 6px;
+  }
+  .bar .tools .square {
+    min-width: 36px;
+    height: 36px;
+    border-radius: var(--control);
+    border-color: var(--border-subtle);
+    background: color-mix(in srgb, var(--bg-recessed) 68%, transparent);
+  }
+  .bar .tools .bell {
+    width: 38px;
+    padding: 0;
+  }
+  .bar .tools .count {
+    top: -4px;
+    right: -3px;
+  }
+  [data-navigation="top"] .bar .tabs {
+    grid-template-columns: repeat(var(--nav-count, 6), minmax(0, 1fr));
+    border-radius: 12px;
+    border: var(--strong);
+    background: color-mix(in srgb, var(--bg-recessed) 84%, transparent);
+    padding: 4px;
+    box-shadow: none;
+  }
+  [data-navigation="top"] .bar .tabs a {
+    height: 34px;
+    padding-inline: 13px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 560;
+    white-space: nowrap;
+  }
+  [data-navigation="top"] .bar .tabs .marker {
+    border-radius: 8px;
+    background: var(--atlas-nav-active);
+    border-color: var(--atlas-nav-edge);
+    box-shadow: none;
+  }
+  [data-navigation="top"] .bar .tabs a svg {
+    color: var(--text-secondary);
+    width: 16px;
+    height: 16px;
+  }
+  [data-navigation="top"] .bar .tabs a[aria-current="page"] {
+    color: var(--atlas-nav-ink);
+    font-weight: 650;
+  }
+  [data-navigation="top"] .bar .tabs a[aria-current="page"] svg {
+    color: var(--link);
+  }
+  /* Side modes maintain the original frame offset rather than adding an
+   * independent workspace margin or a second sticky navigation surface. */
+  [data-navigation]:not([data-navigation="top"]) .bar .navigation {
+    top: var(--shell-height);
+    height: calc(100dvh - var(--shell-height));
+    border-right: var(--line);
+    background: var(--bg-surface);
+  }
+  [data-navigation="sidebar"] .bar .profile-card {
+    position: static;
+    width: auto;
+    max-width: min(215px, 100%);
+  }
+  [data-navigation]:not([data-navigation="top"]) .bar .tabs a {
+    border-radius: var(--control);
+  }
+  [data-navigation]:not([data-navigation="top"]) .bar .tabs a svg {
+    color: var(--text-secondary);
+  }
+  [data-navigation]:not([data-navigation="top"]) .bar .tabs a[aria-current="page"] svg {
+    color: var(--link);
+  }
+  [data-navigation]:not([data-navigation="top"]) .bar .marker {
+    border-color: var(--atlas-nav-edge);
+    background: var(--atlas-nav-active);
+  }
+  .suggestions {
+    max-height: calc(100dvh - var(--shell-height) - 16px);
+  }
+}
+@media (min-width: 641px) and (max-width: 1140px) {
+  :root { --workspace-gutter: 20px; }
+  [data-navigation="top"] .bar .tabs a { padding-inline: 9px; }
+}
+@media (min-width: 641px) and (max-width: 1040px) {
+  [data-navigation="top"] .bar .tabs a { padding-inline: 14px; }
+}
+@media (min-width: 641px) and (max-width: 768px) {
+  .bar.glass {
+    height: calc(var(--shell-height) + env(safe-area-inset-top));
+    padding-top: calc(var(--atlas-shell-inset) + env(safe-area-inset-top));
+  }
+  .bar .inner, main {
+    width: auto;
+    margin-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
+  }
+  [data-navigation]:not([data-navigation="top"]) .bar .navigation {
+    top: calc(var(--shell-height) + env(safe-area-inset-top));
+    height: calc(100dvh - var(--shell-height) - env(safe-area-inset-top));
+  }
+}
+
+/* Shared header language: a clear title and a subordinate scope line,
+ * aligned with right-side context/actions, and retained in compact/mobile.
+ */
+.workspace-heading {
+  align-items: flex-end;
+  margin-block-end: var(--gap);
+}
+.workspace-heading .workspace-title {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+}
+.workspace-heading .workspace-title p {
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+.workspace-heading .workspace-tools {
+  align-items: center;
+  align-self: flex-end;
+  justify-content: flex-end;
+}
+@container workspace (max-width: 560px) {
+  .workspace-heading .workspace-tools {
+    justify-content: flex-start;
+  }
+}
+/* Leave virtual row sizes and columns untouched. Only make scoped control
+ * hit boxes usable without changing the layout of other data tables. */
+.directory-table th button {
+  min-block-size: 24px;
+}
+@media (min-width: 769px) {
+  .task-view .tv-scroll .tv-name :is(.tv-expand, .tv-indent) {
+    min-inline-size: 28px;
+  }
+  .task-view .tv-scroll th button {
+    min-inline-size: 24px;
+  }
+}
+
+/* Respect both explicit reduced transparency and system high contrast. */
+/* biome-ignore lint/correctness/noUnknownMediaFeatureName: Supported platform convention; opaque fallback is also applied by forced colors. */
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root[data-theme] {
+    --atlas-chrome: var(--bg-surface);
+    --glass-surface: var(--bg-surface);
+    --frost: none;
+    --overhead: none;
+  }
+}
+@media (forced-colors: active) {
+  :root[data-theme] {
+    --atlas-chrome: Canvas;
+    --atlas-nav-active: Canvas;
+    --atlas-nav-edge: Highlight;
+    --atlas-nav-ink: CanvasText;
+    --border-subtle: CanvasText;
+    --border-strong: ButtonText;
+  }
+}

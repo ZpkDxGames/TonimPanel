@@ -95,9 +95,13 @@ function PageGeometry({ page }: { page: string }) {
     case 'create':
       return <div className="sk-forms"><PanelSkeleton/><PanelSkeleton/><PanelSkeleton/></div>;
     default:
-      return <><KpiSkeleton/><div className="hero overview-hero sk-split"><PanelSkeleton chart/><PanelSkeleton/></div>
-        <div className="section"><SkeletonLine width="short" /></div>
-        <div className="instances overview-instances sk-overview" data-wide-fleet="true">{slots.slice(0, 5).map(slot => <InstanceSkeleton key={slot}/>)}</div></>;
+      return <div className="atlas-layout sk-atlas-overview">
+        <div className="panel atlas-host-strip">{slots.slice(0,4).map(slot=><div className="atlas-host-cell" key={slot}><SkeletonLine width="medium"/><SkeletonLine size="value" width="short"/><SkeletonLine width="long"/></div>)}</div>
+        <div className="atlas-topology-region"><section className="panel atlas-skeleton-map"><SkeletonLine width="medium"/><div className="atlas-skeleton-nodes">{slots.slice(0,5).map(slot=><InstanceSkeleton key={slot}/>)}</div></section></div>
+        <aside className="panel atlas-inspector atlas-skeleton-inspector"><SkeletonLine width="medium"/><div className="sk-identity"><SkeletonLine size="avatar"/><span><SkeletonLine size="value" width="medium"/><SkeletonLine width="long"/></span></div><SkeletonLine size="control" width="full"/><div className="atlas-inspector-metrics"><PanelSkeleton/><PanelSkeleton/></div><SkeletonLine width="full"/><SkeletonLine width="full"/><PanelSkeleton/><SkeletonLine width="full" size="control"/></aside>
+        <section className="panel atlas-pulse atlas-skeleton-pulse"><SkeletonLine width="medium"/><div className="sk-chart plot"/></section>
+        <section className="panel atlas-incident atlas-skeleton-incident"><SkeletonLine width="long"/></section>
+      </div>;
   }
 }
 

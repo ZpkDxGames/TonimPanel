@@ -37,11 +37,11 @@ export function contrastRatio(a: string, b: string) {
   return (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05);
 }
 
-// Contrast references match the strongest competing surfaces in tokens.css.
+// Contrast references match the strongest competing matte surfaces in atlas-foundation.css.
 // Check hover as well as the normal accent button (its 10% text-primary mix).
-const surfaces = { dark: '#20273b', light: '#e7ebf2' } as const;
+const surfaces = { dark: '#2a374b', light: '#e2e9f4' } as const;
 const ink = { dark: '#070f22', light: '#ffffff' } as const;
-const text = { dark: '#f3f5f9', light: '#0f172a' } as const;
+const text = { dark: '#f3f6fc', light: '#172337' } as const;
 const edge = { dark: '#ffffff', light: '#000000' } as const;
 function accessibleColor(color: string, mode: Mode, acceptable: (candidate: string) => boolean) {
   // Retain the requested hue as far as possible, nudging only toward a
