@@ -77,6 +77,8 @@ func run() error {
 			return err
 		}
 		handler.PluginAdvisor = pluginadvisor.New(os.Getenv("PANEL_PLUGIN_ADVISOR_CONFIG"))
+		handler.RecoveryManifest = os.Getenv("PANEL_RECOVERY_CATALOG")
+		handler.ManagedInstanceRoot = os.Getenv("PANEL_INSTANCES_DIR")
 		google := panel.GoogleConfig{
 			ClientID:        os.Getenv("PANEL_GOOGLE_CLIENT_ID"),
 			OwnerEmail:      os.Getenv("PANEL_GOOGLE_OWNER_EMAIL"),

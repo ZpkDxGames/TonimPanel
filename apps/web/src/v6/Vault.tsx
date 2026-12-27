@@ -228,7 +228,7 @@ export function Vault({ s, data }: Props) {
     <section className="archive-page">
       <div className="row">
         <h2>Backup snapshots</h2>
-        <div className="actions">
+        <div className="actions"><a className="link" href="#recovery">Recovery centre <Icon name="arrow" size={14}/></a>
           <small>{remote ? 'VPS · ' + remote : 'Local preview'}</small>
           {remote && (
             <button type="button" className="button" disabled={working} onClick={() => {
@@ -288,7 +288,7 @@ export function Vault({ s, data }: Props) {
       ) : remote && !listing ? (
         <p>Reading VPS vault…</p>
       ) : !items.length ? (
-        <p className="panel">No backups yet.</p>
+        <p className="panel">No registered world snapshots in this vault. <a href="#recovery" className="link">Check operator recovery records.</a></p>
       ) : (
         items.map((b) => {
           const job = jobFor(b.name);

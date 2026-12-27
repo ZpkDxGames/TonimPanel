@@ -178,8 +178,8 @@ export function Fleet({ all, data, pilot = null, scopeLabel, view, onViewChange 
           {data.instanceReadingsStale || data.hostData?.stale ? "Stale · last reported" : prefs.cadence === 'paused' ? 'Paused' : 'Updating'} ·{' '}
           <time>{clock(data.updatedAt)}</time>
         </span>
-        <a className="button" href="#metrics">
-          Host metrics <Icon name="arrow" size={15} />
+        <a className="button" href="#recovery">
+          Recovery centre <Icon name="arrow" size={15} />
         </a>
         {data.authoritative && <a className="button" href="#create">Create instance <Icon name="arrow" size={15}/></a>}
       </PageHeader>

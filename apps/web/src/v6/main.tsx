@@ -94,6 +94,7 @@ function Navigation({ page }: { page: string }) {
     </nav>
   );
 }
+const RecoveryCentre=lazy(()=>import('./RecoveryCentre').then(module=>({default:module.RecoveryCentre})));
 const OwnerSessions=lazy(()=>import('./WorkspaceTools').then(module=>({default:module.OwnerSessions})));
 const CreateInstance=lazy(()=>import('./WorkspaceTools').then(module=>({default:module.CreateInstance})));
 const queryClient = new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}});
@@ -135,7 +136,7 @@ function App({preview}:{preview?:DemoSource}) {
     if(demo)tick(current=>current?(typeof update==='function'?update(current):update):current);
   };
   const active =
-    page === 'server' || page === 'create' || page === 'bedrock' ? 'fleet' : destinations.some(([key]) => key === page) ? page : 'overview';
+    page === 'server' || page === 'create' || page === 'bedrock' || page==='recovery' ? 'fleet' : destinations.some(([key]) => key === page) ? page : 'overview';
   const theme = prefs.theme === 'system' ? (system ? 'light' : 'dark') : prefs.theme;
   const patch = (next: Partial<Prefs>) => set((p) => ({ ...p, ...next }));
   useLayoutEffect(() => {
@@ -252,7 +253,7 @@ function App({preview}:{preview?:DemoSource}) {
   const all = readInstances(visible);
   const independentPilot = all.some(s => s.id === 'tonimbedrock') ? null : pilot;
   const workspace = { data: visible, all, pilot, scopeLabel: inventoryScope(all.length, !!independentPilot, !!visible.instanceReadingsStale) };
-  const needsInventory = ['overview','fleet','players','metrics','server','create'].includes(page);
+  const needsInventory = ['overview','fleet','players','metrics','server','create','recovery'].includes(page);
   const loadingInventory = !demo && needsInventory && live.initialInventoryPending;
   const lastHostSample=visible.hostData?.rows.at(-1);
   const inventoryFailure = !demo && needsInventory ? live.initialInventoryError : null;
@@ -307,6 +308,8 @@ function App({preview}:{preview?:DemoSource}) {
                       <Detail key={id} {...workspace} id={id} tab={tab} />
                     ) : page === 'fleet' ? (
                       <Fleet {...workspace} view={fleetView} onViewChange={setFleetView}/>
+                    ) : page==='recovery' ? (
+                     <Suspense fallback={<section className="panel"><SkeletonRows label="Loading recovery centre."/></section>}><RecoveryCentre {...workspace}/></Suspense>
                     ) : page === 'players' ? (
                       <Players instances={live.live.instances} enabled={!demo} ready={live.writeReady} connecting={live.phase==='connecting'||live.phase==='checking'} privatePilot={!!independentPilot} view={playersView} change={setPlayersView} requestedPlayer={requestedPlayer} requestHandled={()=>setRequestedPlayer(undefined)}/>
                     ) : page === 'metrics' ? (

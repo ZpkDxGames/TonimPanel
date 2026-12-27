@@ -100,6 +100,40 @@ func TestFilePolicy(t *testing.T) {
 	if e = writer.Close(); e != nil {
 		t.Fatal(e)
 	}
+	// Recovery evidence routes are read-only and never create archive directories.
+	var recovery files.RecoveryCatalog
+	if e = json.Unmarshal([]byte(check("GET", "recovery", "", 200)), &recovery); e != nil || !recovery.Complete || len(recovery.Items) != 0 {
+		t.Fatal("empty registered scope", e, recovery)
+	}
+	var maint files.MaintenanceInventory
+	if e = json.Unmarshal([]byte(check("GET", "maintenance", "", 200)), &maint); e != nil || maint.InstanceID != "demo" || maint.Basis != "apparent-file-bytes" {
+		t.Fatal("maintenance evidence", e)
+	}
+	entries, readErr := os.ReadDir(root)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	for _, ent := range entries {
+		if strings.HasPrefix(ent.Name(), ".backups-") {
+			t.Fatal("read created backup vault")
+		}
+	}
+	check("GET", "recovery?path=../../etc", "", 400)
+	check("GET", "maintenance?path=/", "", 400)
+	check("POST", "maintenance", "{}", 405)
+	reqExternal := httptest.NewRequest("GET", "/api/recovery/catalogue", nil)
+	reqExternal.Header.Set("Sec-Fetch-Site", "same-origin")
+	reqExternal.AddCookie(&http.Cookie{Name: "mcpanel_session", Value: "local-only"})
+	ew := httptest.NewRecorder()
+	p.ServeHTTP(ew, reqExternal)
+	if ew.Code != 200 || !strings.Contains(ew.Body.String(), `"enabled":false`) {
+		t.Fatal("default disabled catalogue", ew.Code)
+	}
+	anonymous := httptest.NewRecorder()
+	p.ServeHTTP(anonymous, httptest.NewRequest("GET", "/api/recovery/catalogue", nil))
+	if anonymous.Code != 401 {
+		t.Fatal("anonymous catalogue", anonymous.Code)
+	}
 	base := filepath.Join(root, "demo")
 	if e = os.MkdirAll(filepath.Join(base, "plugins"), 0700); e != nil {
 		t.Fatal(e)

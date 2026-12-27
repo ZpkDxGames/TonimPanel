@@ -5,7 +5,7 @@ describe('single v6 dashboard entry',()=>{
   ['/overview','','#overview'],['/login','','#overview'],['/activity','','#activity'],
   ['/','#bedrock','#bedrock'],['/','#bedrock/console','#bedrock/console'],['/','#bedrock/files','#overview'],
   ['/players','','#players'],['/','#players','#players'],['/instances/lobby/players','','#server/lobby/players'],['/chat','','#chat'],['/','#chat','#chat'],
-  ['/preferences','','#preferences'],['/health','','#metrics'],['/history/','','#metrics'],
+  ['/recovery','','#recovery'],['/','#recovery','#recovery'],['/preferences','','#preferences'],['/health','','#metrics'],['/history/','','#metrics'],
   ['/instances','','#fleet'],['/instances/new','','#create'],['/','#activity','#activity'],['/','#health','#metrics'],['/','#history','#history'],['/instances/survival','','#server/survival'],
   ['/instances/creative-world/settings','','#server/creative-world/settings'],
   ['/instances/lobby/gamerules','','#server/lobby/gamerules'],['/instances/lobby/files','','#server/lobby/files'],

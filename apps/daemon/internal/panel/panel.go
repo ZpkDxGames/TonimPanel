@@ -42,6 +42,10 @@ type Panel struct {
 	Storage                 *instances.StorageSampler
 	PluginAdvisor           *pluginadvisor.Advisor
 	pluginScan              sync.Mutex
+	RecoveryManifest        string
+	ManagedInstanceRoot     string
+	recoveryRead            sync.Mutex
+	recoveryRegistered      sync.Mutex
 	JavaPath                string
 	Console                 ConsoleSource
 	Hub                     telemetry.Hub
@@ -285,6 +289,8 @@ func (p *Panel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case path == "/api/recovery/catalogue":
+		p.recoveryExternal(w, r)
 	case path == "/api/drive/status" && r.Method == http.MethodGet:
 		p.driveStatus(w, r)
 	case path == "/api/drive/connect" && r.Method == http.MethodPost:

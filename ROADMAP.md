@@ -194,3 +194,7 @@ Overview detects sustained, observed pressure; Metrics accesses five existing ar
 ## V10.2 — plugin lifecycle (private candidate)
 
 Bounded local inventory, explicit startup evidence, peer comparison and read-only reviewed metadata advisor are implemented. Staged update/rollback execution remains a future separately reviewed workflow. [Review and release gates](docs/V10.2-REVIEW.md). No publication or deployment.
+
+## V10.3 — Recovery and maintenance centre (private candidate)
+
+Registered world catalogue, external manifest evidence, recorded Drive state, bounded maintenance inventory and retention preview implemented. Automatic scheduling, cleanup, restore, external import and real upload remain separate future workflows. [Verification and rollout gates](docs/V10.3-REVIEW.md). No publication/deployment.

@@ -395,3 +395,7 @@ Keep browser-session incidents, persistent daemon measurements and immutable aud
 ## V10.2 candidate: local artifacts and remote metadata are different evidence
 
 Preserve jailed plugin file state, bounded exact descriptor/digest observations, and startup generations independently. No filename-based enabled=healthy inference and no guessed provider identity. A default-disabled read-only advisor binds reviewed artifact digests, exact configured target/platform, project/release IDs and release channel; pinned custom ports never query providers. Separate the existing stopped launcher action from plugin upload. See [review](docs/V10.2-REVIEW.md) and [provider policy](docs/PLUGIN-PROVIDER-MAPPING.md).
+
+## V10.3 candidate: scoped recovery evidence, not inferred restorability
+
+Preserve registered world vault and Drive flows. Separate registered world snapshots, explicit operator-attested cold/rollback metadata, historical offsite transfer evidence and bounded managed disk observations. Operator manifest is stat-only and manual-review-only; mounts are refused. Maintenance shares the filesystem worker and strict registration predicate. UTC preview is never a deletion plan. [Review and gates](docs/V10.3-REVIEW.md).

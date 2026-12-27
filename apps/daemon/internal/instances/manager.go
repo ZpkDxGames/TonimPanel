@@ -65,6 +65,7 @@ type entry struct {
 	recent                  []time.Time
 }
 type Manager struct {
+	diskScan          sync.Mutex
 	stagingBedrock    bool
 	footprintRevision uint64
 	mu                sync.Mutex

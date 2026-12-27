@@ -93,7 +93,7 @@ func (j *PathJail) PluginInventory(folder string) (PluginInventory, error) {
 			if entry.IsDir() || !strings.HasSuffix(strings.TrimSuffix(name, ".disabled"), ".jar") || (prefix == "" && name != "server.jar") {
 				continue
 			}
-			if !j.safe(name) || !validMetadata(name, 255) || j.protectedPluginMetadata(name) {
+			if !j.safe(name) || !validMetadata(name, 255) || j.protectedMetadata(name) {
 				out.Complete = false
 				out.Reason = "Some artifact filenames could not be inspected safely"
 				continue
@@ -199,10 +199,10 @@ func validMetadata(s string, limit int) bool {
 	return true
 }
 
-// Check both raw and decoded descriptor strings: YAML/JSON/TOML escapes may
+// Check both raw and decoded metadata strings: YAML/JSON/TOML escapes may
 // conceal a protected value until parsing. The keystore passphrase uses the
 // same derivation as instance provisioning; no value is returned to the UI.
-func (j *PathJail) protectedPluginMetadata(s string) bool {
+func (j *PathJail) protectedMetadata(s string) bool {
 	if strings.Contains(strings.ToLower(s), "mcp6_") {
 		return true
 	}
@@ -510,7 +510,7 @@ func (j *PathJail) inspectPlugin(full string, a *PluginArtifact, budget *int64) 
 				fail("Unreadable or oversized loader descriptor")
 				return
 			}
-			if j.protectedPluginMetadata(string(b)) {
+			if j.protectedMetadata(string(b)) {
 				fail("Protected metadata omitted")
 				return
 			}
@@ -525,12 +525,12 @@ func (j *PathJail) inspectPlugin(full string, a *PluginArtifact, budget *int64) 
 			case "neoforge":
 				name, version, ok = parseNeoMetadata(b, deps)
 			}
-			if j.protectedPluginMetadata(name) || j.protectedPluginMetadata(version) {
+			if j.protectedMetadata(name) || j.protectedMetadata(version) {
 				fail("Protected metadata omitted")
 				return
 			}
 			for dep := range deps {
-				if j.protectedPluginMetadata(dep) {
+				if j.protectedMetadata(dep) {
 					fail("Protected metadata omitted")
 					return
 				}
@@ -586,7 +586,7 @@ func (j *PathJail) inspectPlugin(full string, a *PluginArtifact, budget *int64) 
 }
 
 func (j *PathJail) InspectPluginArtifact(folder, filename string) (PluginArtifact, error) {
-	if j.bedrock || (folder != "plugins" && folder != "mods") || !j.safe(filename) || !validMetadata(filename, 255) || j.protectedPluginMetadata(filename) || path.Base(filename) != filename || !strings.HasSuffix(strings.TrimSuffix(filename, ".disabled"), ".jar") || filename == "server.jar" || filename == "server.jar.disabled" {
+	if j.bedrock || (folder != "plugins" && folder != "mods") || !j.safe(filename) || !validMetadata(filename, 255) || j.protectedMetadata(filename) || path.Base(filename) != filename || !strings.HasSuffix(strings.TrimSuffix(filename, ".disabled"), ".jar") || filename == "server.jar" || filename == "server.jar.disabled" {
 		return PluginArtifact{}, Denied
 	}
 	a := PluginArtifact{Filename: filename, Format: "unknown", DiskState: "installed", Provenance: "local-unverified", MetadataStatus: "unknown", Dependencies: []PluginDependency{}}
