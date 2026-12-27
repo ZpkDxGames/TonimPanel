@@ -34,6 +34,7 @@ import { Tools } from './Tools';
 import { Overview } from './Overview';
 import { emptyAtlasView, parseAtlasRouting, type AtlasViewState } from './atlas-topology';
 import {FileStudioSession} from './FileStudioSession';
+import {InstanceWorkspaceSession} from './InstanceWorkspaceSession';
 import { Fleet, Detail, type FleetViewState } from './Fleet';
 import { PilotDetail } from './Pilot';
 import { Metrics } from './Metrics';
@@ -56,6 +57,9 @@ import './styles/studio.css';
 import './styles/atlas-foundation.css';
 import './styles/atlas-topology.css';
 import './styles/atlas-overview.css';
+import './styles/atlas-fleet.css';
+import './styles/atlas-instance.css';
+import './styles/atlas-instance-tools.css';
 
 function Navigation({ page }: { page: string }) {
   const index = destinations.findIndex(([id]) => page === id);
@@ -287,7 +291,7 @@ function App({preview}:{preview?:DemoSource}) {
       <ToastProvider>
         <PromptProvider>
           <ContextMenu patch={patch}>
-            <Operations data={data} update={setDemo} live={demo?undefined:live} onLocalOption={(id,patch)=>setLocalOptions(saveInstanceOptions(id,patch))}><FileStudioSession>
+            <Operations data={data} update={setDemo} live={demo?undefined:live} onLocalOption={(id,patch)=>setLocalOptions(saveInstanceOptions(id,patch))}><FileStudioSession><InstanceWorkspaceSession>
               <button type="button"
                 className="skip"
                 onClick={(e) => {
@@ -355,7 +359,7 @@ function App({preview}:{preview?:DemoSource}) {
               </div>
               <SurfaceDepth />
               <Tooltip />
-            </FileStudioSession></Operations>
+            </InstanceWorkspaceSession></FileStudioSession></Operations>
           </ContextMenu>
         </PromptProvider>
       </ToastProvider>

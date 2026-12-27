@@ -1,4 +1,12 @@
-import { useId, useMemo, useState, type CSSProperties } from "react";
+import {
+	useId,
+	useMemo,
+	useState,
+	type CSSProperties,
+	type ReactNode,
+	type MouseEventHandler,
+	type KeyboardEventHandler,
+} from "react";
 import {
 	buildAtlasTopology,
 	atlasRole,
@@ -289,14 +297,26 @@ function AtlasMap({
 		</div>
 	);
 }
-function ListNode({
+export function AtlasInstanceListRow({
 	s,
 	selectedId,
 	onSelect,
-}: { s: SampledInstance } & NodeProps) {
+	fleet,
+}: {
+	s: SampledInstance;
+	fleet?: {
+		showDisk: boolean;
+		handlers: {
+			onContextMenu: MouseEventHandler<HTMLElement>;
+			onKeyDown: KeyboardEventHandler<HTMLElement>;
+		};
+		actions: ReactNode;
+	};
+} & NodeProps) {
 	const [label, value] = performance(s);
 	return (
 		<li
+			{...fleet?.handlers}
 			className="atlas-list-row"
 			data-selected={selectedId === s.id}
 			data-instance={s.id}
@@ -328,9 +348,28 @@ function ListNode({
 					<dt>RAM · RSS</dt>
 					<dd>{number(s, s.memory, 1, " GiB")}</dd>
 				</div>
+				{fleet?.showDisk && (
+					<div>
+						<dt>Disk used</dt>
+						<dd>{number(s, s.disk, 2, " GiB")}</dd>
+					</div>
+				)}
 			</dl>
-			<ViewInstance s={s} />
+			{fleet?.actions ?? <ViewInstance s={s} />}
 		</li>
+	);
+}
+export function AtlasInstanceList({
+	children,
+	label,
+}: {
+	children: ReactNode;
+	label?: string;
+}) {
+	return (
+		<ul className="atlas-instance-list" aria-label={label}>
+			{children}
+		</ul>
 	);
 }
 function AtlasList({
@@ -370,11 +409,11 @@ function AtlasList({
 						key={g.key}
 					>
 						<h3>{g.title}</h3>
-						<ul>
+						<AtlasInstanceList>
 							{g.items.map((s) => (
-								<ListNode s={s} {...props} key={s.id} />
+								<AtlasInstanceListRow s={s} {...props} key={s.id} />
 							))}
-						</ul>
+						</AtlasInstanceList>
 					</section>
 				))}
 			{groups.every((g) => !g.items.length) && (

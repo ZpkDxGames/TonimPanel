@@ -2,6 +2,7 @@ import { instanceAdminTabs } from './routing';
 import {PluginManager} from "./PluginManager";
 import type {Artifact} from "./plugin-review";
 import { SkeletonRows } from './Skeleton';
+import { Icon } from './Icon';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -68,7 +69,7 @@ function LoadState({ loading, error, retry, label }: { loading: boolean; error: 
   );
 }
 function AdminSection({ title, detail, children }: { title: string; detail: string; children?: ReactNode }) {
-  return <section className="panel v6-admin"><header><h2>{title}</h2><p>{detail}</p></header>{children}</section>;
+  return <section className="panel v6-admin"><header><span className="studio-kicker"><Icon name="settings" size={13}/> Instance controls</span><h2>{title}</h2><p>{detail}</p></header>{children}</section>;
 }
 
 const booleans = ['allow-list','allow-cheats','online-mode', 'pvp', 'white-list', 'allow-flight'];
@@ -122,6 +123,7 @@ function Settings(props: AdminProps) {
   return <AdminSection title="Server settings" detail="Edit supported server.properties fields. The daemon protects locked settings.">
     {job.status}
     {q.isError || !data ? <LoadState loading={q.isPending} error={q.error} retry={() => { void q.refetch(); }} label="settings" /> : <>
+      <aside className="admin-guardrail" aria-label="Configuration safeguards">
       {data.restart_required && <p className="warn">Restart required to apply these settings to the running process.</p>}
       {props.bedrock ? <p>Bedrock Edition · The server requires Xbox authentication. World and UDP bindings are managed by TonimPanel.</p> : data.eula ? <p>EULA accepted.</p> : <div className="actions">
         <label><input type="checkbox" checked={accepted} onChange={(e) => accept(e.target.checked)} /> I accept the <a className="link" href="https://www.minecraft.net/eula" target="_blank" rel="noreferrer">Minecraft EULA</a></label>
@@ -132,10 +134,12 @@ function Settings(props: AdminProps) {
           }, 'EULA acceptance saved.');
         }}>Accept EULA</button>
       </div>}
-      {data.locked.length > 0 && <p>Locked: {data.locked.join(', ')}</p>}
+      {data.locked.length > 0 && <p className="admin-locked">Locked: <code>{data.locked.join(', ')}</code></p>}
+      </aside>
       <form className="v6-admin-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         {(props.bedrock?bdsPropertyGroups:propertyGroups).map(([title, ...keys]) => <fieldset className="v6-admin-grid" key={title} disabled={job.busy || !writeReady}>
           <legend>{title}</legend>
+          {!keys.some(key => key in stored) && <small className="admin-group-empty">No supported fields reported in this group.</small>}
           {keys.filter((key) => key in stored).map((key) => {
             const choices = props.bedrock && key==='gamemode' ? ['survival','creative','adventure'] : propertyChoices(key);
             const value = edits[key] ?? stored[key] ?? '';
@@ -143,7 +147,7 @@ function Settings(props: AdminProps) {
               if (draftRevision === null && data) setDraftRevision(data.revision);
               edit((current) => ({ ...current, [key]: next }));
             }
-            return <label key={key} htmlFor={`setting-${key}`}>{key}
+            return <label key={key} data-setting-key={key} htmlFor={`setting-${key}`}>{key}
               {choices ? <Picker id={`setting-${key}`} label={key} fullWidth value={value} disabled={data.locked.includes(key)}
                 change={change} items={[...(!choices.includes(value) ? [[value, value || 'Not configured']] : []), ...choices.map((choice) => [choice, choice])]} /> : key === 'motd' || key==='server-name' ? <input id={`setting-${key}`} maxLength={props.bedrock?100:256} value={value} disabled={data.locked.includes(key)} onChange={(event) => {
                 const next = event.target.value;

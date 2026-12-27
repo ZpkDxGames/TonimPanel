@@ -10,7 +10,8 @@ const fx=k=>JSON.parse(fs.readFileSync(path.join(root,'contracts/fixtures',k+'.j
 const iso=ms=>new Date(ms).toISOString(),stamp=()=>iso(Date.now());
 const sizes=[[1440,900],[1920,1080],[1024,768],[390,844]];
 const evidence=process.env.QA_ARTIFACTS;if(evidence)fs.mkdirSync(evidence,{recursive:true});
-const atlasFixture=process.env.QA_ATLAS_ONLY==='1';
+const phase2Fixture=process.env.QA_ATLAS_PHASE2==='1';
+const atlasFixture=process.env.QA_ATLAS_ONLY==='1'||phase2Fixture;
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.woff2':'font/woff2','.svg':'image/svg+xml'};
 const srv=http.createServer((req,res)=>{try{
  const u=new URL(req.url,'http://localhost'),asset=path.resolve(dist,'.'+(u.pathname==='/'?'/index.html':u.pathname));
@@ -55,6 +56,7 @@ const requests=[],writes=[],foreign=[],errors=[],consoleErrors=[],unhandled=[],r
 let routeName='startup',signedIn=true,authCycle=false,ownerEpoch=1,largeDirectory=false;const authEvents=[];
 // Atlas-only synthetic conditions; normal V10.5 all-route mode unchanged.
 let atlasDelay=0,atlasHold=false,atlasEmpty=false,atlasError=false,atlasDeniedCount=0;
+let commandAllowed=false,phase2Pilot=false,phase2Conflict=false;const fixtureCommands=[];
 (async()=>{
  await new Promise(ok=>srv.listen(0,'127.0.0.1',ok));const origin='http://127.0.0.1:'+srv.address().port;
  const browser=await chromium.launch({headless:true,executablePath:process.env.QA_CHROMIUM||undefined,args:['--disable-background-networking','--disable-features=Translate']});
@@ -68,6 +70,7 @@ let atlasDelay=0,atlasHold=false,atlasEmpty=false,atlasError=false,atlasDeniedCo
   requests.push({route:routeName,method:req.method(),path:u.pathname,query:u.search,t:Date.now()});
   if(req.method()==='POST'&&u.pathname==='/api/auth/logout'&&authCycle){signedIn=false;authEvents.push('logout');return route.fulfill({json:null});}
   if(req.method()==='POST'&&u.pathname==='/api/auth/login'&&authCycle){assert.deepEqual(req.postDataJSON(),fx('api_auth_login_request'));signedIn=true;ownerEpoch++;authEvents.push('login');return route.fulfill({json:fx('api_auth_me')});}
+  if(phase2Fixture&&commandAllowed&&req.method()==='POST'&&u.pathname==='/api/instances/towny/command'){const body=req.postDataJSON();assert.deepEqual(body,{command:'list'});fixtureCommands.push({path:u.pathname,body});return route.fulfill({json:null});}
   if(req.method()!=='GET'&&u.pathname!=='/api/auth/activity'){writes.push(u.pathname);return route.abort()}
   let data=null;
   const id=u.pathname.match(/^\/api\/instances\/([^/]+)\//)?.[1],suffix=id?u.pathname.slice(('/api/instances/'+id).length):'';
@@ -77,7 +80,7 @@ let atlasDelay=0,atlasHold=false,atlasEmpty=false,atlasError=false,atlasDeniedCo
   else if(u.pathname==='/api/auth/options')data={google:false,local:true,local_email:false,google_link:false};
   else if(u.pathname==='/api/instance-profiles')data=fx('api_instance_profiles');
   else if(u.pathname==='/api/auth/avatar'||u.pathname.startsWith('/api/chat/avatar/'))return route.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aKygAAAAASUVORK5CYII=','base64')});
-  else if(u.pathname==='/api/instances'){if(atlasDelay)await new Promise(resolve=>setTimeout(resolve,atlasDelay));if(atlasError){atlasDeniedCount++;return route.fulfill({status:503,body:'{}',contentType:'application/json'});}data={instances:atlasEmpty?[]:instances()};}
+  else if(u.pathname==='/api/instances'){if(atlasDelay)await new Promise(resolve=>setTimeout(resolve,atlasDelay));if(atlasError){atlasDeniedCount++;return route.fulfill({status:503,body:'{}',contentType:'application/json'});}data={instances:atlasEmpty?[]:phase2Pilot&&!phase2Conflict?instances().filter(s=>s.id!=='tonimbedrock'):instances()};}
   else if(u.pathname==='/api/vps/instances/runtime'){const f=fx('api_instance_runtime');data={instances:profile.map(([id,,kind])=>kind==='velocity'?{...f.instances[0],instance_id:id,proxy_status:{...f.instances[0].proxy_status,sampled_at:stamp(),...(atlasFixture?{online:3}:{})}}:kind==='bds'?{...f.instances[2],instance_id:id,bedrock_status:atlasFixture?null:{...f.instances[2].bedrock_status,sampled_at:stamp()}}:{...f.instances[1],instance_id:id,java_version:'25.0.1'})}}
   else if(u.pathname==='/api/vps/instances/storage')data={instances:profile.map(([instance_id,,kind])=>({instance_id,sampled_at:stamp(),size_bytes:6*2**30,filesystem_available_bytes:120*2**30,worlds:kind==='velocity'?[]:[{name:'world',size_bytes:2*2**30}]}))};
   else if(u.pathname==='/api/vps/instances/cpu-footprint')data={sampled_at:stamp(),window_seconds:8,host_percent:24.6,instances:profile.map(([instance_id],i)=>({instance_id,cpu_percent:i+1})),untracked_percent:9.6,complete:true};
@@ -90,7 +93,7 @@ let atlasDelay=0,atlasHold=false,atlasEmpty=false,atlasError=false,atlasDeniedCo
   else if(u.pathname==='/api/audit'){const a=fx('api_audit_event');data={more:false,items:[{...a,timestamp:iso(Date.now()-120000),instance_id:'towny'}]}}
   else if(u.pathname==='/api/access/capabilities')data={whitelist_instance_id:null,permissions_instance_id:null};
   else if(u.pathname==='/api/chat')data={available:true,can_send:true,can_announce:true,targets:profile.filter(x=>x[2]==='paper').map(([id,name])=>({id,name,connected:true})),messages:[]};
-  else if(u.pathname==='/api/bedrock/status')data=null;
+  else if(u.pathname==='/api/bedrock/status')data=phase2Pilot?{...fx('api_bedrock_pilot'),observed_at:stamp()}:null;
   else if(u.pathname==='/api/bedrock/telemetry')data={...fx('api_bedrock_telemetry'),sampled_at:stamp()};
   else if(u.pathname==='/api/bedrock/console')data=fx('api_bedrock_console');
   else if(u.pathname==='/api/drive/status')data={available:false,connected:false,folder:'',message:'Drive integration disabled in fixture.'};
@@ -133,6 +136,77 @@ let atlasDelay=0,atlasHold=false,atlasEmpty=false,atlasError=false,atlasDeniedCo
  const count=(prefix)=>requests.filter(r=>prefix==='/api/chat'?r.path===prefix:r.path.startsWith(prefix)).length;
  try{
 
+
+ if(process.env.QA_ATLAS_PHASE2==='1'){
+  const checks=[],note=(label,proof)=>{checks.push({label,proof});console.log('PASS '+label)};
+  const fleet=page.getByRole('region',{name:'Fleet instances',exact:true});
+  const inspector=page.getByRole('complementary',{name:'Instance inspector',exact:true});
+  const list=()=>fleet.getByRole('list',{name:'Managed instance comparison',exact:true});
+  const filter=async(value)=>{await fleet.getByRole('radio',{name:value,exact:true}).click();};
+  const select=async(name)=>{await fleet.getByRole('button',{name:'Select '+name,exact:true}).click();await inspector.waitFor();};
+  const selected=async(id)=>assert.equal(await inspector.getAttribute('data-atlas-selected'),id);
+  const details=async(label)=>{await inspector.getByRole('radio',{name:label,exact:true}).click();};
+  const nav=()=>page.getByRole('navigation',{name:'Instance sections',exact:true});
+  const consoleInput=()=>page.getByRole('textbox',{name:'Console command',exact:true});
+  await page.setViewportSize({width:1440,height:900});await go('#fleet','Fleet');await fleet.waitFor();await list().waitFor();
+  assert.equal(await list().locator('[data-instance]').count(),5);
+  await select('Towny');await selected('towny');const region=inspector.getByRole('region',{name:'Instance inspection content',exact:true});await region.waitFor();assert.equal(await region.getAttribute('tabindex'),'0');const footerFit=await inspector.locator('footer').evaluate(e=>({bottom:e.getBoundingClientRect().bottom,height:window.innerHeight}));assert.ok(footerFit.bottom<=footerFit.height+1,'Inspector action rail must fit desktop viewport: '+JSON.stringify(footerFit));await region.focus();assert.ok(await region.evaluate(e=>e===document.activeElement));await region.evaluate(e=>e.blur());await shot('fleet-1440-summary');note('Desktop inspector keeps action footer in viewport and evidence keyboard-focusable',footerFit);
+  await details('Resources');await inspector.getByRole('region',{name:'CPU · host capacity trend'}).waitFor();await inspector.getByRole('region',{name:'Resident RAM trend'}).waitFor();await inspector.getByRole('region',{name:'Instance disk footprint'}).waitFor();await shot('fleet-resources');
+  await details('Events');await inspector.getByRole('heading',{name:'Recent events',exact:true}).waitFor();await shot('fleet-events');
+  await details('Summary');await filter('Healthy');assert.equal(await list().locator('[data-instance="tonimbedrock"]').count(),0);await filter('Attention');await list().locator('[data-instance="tonimbedrock"]').waitFor();assert.equal(await list().locator('[data-instance="towny"]').count(),0);await filter('All');await select('Towny');await selected('towny');
+  note('Fleet compact list, exact selection, filter, actual resource and recent evidence',5);
+  const trigger=fleet.getByRole('button',{name:'Actions for Towny',exact:true});await trigger.click();
+  const menu=page.getByRole('menu');await menu.waitFor();await menu.getByRole('menuitem',{name:/Open console/i}).waitFor();await menu.getByRole('menuitem',{name:/Restart instance/i}).waitFor();await menu.getByRole('menuitem',{name:/Change icon/i}).waitFor();await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
+  const rowSelect=fleet.getByRole('button',{name:'Select Towny',exact:true});await rowSelect.focus();await page.keyboard.press('Shift+F10');await menu.waitFor();await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});await rowSelect.click({button:'right'});await menu.waitFor();await shot('fleet-context');await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
+  const restart=inspector.getByRole('button',{name:'Restart',exact:true});await restart.click();const confirmation=page.getByRole('dialog',{name:'Restart Towny?',exact:true});await confirmation.waitFor();await shot('fleet-restart-confirm');await page.keyboard.press('Escape');await confirmation.waitFor({state:'hidden'});assert.deepEqual(writes,[]);
+  note('Same existing menu by click, keyboard, right click, and restart cancellation','No power requests sent');
+  for(const [w,h]of sizes){await page.setViewportSize({width:w,height:h});await go('#fleet','Fleet');await fleet.waitFor();await fit(w,h,'phase2-fleet');await shot('fleet-dark-'+w);}
+  await page.setViewportSize({width:390,height:844});await go('#fleet','Fleet');await select('Towny');await selected('towny');assert.equal(await inspector.count(),1);await fit(390,844,'fleet-mobile-detail');await shot('fleet-mobile-inspector');await page.getByRole('button',{name:'Back to instances',exact:true}).click();await fleet.waitFor();await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Select Towny');await fit(390,844,'fleet-mobile-back');note('Mobile single inspector mount, Back and exact focus return','Towny');
+  await page.setViewportSize({width:1440,height:900});await go('#fleet','Fleet');await fleet.waitFor();await select('Towny');
+  routeName='#server/towny/console';await fleet.getByRole('link',{name:'Towny console',exact:true}).click();await nav().waitFor();await consoleInput().waitFor();
+  await page.getByText('Synthetic console ready',{exact:false}).first().waitFor();await consoleInput().fill('say synthetic draft for towny');
+  routeName='#server/towny/files';await nav().getByRole('link',{name:'Files',exact:true}).click();await page.getByRole('heading',{name:'File Studio',exact:true}).waitFor();await page.waitForTimeout(550);await shot('instance-files');
+  assert.ok(wsEvents.some(e=>e.route==='#server/towny/files'&&e.type==='unsubscribe'&&e.id==='towny'));
+  assert.equal(wsEvents.filter(e=>e.route==='#server/towny/files'&&e.type==='subscribe').length,0);
+  assert.equal(requests.filter(r=>r.route==='#server/towny/files'&&r.path.endsWith('/backups')).length,0);
+  await go('#server/smp/console','SMP','Console');await consoleInput().waitFor();assert.equal(await consoleInput().inputValue(),'');await consoleInput().fill('distinct SMP unsent draft');
+  await go('#server/towny/console','Towny','Console');assert.equal(await consoleInput().inputValue(),'say synthetic draft for towny');
+  await go('#server/towny','Towny','Runtime');assert.equal(await consoleInput().inputValue(),'say synthetic draft for towny');await shot('instance-overview');
+  await go('#server/smp/console','SMP','Console');assert.equal(await consoleInput().inputValue(),'distinct SMP unsent draft');
+  await go('#server/towny/console','Towny','Console');assert.equal(await fixtureCommands.length,0);const commandFit=await page.locator('.atlas-full-console .presets').evaluate(e=>({bottom:e.getBoundingClientRect().bottom,height:window.innerHeight}));assert.ok(commandFit.bottom<=commandFit.height+1,'Desktop console command rail must fit: '+JSON.stringify(commandFit));note('Full Console keeps composer and quick commands inside desktop viewport',commandFit);await shot('instance-console');
+  commandAllowed=true;await consoleInput().fill('list');await page.getByRole('button',{name:'Run command',exact:true}).click();await page.waitForTimeout(400);commandAllowed=false;
+  assert.deepEqual(fixtureCommands,[{path:'/api/instances/towny/command',body:{command:'list'}}]);assert.equal(await consoleInput().inputValue(),'');
+  await go('#server/smp/console','SMP','Console');assert.equal(await consoleInput().inputValue(),'distinct SMP unsent draft');await go('#server/towny/console','Towny','Console');assert.equal(await consoleInput().inputValue(),'');
+  note('Console exact-ID draft isolation, mini/full continuity, no auto-send, one intercepted fixture command','Only synthetic list POST');
+  const detailQueries=()=>requests.filter(r=>r.route==='#server/towny/mods'&&(r.path.endsWith('/backups')||r.path.endsWith('/console')));
+  await go('#server/towny/mods','Towny','Plugins');await page.getByRole('button',{name:/FixturePlugin/i}).first().waitFor();await shot('instance-plugins');assert.equal(detailQueries().length,0);assert.equal(wsEvents.filter(e=>e.route==='#server/towny/mods'&&e.type==='subscribe').length,0);
+  await go('#server/towny/backups','Towny','Backup snapshots');await page.getByRole('heading',{name:'Before maintenance',exact:true}).waitFor();await shot('instance-backups');
+  await go('#server/towny/settings','Towny','Server settings');await page.getByText(/Locked: server-port/).waitFor();await shot('instance-settings');await go('#server/towny/events','Towny','Events');await shot('instance-events');
+  note('Scoped instance sections preserve console/backup consumer boundaries and locked configuration','Files/Plugins no console/backups reads');
+  await go('#server/towny/console','Towny','Console');await consoleInput().fill('unsent draft while stale');atlasHold=true;
+  await page.getByText(/Live connection interrupted|Showing only the last reported readings/i).first().waitFor({timeout:15000});assert.equal(await consoleInput().isDisabled(),true);assert.equal(await consoleInput().inputValue(),'unsent draft while stale');assert.equal(await page.locator('.atlas-instance-header').getByRole('button',{name:'Restart',exact:true}).isDisabled(),true);await shot('instance-stale');
+  atlasHold=false;await page.waitForFunction(()=>!document.querySelector('input[aria-label="Console command"]')?.disabled,{},{timeout:15000});
+  note('Stale evidence locks power and console while preserving unsent draft','No new mutation');
+  // Confirm old editor/store and new console draft reset to a fresh authenticated workspace.
+  await go('#overview','Overview');authCycle=true;routeName='auth-logout';const profileButton=page.getByRole('button',{name:/Profile and settings,/});await profileButton.click();await page.getByRole('dialog',{name:'Profile'}).getByRole('button',{name:'Sign out',exact:true}).click();await page.getByRole('heading',{name:'Sign in to TonimPanel',exact:true}).waitFor();
+  routeName='auth-login';const login=fx('api_auth_login_request');await page.locator('input[name=username]').fill(login.username);await page.locator('input[name=password]').fill(login.password);await page.locator('input[name=totp]').fill(login.totp);await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.getByRole('heading',{name:'Overview',exact:true}).waitFor();
+  await go('#server/towny/console','Towny','Console');assert.equal(await consoleInput().inputValue(),'');await go('#server/smp/console','SMP','Console');assert.equal(await consoleInput().inputValue(),'');assert.deepEqual(authEvents,['logout','login']);
+  note('Sign out/new authenticated workspace clears both unsent instance drafts',authEvents);
+  // Test native managed Bedrock and proxy supported tabs, then private independent worker, using fresh local fixture.
+  await go('#server/tonimbedrock','TonimBedrock','Runtime');assert.equal(await nav().getByRole('link',{name:'Plugins',exact:true}).count(),0);assert.equal(await nav().getByRole('link',{name:'Gamerules',exact:true}).count(),0);await shot('instance-managed-bedrock');
+  await go('#server/velocity','Velocity','Runtime');assert.equal(await nav().getByRole('link',{name:'Settings',exact:true}).count(),0);assert.equal(await nav().getByRole('link',{name:'Gamerules',exact:true}).count(),0);await shot('instance-proxy');
+  phase2Pilot=true;phase2Conflict=false;await go('#fleet','Fleet');await page.reload();await fleet.waitFor();const pilot=page.getByRole('region',{name:'Independent Bedrock pilot',exact:true});await pilot.waitFor();assert.equal(await list().locator('[data-instance="tonimbedrock"]').count(),0);
+  await pilot.getByRole('button',{name:'Inspect TonimBedrock pilot',exact:true}).click();await page.getByRole('region',{name:'Bedrock pilot details',exact:true}).waitFor();await shot('fleet-private-pilot');
+  await pilot.getByRole('link',{name:'Inspect TonimBedrock',exact:true}).click();await page.getByRole('heading',{name:'TonimBedrock',exact:true,level:1}).waitFor();assert.deepEqual(await nav().getByRole('link').allTextContents(),['Overview','Console']);
+  const workspace=page.locator('.atlas-instance-workspace');assert.equal(await workspace.getByRole('button',{name:/^(Start|Stop|Restart)$/}).count(),0);await shot('instance-private-pilot');
+  await nav().getByRole('link',{name:'Console',exact:true}).click();await workspace.getByText('Recent lifecycle output only.',{exact:false}).waitFor();assert.equal(await workspace.getByRole('button',{name:'List players',exact:true}).isDisabled(),true);await shot('instance-private-pilot-console');
+  phase2Conflict=true;await go('#fleet','Fleet');await page.reload();await fleet.waitFor();await page.getByText(/pilot ID.*managed locally/i).waitFor();assert.equal(await pilot.count(),0);assert.equal(await list().locator('[data-instance="tonimbedrock"]').count(),1);
+  note('Managed Java/proxy/Bedrock route capabilities and private pilot read-only separation/conflict','No unsupported power, config, or worker writes');
+  assert.deepEqual(writes,[]);assert.deepEqual(foreign,[]);assert.deepEqual(errors,[]);assert.deepEqual(unhandled,[]);assert.deepEqual(consoleErrors,[]);assert.deepEqual(await page.evaluate(()=>window.__qaCSP),[]);
+  if(evidence)fs.writeFileSync(path.join(evidence,'atlas-phase2-report.json'),JSON.stringify({checks,results,requests,wsEvents,fixtureCommands,authEvents,writes,foreign,errors,unhandled,consoleErrors},null,2));
+  console.log('PASS '+checks.length+' Atlas Phase2 focused workflow checks, '+results.length+' responsive fits, exactly one intercepted synthetic console list command, no unexpected writes/requests/errors.');
+  return;
+ }
  if(process.env.QA_ATLAS_ONLY==='1'){
   const report={checks:[],measurements:{},requests:[],wsEvents:[]};
   const note=(label,proof)=>{report.checks.push({label,proof});console.log('PASS '+label)};
