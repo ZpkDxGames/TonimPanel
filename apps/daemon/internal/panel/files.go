@@ -1,7 +1,9 @@
 package panel
 
 import (
+	"bytes"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -11,6 +13,7 @@ import (
 	"tonimpanel/daemon/internal/contracts"
 	"tonimpanel/daemon/internal/files"
 	"tonimpanel/daemon/internal/instances"
+	"unicode/utf8"
 )
 
 func (p *Panel) workspace(w http.ResponseWriter, r *http.Request, id, route string) {
@@ -36,6 +39,23 @@ func (p *Panel) workspace(w http.ResponseWriter, r *http.Request, id, route stri
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || len(q["path"]) > 1 || len(q["view"]) > 1 {
 		reject(w, 403)
+		return
+	}
+	studio := r.Method == "GET" && (route == "text" || route == "files") && q.Get("view") == "studio"
+	if r.Method == "GET" && (route == "text" || route == "files") {
+		for k := range q {
+			if k != "path" && k != "view" {
+				reject(w, 400)
+				return
+			}
+		}
+		if q.Has("view") && !studio {
+			reject(w, 400)
+			return
+		}
+	}
+	if r.Method == "PUT" && route == "text" && len(q) != 0 {
+		reject(w, 400)
 		return
 	}
 	v6 := route == "backups" && q.Get("view") == "v6"
@@ -133,15 +153,26 @@ func (p *Panel) workspace(w http.ResponseWriter, r *http.Request, id, route stri
 				e = j.Run(v, action, ws.Name, ws.Offline)
 			}
 		case "GET files":
-			result, e = j.List(name)
+			if studio {
+				result, e = j.ListStudio(name)
+			} else {
+				result, e = j.List(name)
+			}
 		case "GET text":
-			var content string
-			content, e = j.Text(name)
-			result = files.Text{Path: name, Content: content}
+			if studio {
+				result, e = j.ReadTextStudio(name)
+			} else {
+				var content string
+				content, e = j.Text(name)
+				result = files.Text{Path: name, Content: content}
+			}
 		case "PUT text":
-			var b files.Text
-			if e = decode(&b); e == nil {
-				e = j.Write(b.Path, b.Content)
+			raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 6*files.TextLimit+4096))
+			var b files.TextWrite
+			if err != nil || !strictTextWrite(raw) || contracts.Decode(raw, &b) != nil {
+				e = files.Invalid
+			} else {
+				e = j.WriteTextStudio(b)
 			}
 		case "DELETE text":
 			var b files.Delete
@@ -209,4 +240,34 @@ func (p *Panel) workspace(w http.ResponseWriter, r *http.Request, id, route stri
 }
 func longTransfer(r *http.Request) bool {
 	return r.Method == "POST" && (strings.HasSuffix(r.URL.Path, "/upload") || strings.HasSuffix(r.URL.Path, "/backups")) || r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/download")
+}
+
+func strictTextWrite(raw []byte) bool {
+	if !utf8.Valid(raw) {
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	t, e := d.Token()
+	if e != nil || t != json.Delim('{') {
+		return false
+	}
+	seen := map[string]bool{}
+	for d.More() {
+		k, e := d.Token()
+		name, ok := k.(string)
+		if e != nil || !ok || seen[name] || name != "path" && name != "content" && name != "expected_revision" && name != "create_if_absent" {
+			return false
+		}
+		seen[name] = true
+		var value json.RawMessage
+		if d.Decode(&value) != nil {
+			return false
+		}
+	}
+	t, e = d.Token()
+	if e != nil || t != json.Delim('}') || len(seen) != 4 {
+		return false
+	}
+	_, e = d.Token()
+	return e == io.EOF
 }

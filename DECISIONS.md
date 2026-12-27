@@ -399,3 +399,8 @@ Preserve jailed plugin file state, bounded exact descriptor/digest observations,
 ## V10.3 candidate: scoped recovery evidence, not inferred restorability
 
 Preserve registered world vault and Drive flows. Separate registered world snapshots, explicit operator-attested cold/rollback metadata, historical offsite transfer evidence and bounded managed disk observations. Operator manifest is stat-only and manual-review-only; mounts are refused. Maintenance shares the filesystem worker and strict registration predicate. UTC preview is never a deletion plan. [Review and gates](docs/V10.3-REVIEW.md).
+
+
+## V10.4 candidate: exact document revision and independent identity evidence
+
+Preserve existing authority and path jail; enforce an expected exact revision or atomic create-if-absent on the existing text PUT. Keep draft until verified readback, never retry automatically, and disclose the last-mile noncooperating SSHFS race. Separate observed UUID/server/freshness from allowlist/operator evidence; nickname collisions may permit exact read-only data but cannot unlock access writes. [Review](docs/V10.4-REVIEW.md) and [file contract](docs/FILE-STUDIO-CONTROL.md).

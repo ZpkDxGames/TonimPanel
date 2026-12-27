@@ -32,6 +32,10 @@ func TestFixtures(t *testing.T) {
 		"api_adapter_metrics":            &AdapterMetrics{},
 		"api_files_listing":              &files.Listing{},
 		"api_files_text":                 &files.Text{},
+		"api_files_studio_listing":       &files.StudioListing{},
+		"api_files_studio_text":          &files.TextStudio{},
+		"api_files_studio_write":         &files.TextWrite{},
+		"api_files_studio_create":        &files.TextWrite{},
 		"api_files_delete":               &files.Delete{},
 		"api_files_settings":             &files.Settings{},
 		"api_files_patch":                &files.Patch{},
@@ -111,6 +115,47 @@ func TestInvalidSummary(t *testing.T) {
 		}
 		if Decode(b, &ApiInstanceSummary{}) == nil {
 			t.Fatal(key)
+		}
+	}
+}
+
+func TestStudioContractShapes(t *testing.T) {
+	read := func(name string) []byte {
+		t.Helper()
+		v, err := os.ReadFile("../../../../contracts/fixtures/" + name + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	var snap files.TextStudio
+	var update, create files.TextWrite
+	if Decode(read("api_files_studio_text"), &snap) != nil || Decode(read("api_files_studio_write"), &update) != nil || Decode(read("api_files_studio_create"), &create) != nil {
+		t.Fatal("invalid golden studio fixture")
+	}
+	if update.Path != snap.Path || update.ExpectedRevision != snap.Revision || update.CreateIfAbsent || !create.CreateIfAbsent || create.ExpectedRevision != "" {
+		t.Fatal("golden preconditions are inconsistent")
+	}
+	for _, tc := range []struct {
+		raw    string
+		target interface{}
+	}{
+		{`{"path":"x.txt","content":"x"}`, &files.TextStudio{}},
+		{`{"path":"x.txt","content":"x","revision":null}`, &files.TextStudio{}},
+		{`{"path":"x.txt","content":"x","revision":"bad"}`, &files.TextStudio{}},
+		{`{"entries":[{"name":"x.txt","directory":false,"size":1,"editable":true}]}`, &files.StudioListing{}},
+		{`{"entries":[{"name":"x.txt","directory":false,"size":1,"editable":true,"modified_at":"bad"}]}`, &files.StudioListing{}},
+		{`{"path":"x.txt","content":"x"}`, &files.TextWrite{}},
+		{`{"path":"x.txt","content":"x","expected_revision":"","create_if_absent":false}`, &files.TextWrite{}},
+		{`{"path":"x.txt","content":"x","expected_revision":null,"create_if_absent":true}`, &files.TextWrite{}},
+		{`{"path":"x.txt","content":"x","expected_revision":"ABC","create_if_absent":false}`, &files.TextWrite{}},
+		{`{"path":"x.txt","content":"x","expected_revision":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","create_if_absent":true}`, &files.TextWrite{}},
+		{`{"path":"x.txt","content":"x","expected_revision":"","create_if_absent":true,"extra":0}`, &files.TextWrite{}},
+		{`{"path":"x.txt","content":"x","expected_revision":"","Create_if_absent":true}`, &files.TextWrite{}},
+		{`{"path":"x.txt","content":"x","expected_revision":"","create_if_absent":"true"}`, &files.TextWrite{}},
+	} {
+		if Decode([]byte(tc.raw), tc.target) == nil {
+			t.Fatalf("invalid studio payload accepted: %s", tc.raw)
 		}
 	}
 }

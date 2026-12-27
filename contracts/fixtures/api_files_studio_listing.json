@@ -1,0 +1,18 @@
+{
+  "entries": [
+    {
+      "name": "configs",
+      "directory": true,
+      "size": 4096,
+      "editable": false,
+      "modified_at": "2026-12-12T16:15:44Z"
+    },
+    {
+      "name": "example.txt",
+      "directory": false,
+      "size": 8,
+      "editable": true,
+      "modified_at": "2026-12-12T16:15:44.123456789Z"
+    }
+  ]
+}

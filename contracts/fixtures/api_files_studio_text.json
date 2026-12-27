@@ -1,0 +1,5 @@
+{
+  "path": "example.txt",
+  "content": "Welcome!",
+  "revision": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}

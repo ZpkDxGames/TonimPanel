@@ -1,0 +1,6 @@
+{
+  "path": "example.txt",
+  "content": "Welcome back!",
+  "expected_revision": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "create_if_absent": false
+}

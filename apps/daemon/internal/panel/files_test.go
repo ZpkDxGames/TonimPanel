@@ -179,7 +179,7 @@ func TestFilePolicy(t *testing.T) {
 		check("GET", "download?path="+path, "", 403)
 	}
 	for _, name := range []string{"management.p12", "server.properties", "other.txt", "alias.txt"} {
-		check("PUT", "text", `{"path":"`+name+`","content":"no"}`, 403)
+		check("PUT", "text", `{"path":"`+name+`","content":"no","expected_revision":"","create_if_absent":true}`, 403)
 		check("DELETE", "text", `{"path":"`+name+`","confirm":true}`, 403)
 		check("POST", "upload?path="+url.QueryEscape(name), "bad", 403)
 		check("POST", "toggle", `{"name":"`+name+`"}`, 403)
@@ -198,6 +198,96 @@ func TestFilePolicy(t *testing.T) {
 		return nil
 	}); e != nil {
 		t.Fatal(e)
+	}
+	// File Studio is additive for reads, but every save must explicitly choose
+	// a revision-bound update or create-if-absent.
+	const textPath = "text?path=studio-fixture.txt&view=studio"
+	const legacyWrite = `{"path":"studio-fixture.txt","content":"legacy"}`
+	check("PUT", "text", legacyWrite, 400)
+	check("PUT", "text", `{"path":"studio-fixture.txt","content":"duplicate","expected_revision":"","expected_revision":"","create_if_absent":true}`, 400)
+	check("PUT", "text", `{"path":"studio-fixture.txt","content":"missing","expected_revision":null,"create_if_absent":true}`, 400)
+	check("GET", "text?path=studio-fixture.txt&view=invalid", "", 400)
+	check("GET", "files?view=studio&extra=1", "", 400)
+	create := files.TextWrite{Path: "studio-fixture.txt", Content: "first", CreateIfAbsent: true}
+	write := func(v files.TextWrite, want int) {
+		t.Helper()
+		b, e := json.Marshal(v)
+		if e != nil {
+			t.Fatal(e)
+		}
+		check("PUT", "text", string(b), want)
+	}
+	write(create, 204)
+	write(create, 409)
+	var snap files.TextStudio
+	if e = json.Unmarshal([]byte(check("GET", textPath, "", 200)), &snap); e != nil || snap.Content != "first" || len(snap.Revision) != 64 {
+		t.Fatal(snap, e)
+	}
+	var listing files.StudioListing
+	if e = json.Unmarshal([]byte(check("GET", "files?view=studio", "", 200)), &listing); e != nil {
+		t.Fatal(e)
+	}
+	seenTime := false
+	for _, row := range listing.Entries {
+		if row.Name == create.Path {
+			_, err := time.Parse(time.RFC3339Nano, row.ModifiedAt)
+			seenTime = err == nil
+		}
+	}
+	if !seenTime {
+		t.Fatal("studio list omitted actual modified time")
+	}
+	if raw := check("GET", "text?path=studio-fixture.txt", "", 200); strings.Contains(raw, "revision") {
+		t.Fatal("legacy text schema changed")
+	}
+	if raw := check("GET", "files", "", 200); strings.Contains(raw, "modified_at") {
+		t.Fatal("legacy listing schema changed")
+	}
+	write(files.TextWrite{Path: create.Path, Content: "second", ExpectedRevision: snap.Revision}, 204)
+	write(files.TextWrite{Path: create.Path, Content: "stale", ExpectedRevision: snap.Revision}, 409)
+	if raw := check("GET", textPath, "", 200); !strings.Contains(raw, "second") {
+		t.Fatal("stale editor overwrote content")
+	}
+	// Legacy and studio reads, revision writes, listing and confirmed delete
+	// share the protection rules. Only synthetic test credentials are used.
+	var localSecret string
+	if e = store.DB.QueryRow("SELECT mgmt_secret FROM instances WHERE id='demo'").Scan(&localSecret); e != nil || localSecret == "" {
+		t.Fatal("fixture secret unavailable")
+	}
+	derived := sha256.Sum256([]byte("keystore:" + localSecret))
+	for _, value := range []string{"MCP6_fixture-adapter-token", hex.EncodeToString(derived[:]), localSecret} {
+		const protectedContent = "protected-content.txt"
+		if e = os.WriteFile(filepath.Join(base, protectedContent), []byte(value), 0600); e != nil {
+			t.Fatal(e)
+		}
+		protectedName := value + ".txt"
+		if e = os.WriteFile(filepath.Join(base, protectedName), []byte("ordinary"), 0600); e != nil {
+			t.Fatal(e)
+		}
+		for _, name := range []string{protectedContent, protectedName} {
+			body, err := json.Marshal(files.Delete{Path: name, Confirm: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(check("GET", "text?path="+url.QueryEscape(name), "", 403), value) || strings.Contains(check("GET", "text?path="+url.QueryEscape(name)+"&view=studio", "", 403), value) || strings.Contains(check("DELETE", "text", string(body), 403), value) {
+				t.Fatal("protected credential escaped response")
+			}
+			if _, err = os.Stat(filepath.Join(base, name)); err != nil {
+				t.Fatal("protected file removed", err)
+			}
+		}
+		write(files.TextWrite{Path: create.Path, Content: value, ExpectedRevision: strings.Repeat("a", 64)}, 403)
+		write(files.TextWrite{Path: "new-protected.txt", Content: value, CreateIfAbsent: true}, 403)
+		for _, route := range []string{"files", "files?view=studio"} {
+			if strings.Contains(check("GET", route, "", 200), value) {
+				t.Fatal("protected filename listed")
+			}
+		}
+	}
+	write(files.TextWrite{Path: "ordinary-delete.txt", Content: "ordinary", CreateIfAbsent: true}, 204)
+	check("DELETE", "text", `{"path":"ordinary-delete.txt","confirm":true}`, 204)
+	if _, e = os.Stat(filepath.Join(base, "ordinary-delete.txt")); !os.IsNotExist(e) {
+		t.Fatal("legacy confirmed delete failed")
 	}
 	// V6 backup organization uses the same authenticated and jailed route,
 	// keeps the legacy wire shape, and never treats the label as a path.
@@ -288,6 +378,31 @@ func TestFilePolicy(t *testing.T) {
 		}
 	}
 }
+func TestStudioWriteWireFixtures(t *testing.T) {
+	for _, name := range []string{"api_files_studio_write", "api_files_studio_create"} {
+		data, err := os.ReadFile("../../../../contracts/fixtures/" + name + ".json")
+		var request files.TextWrite
+		if err != nil || !strictTextWrite(data) || contracts.Decode(data, &request) != nil || !request.ValidPrecondition() {
+			t.Fatal("golden write not accepted by real request decoder", name, err)
+		}
+	}
+	for _, raw := range []string{
+		`{"path":"x.txt","content":"x","content":"y","expected_revision":"","create_if_absent":true}`,
+		`{"path":"x.txt","content":"x","expected_revision":"","expected_revision":"","create_if_absent":true}`,
+		`{"path":"x.txt","content":"x","expected_revision":"","create_if_absent":true}{}`,
+		`{"path":"x.txt","content":"x","expected_revision":"","CREATE_IF_ABSENT":true}`,
+		`{"path":"x.txt","content":"x","expected_revision":"","create_if_absent":true,"extra":0}`,
+		`{"path":"x.txt","content":"x","expected_revision":"","create_if_absent":false}`,
+		`{"path":"x.txt","content":"x"}`,
+	} {
+		var request files.TextWrite
+		data := []byte(raw)
+		if strictTextWrite(data) && contracts.Decode(data, &request) == nil {
+			t.Fatalf("invalid write accepted by actual request decoder: %s", raw)
+		}
+	}
+}
+
 func TestAuditReads(t *testing.T) {
 	dir := t.TempDir()
 	os.Chmod(dir, 0700)

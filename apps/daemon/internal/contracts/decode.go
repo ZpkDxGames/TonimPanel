@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"tonimpanel/daemon/internal/files"
 	"tonimpanel/daemon/internal/mcproto"
 )
 
@@ -29,6 +30,14 @@ func Decode(data []byte, target interface{}) error {
 		return err
 	}
 	switch v := target.(type) {
+	case *files.TextStudio:
+		if !v.ValidRevision() {
+			return errors.New("invalid text revision")
+		}
+	case *files.TextWrite:
+		if !v.ValidPrecondition() {
+			return errors.New("invalid text write precondition")
+		}
 	case *AccessWhitelistSnapshot:
 		return v.Validate()
 	case *AccessWhitelistMutation:

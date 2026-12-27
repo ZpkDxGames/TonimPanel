@@ -32,6 +32,7 @@ import { PromptProvider } from './UI';
 import { Operations } from './Operations';
 import { Tools } from './Tools';
 import { Overview } from './Overview';
+import {FileStudioSession} from './FileStudioSession';
 import { Fleet, Detail, type FleetViewState } from './Fleet';
 import { PilotDetail } from './Pilot';
 import { Metrics } from './Metrics';
@@ -262,7 +263,7 @@ function App({preview}:{preview?:DemoSource}) {
       <ToastProvider>
         <PromptProvider>
           <ContextMenu patch={patch}>
-            <Operations data={data} update={setDemo} live={demo?undefined:live} onLocalOption={(id,patch)=>setLocalOptions(saveInstanceOptions(id,patch))}>
+            <Operations data={data} update={setDemo} live={demo?undefined:live} onLocalOption={(id,patch)=>setLocalOptions(saveInstanceOptions(id,patch))}><FileStudioSession>
               <button type="button"
                 className="skip"
                 onClick={(e) => {
@@ -330,7 +331,7 @@ function App({preview}:{preview?:DemoSource}) {
               </div>
               <SurfaceDepth />
               <Tooltip />
-            </Operations>
+            </FileStudioSession></Operations>
           </ContextMenu>
         </PromptProvider>
       </ToastProvider>

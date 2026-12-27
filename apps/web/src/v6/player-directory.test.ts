@@ -5,6 +5,7 @@ import { BoundedReads } from './bounded-reads';
 import {
   javaBackends, activeBackend, observation, buildDirectory, coverage, filterDirectory,
   currentRoster, detailFor, rosterGeneration, type RosterData, type RosterObservation,
+  exactCurrentMembership, duplicatePresence, identityEvidence, identityReadBlock, playerActionBlock, blockedNicknameActions,
 } from './player-directory';
 
 const fixture=(name:string)=>JSON.parse(readFileSync(new URL(`../../../../contracts/fixtures/api_${name}.json`,import.meta.url),'utf8'));
@@ -120,5 +121,73 @@ describe('shared read queue',()=>{
     expect(running).toEqual(['a','b','d']);
     gates.get('b')?.();gates.get('d')?.();
     await expect(Promise.all([b,d])).resolves.toEqual(['b','d']);
+  });
+});
+
+describe('V10.4 read-only identity evidence and action boundaries',()=>{
+  const sample=InstanceWorldRuntime.parse(fixture('instance_runtime_details'));
+  const samplePlayer=sample.players[0];
+  if(!samplePlayer)throw new Error('Missing runtime player fixture');
+  const runtimeFor=(id:string,at:number=now)=>({...sample,sampled_at:new Date(at).toISOString(),players:[{...samplePlayer,uuid:id,ping_ms:64}]});
+  function find(rows:ReturnType<typeof buildDirectory>,id:string) {
+    const row=rows.find(p=>p.id===id);
+    if(!row)throw new Error('Missing fixture identity');
+    return row;
+  }
+  it('separates case-insensitive nickname collisions but permits exact fresh UUID/server read-only detail',()=>{
+    const reports=[current('lobby',data([sameA])),current('towny',data([sameB]))];
+    const rows=buildDirectory(reports), selected=find(rows,sameA.id);
+    expect(selected.conflictingName).toBe(true);
+    expect(identityEvidence(selected,rows).map(p=>({id:p.id,selected:p.selected,server:p.memberships[0]?.serverId}))).toEqual([
+      {id:sameA.id,selected:true,server:'lobby'},
+      {id:sameB.id,selected:false,server:'towny'},
+    ]);
+    expect(detailFor(selected,'lobby',runtimeFor(sameA.id),now,false,true)?.player.ping_ms).toBe(64);
+    expect(detailFor(selected,'towny',runtimeFor(sameA.id),now,false,true)).toBeNull();
+    expect(detailFor(selected,'lobby',runtimeFor(sameB.id),now,false,true)).toBeNull();
+    expect(playerActionBlock(selected,now)).toBe('Ambiguous nickname identity');
+    expect(blockedNicknameActions(rows,now).get('samename')).toBe('Ambiguous nickname identity');
+  });
+  it('permits alias disagreement for read-only exact UUID, not for action identity',()=>{
+    const rows=buildDirectory([current('towny',data([alex],{allowlist:[{...alex,name:'OldAlias'}]}))]);
+    const selected=find(rows,alex.id);
+    expect(identityEvidence(selected,rows)).toHaveLength(1);
+    expect(selected.names).toEqual(['Alex','OldAlias']);
+    expect(detailFor(selected,'towny',runtimeFor(alex.id),now,false,true)?.player.uuid).toBe(alex.id);
+    expect(identityReadBlock(selected,now)).toBe('Ambiguous nickname identity');
+    expect(blockedNicknameActions(rows,now).has('oldalias')).toBe(true);
+  });
+  it('blocks duplicate native UUID rows or multiple servers despite an exact adapter match',()=>{
+    const duplicate=find(buildDirectory([current('towny',data([alex,alex]))]),alex.id);
+    expect(duplicatePresence(duplicate)).toBe(true);
+    expect(detailFor(duplicate,'towny',runtimeFor(alex.id),now,false,true)).toBeNull();
+    expect(playerActionBlock(duplicate,now)).toBe('Ambiguous current presence');
+    const overlapping=find(buildDirectory([current('lobby',data([alex])),current('towny',data([alex]))]),alex.id);
+    expect(detailFor(overlapping,'towny',runtimeFor(alex.id),now,false,true)).toBeNull();
+    expect(playerActionBlock(overlapping,now)).toBe('Ambiguous current presence');
+    const solo=find(buildDirectory([current('towny',data([alex]))]),alex.id);
+    const exact=runtimeFor(alex.id);
+    expect(detailFor(solo,'towny',{...exact,players:[...exact.players,...exact.players]},now,false,true)).toBeNull();
+    expect(exactCurrentMembership(solo,now)?.serverId).toBe('towny');
+  });
+  it('independently checks native roster and adapter freshness, failures and future clock skew',()=>{
+    const selected=find(buildDirectory([current('towny',data([alex]))]),alex.id);
+    expect(detailFor(selected,'towny',runtimeFor(alex.id,now+15000),now+15000,false,true)).toBeNull();
+    expect(detailFor(selected,'towny',runtimeFor(alex.id,now-15000),now,false,true)).toBeNull();
+    expect(detailFor(selected,'towny',runtimeFor(alex.id,now+3001),now,false,true)).toBeNull();
+    expect(detailFor(selected,'towny',runtimeFor(alex.id),now,true,true)).toBeNull();
+    expect(detailFor(selected,'towny',runtimeFor(alex.id),now,false,false)).toBeNull();
+    const failed=observation(server('towny','online','paper'),{data:data([alex]),dataUpdatedAt:now,isError:true,isPending:false},undefined,now,true);
+    const stale=find(buildDirectory([failed]),alex.id);
+    expect(detailFor(stale,'towny',runtimeFor(alex.id),now,false,true)).toBeNull();
+    expect(playerActionBlock(stale,now)).toBe('No current identity evidence');
+  });
+  it('allows exact operator read-only inspection while blocking rank and nickname mutations',()=>{
+    const selected=find(buildDirectory([current('towny',data([alex],{operators:[alex]}))]),alex.id);
+    expect(detailFor(selected,'towny',runtimeFor(alex.id),now,false,true)?.player.uuid).toBe(alex.id);
+    expect(identityReadBlock(selected,now)).toBeUndefined();
+    expect(playerActionBlock(selected,now)).toBe('Protected operator record');
+    expect(blockedNicknameActions([selected],now).get('alex')).toBe('Protected operator record');
+    expect(blockedNicknameActions([selected],now).has('newinvitee')).toBe(false);
   });
 });

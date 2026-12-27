@@ -198,3 +198,8 @@ Bounded local inventory, explicit startup evidence, peer comparison and read-onl
 ## V10.3 — Recovery and maintenance centre (private candidate)
 
 Registered world catalogue, external manifest evidence, recorded Drive state, bounded maintenance inventory and retention preview implemented. Automatic scheduling, cleanup, restore, external import and real upload remain separate future workflows. [Verification and rollout gates](docs/V10.3-REVIEW.md). No publication/deployment.
+
+
+## V10.4 - File Studio and player identity evidence (private candidate)
+
+Jailed Finder-style editor, bounded syntax and diff, session drafts and revision-guarded atomic save/create; separate exact observed live player evidence from backend access records without widening mutations. [Review and rollout gates](docs/V10.4-REVIEW.md), [wire and concurrency policy](docs/FILE-STUDIO-CONTROL.md). No publication/deployment.
