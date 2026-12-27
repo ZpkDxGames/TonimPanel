@@ -50,6 +50,7 @@ type entry struct {
 	client                  *mcproto.Client
 	stopRPC                 context.CancelFunc
 	console                 Console
+	plugins                 *pluginStartup
 	config                  Config
 	status                  string
 	child                   Child
@@ -547,6 +548,7 @@ type tail struct {
 	proxy        bool
 	secret, pass string
 	console      *Console
+	plugins      *pluginStartup
 	mu           sync.Mutex
 	lines        []string
 	ready        bool
@@ -573,6 +575,9 @@ func (t *tail) append(stream, line string) {
 	}
 	if t.console != nil {
 		t.console.append(stream, line)
+		if t.plugins != nil {
+			t.plugins.observe(stream, line, time.Now())
+		}
 	}
 	if len(t.lines) == 50 {
 		copy(t.lines, t.lines[1:])
@@ -637,7 +642,8 @@ func (m *Manager) launch(en *entry) error {
 	}
 	c = en.config
 	ctx, cancel := context.WithCancel(context.Background())
-	logs := &tail{proxy: c.Software == "velocity", console: &en.console, secret: c.secret, pass: password(c.secret)}
+	pluginEvidence := newPluginStartup(c.Software, time.Now())
+	logs := &tail{plugins: pluginEvidence, proxy: c.Software == "velocity", console: &en.console, secret: c.secret, pass: password(c.secret)}
 	out, er := &lineWriter{tail: logs, stream: "stdout"}, &lineWriter{tail: logs, stream: "stderr"}
 	en.footprintGeneration++
 	m.footprintRevision++
@@ -649,6 +655,7 @@ func (m *Manager) launch(en *entry) error {
 	en.dirty = false
 	en.status = "starting"
 	en.child = child
+	en.plugins = pluginEvidence
 	// Pin the kernel identity at launch, independently of the existing
 	// per-process metrics. Failure leaves only the footprint unavailable.
 	en.footprintStart = 0
@@ -678,6 +685,7 @@ func (m *Manager) launch(en *entry) error {
 		m.cancelStop(en)
 		en.stopManagement()
 		en.child = nil
+		en.plugins = nil
 		en.footprintStart = 0
 		en.metrics = Metrics{}
 		en.heartbeat = time.Time{}

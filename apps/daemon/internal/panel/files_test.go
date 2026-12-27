@@ -1,7 +1,10 @@
 package panel
 
 import (
+	"archive/zip"
+	"bytes"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -71,7 +74,64 @@ func TestFilePolicy(t *testing.T) {
 		}
 		return w.Body.String()
 	}
+	// Read-only plugin surfaces retain session and origin policy. Uploading a launcher now
+	// requires the distinct, explicit stopped-instance flow.
+	check("POST", "upload?path=server.jar", "bad", 403)
+	check("GET", "plugins?extra=x", "", 400)
+	check("GET", "plugin-runtime", "", 200)
+	check("GET", "plugin-advice?filename=server.jar&sha256="+strings.Repeat("0", 64), "", 403)
+	blocked := httptest.NewRequest("GET", "/api/instances/demo/plugins", nil)
+	blocked.Header.Set("Sec-Fetch-Site", "cross-site")
+	blocked.AddCookie(&http.Cookie{Name: "mcpanel_session", Value: "local-only"})
+	bw := httptest.NewRecorder()
+	p.ServeHTTP(bw, blocked)
+	if bw.Code != 403 {
+		t.Fatal(bw.Code)
+	}
+	var archive bytes.Buffer
+	writer := zip.NewWriter(&archive)
+	desc, e := writer.Create("plugin.yml")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = desc.Write([]byte("name: FixturePlugin\nversion: 1.2.3\ndepend: [FixtureDependency]\n")); e != nil {
+		t.Fatal(e)
+	}
+	if e = writer.Close(); e != nil {
+		t.Fatal(e)
+	}
 	base := filepath.Join(root, "demo")
+	if e = os.MkdirAll(filepath.Join(base, "plugins"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e = os.WriteFile(filepath.Join(base, "plugins", "fixture.jar"), archive.Bytes(), 0600); e != nil {
+		t.Fatal(e)
+	}
+	var inv pluginReviewInventory
+	if e = json.Unmarshal([]byte(check("GET", "plugins", "", 200)), &inv); e != nil {
+		t.Fatal(e)
+	}
+	if len(inv.Items) == 0 || !inv.Complete {
+		t.Fatal("inventory incomplete", inv.Reason)
+	}
+	digest := sha256.Sum256(archive.Bytes())
+	fingerprint := hex.EncodeToString(digest[:])
+	found := false
+	for _, a := range inv.Items {
+		if a.Filename == "fixture.jar" {
+			found = a.Name == "FixturePlugin" && a.Version == "1.2.3" && a.SHA256 == fingerprint && a.Policy.Status == "disabled"
+		}
+	}
+	if !found {
+		t.Fatal("missing exact artifact and disabled policy")
+	}
+	check("GET", "plugin-advice?filename=fixture.jar&sha256="+strings.Repeat("0", 64), "", 409)
+	if out := check("GET", "plugin-advice?filename=fixture.jar&sha256="+fingerprint, "", 200); !strings.Contains(out, "disabled") {
+		t.Fatal("unexpected provider advice")
+	}
+	if e = os.Remove(filepath.Join(base, "plugins", "fixture.jar")); e != nil {
+		t.Fatal(e)
+	}
 	target := filepath.Join(base, "management.p12")
 	if e = os.Symlink(target, filepath.Join(base, "alias.txt")); e != nil {
 		t.Fatal(e)

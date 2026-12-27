@@ -770,7 +770,7 @@ export function Detail({ data, all, id, tab }: Workspace & { id?: string; tab?: 
             href={href + t.toLowerCase()}
             aria-current={current === t ? 'page' : undefined}
           >
-            {t}
+            {t==='Mods'&&(s.software.toLowerCase()==='paper'||s.proxy)?'Plugins':t}
           </a>
         ))}
       </nav>

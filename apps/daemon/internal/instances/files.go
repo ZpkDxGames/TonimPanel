@@ -12,6 +12,7 @@ import (
 type Workspace struct {
 	Jail                    *files.PathJail
 	Folder, Name            string
+	Platform, Version       string
 	Restart                 bool
 	Offline, Proxy, Bedrock bool
 	vault                   func() (*os.File, error)
@@ -41,7 +42,7 @@ func (m *Manager) Access(id, action string, fn func(Workspace) error) (err error
 	en.busy = true
 	offline := en.child == nil && en.status == "offline"
 	en.blockStart = offline
-	w := Workspace{Bedrock: cfg.Edition == "bedrock", Proxy: cfg.Software == "velocity", Jail: files.New(dir, cfg.secret), Name: cfg.Name, Folder: files.Folder(cfg.Software), Restart: en.dirty, Offline: offline}
+	w := Workspace{Bedrock: cfg.Edition == "bedrock", Proxy: cfg.Software == "velocity", Jail: files.New(dir, cfg.secret), Name: cfg.Name, Folder: files.Folder(cfg.Software), Platform: cfg.Software, Version: cfg.Version, Restart: en.dirty, Offline: offline}
 	if w.Bedrock {
 		w.Jail = files.NewBedrock(dir)
 	}

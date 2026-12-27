@@ -1,10 +1,12 @@
+import {PluginManager} from "./PluginManager";
+import type {Artifact} from "./plugin-review";
 import { SkeletonRows } from './Skeleton';
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { z } from 'zod';
 import { request, RequestError } from '../api/request';
-import { FileListing, FileMods, FileSettings, FileText, Rules, fixtures } from '../contracts';
+import { FileListing, FileSettings, FileText, Rules, fixtures } from '../contracts';
 import { liveErrorMessage } from './live';
 import { useOperations } from './Operations';
 import { FormPicker, Picker, usePrompt } from './UI';
@@ -197,10 +199,10 @@ function Gamerules(props: AdminProps) {
   </AdminSection>;
 }
 
-function uploadJar(base: string, file: File, progress: (percent: number) => void): Promise<void> {
+function uploadJar(base: string, file: File, progress: (percent: number) => void, launcher=false): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${base}/upload${pathParam(file.name)}`);
+    xhr.open("POST", base+"/upload"+pathParam(file.name)+(launcher?"&view=launcher":""));
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) progress(Math.min(100, Math.round(100 * event.loaded / event.total)));
     };
@@ -210,54 +212,26 @@ function uploadJar(base: string, file: File, progress: (percent: number) => void
     xhr.send(file);
   });
 }
-function Mods(props: AdminProps) {
-  const { base, writeReady } = props;
-  const ask = usePrompt();
-  const job = useJob(props);
-  const q = useQuery({ queryKey: ['v6-admin', base, 'mods'], queryFn: ({ signal }) => load(`${base}/mods`, FileMods, signal) });
-  const [filter, find] = useState('');
-  const [progress, track] = useState<number | null>(null);
-  const list = q.data?.items.filter((item) => item.name.toLowerCase().includes(filter.toLowerCase()));
-  async function upload(file: File) {
-    if (!/^[a-z0-9._-]+\.jar$/i.test(file.name) || file.size === 0 || file.size > jarLimit) {
-      job.report({ error: true, message: 'Choose a non-empty JAR of at most 256 MiB with a safe filename.' });
-      return;
-    }
-    if (!await ask({ title: 'Install this JAR?', detail: `${file.name} will be uploaded to the instance. Only install JARs you trust; they run with the Minecraft service’s permissions.`, accept: 'Upload JAR', danger: true })) return;
-    track(0);
-    try {
-      await job.run(async () => { await uploadJar(base, file, track); await q.refetch(); }, 'JAR uploaded.');
-    } finally {
-      track(null);
-    }
-  }
-  return <AdminSection title="Mods & plugins" detail="Manage trusted JARs and the Minecraft launcher without leaving the panel.">
-    {job.status}
-    {q.isError || !q.data ? <LoadState loading={q.isPending} error={q.error} retry={() => { void q.refetch(); }} label="JARs" /> : <>
-      <p>256 MiB maximum. <code>server.jar</code> replaces the launcher{q.data.folder ? `; other JARs go into /${q.data.folder}.` : '.'}</p>
-      {q.data.restart_required && <p className="warn">Restart required.</p>}
-      <div className="v6-admin-grid">
-        <label>Upload JAR<input type="file" accept=".jar" disabled={job.busy || !writeReady} onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = '';
-          if (file) void upload(file);
-        }} /></label>
-        <label>Search JARs<input type="search" value={filter} onChange={(event) => find(event.target.value)} /></label>
-      </div>
-      {progress !== null && <progress aria-label="JAR upload progress" value={progress} max={100} />}
-      {list?.length ? <ul className="v6-admin-list">{list.map((item) => (
-        <li key={item.name}><div><strong>{item.name}</strong><p>{item.enabled ? 'Enabled' : 'Disabled'} · {bytes(item.size)}{item.version ? ` · ${item.version}` : ''}</p></div>
-          {item.name !== 'server.jar' && <button type="button" className="button" disabled={job.busy || !writeReady} onClick={async () => {
-            const action = item.enabled ? 'Disable' : 'Enable';
-            if (!await ask({ title: `${action} ${item.name}?`, detail: 'The daemon stages this change. A running server may require a restart.', accept: action })) return;
-            void job.run(async () => { await send(`${base}/toggle`, fixtures.api_files_toggle.parse({ name: item.name })); await q.refetch(); }, 'JAR state updated.');
-          }}>{item.enabled ? 'Disable' : 'Enable'}</button>}
-        </li>
-      ))}</ul> : <p>No matching JARs.</p>}
-    </>}
-  </AdminSection>;
+function Mods(props: AdminProps & {label:"Plugins"|"Mods";peers:{id:string;name:string}[]}) {
+ const {base,writeReady}=props, ask=usePrompt(),job=useJob(props);
+ const [progress,track]=useState<number|null>(null);
+ async function upload(file:File,launcher:boolean){
+   if (!/^[a-z0-9._-]+[.]jar$/i.test(file.name)||file.size===0||file.size>jarLimit||(launcher?file.name!=="server.jar":file.name.toLowerCase()==="server.jar")){
+    job.report({error:true,message:launcher?"Select an exact server.jar (max 256 MiB).":"Select a trusted plugin JAR (max 256 MiB); server.jar uses the separate launcher action."});return false;
+   }
+   if(launcher&&!props.offline)return false;
+   if(!await ask({title:launcher?"Replace this stopped instance's launcher?":"Upload this plugin JAR?",detail:launcher?"This replaces server.jar. Keep a verified cold backup and confirm the target Minecraft/platform build before starting. The panel does not validate runtime compatibility.":file.name+" is executable code. Only install a JAR you trust. The file action does not prove startup compatibility.",accept:launcher?"Replace server.jar":"Upload plugin",danger:true}))return false;
+   track(0);let completed=false;
+   try{await job.run(async()=>{await uploadJar(base,file,track,launcher);completed=true},launcher?"Launcher replaced on disk; startup is unverified.":"Plugin JAR uploaded on disk.");}finally{track(null)}
+   return completed;
+ }
+ async function toggle(item:Artifact){
+   const verb=item.disk_state==="installed"?"Disable":"Enable", name=item.filename;
+   if(!await ask({title:verb+" "+name+"?",detail:"This changes the local filename. A running server may require a restart; no plugin hot-reload is issued.",accept:verb}))return false;
+   let completed=false;await job.run(async()=>{await send(base+"/toggle",fixtures.api_files_toggle.parse({name}));completed=true},"Local file state updated.");return completed;
+ }
+ return <PluginManager base={base} label={props.label} peers={props.peers} offline={!!props.offline} writeReady={writeReady} busy={job.busy} status={job.status} progress={progress} upload={upload} toggle={toggle} reportExpired={props.reportExpired}/>;
 }
-
 function Files(props: AdminProps) {
   const { base } = props;
   const ask = usePrompt();
@@ -361,7 +335,7 @@ export function InstanceAdmin({ id, section }: { id: string; section: string }) 
     ? <AdminSection title="Server settings" detail="Velocity uses proxy configuration rather than server.properties. Browse its supported files in Files." />
     : <Settings key={id} {...props} />;
   if (section === 'gamerules') return <Gamerules key={id} {...props} />;
-  if (section === 'mods') return <Mods key={id} {...props} />;
+  if (section === 'mods') return <Mods key={id} {...props} label={instance?.software==='fabric'||instance?.software==='neoforge'?'Mods':'Plugins'} peers={live.live.instances.filter(s=>s.id!==id&&s.edition==='java'&&s.software===instance?.software).map(s=>({id:s.id,name:s.name}))}/>;
   if (section === 'files') return <Files key={id} {...props} />;
   return <AdminSection title="Server administration" detail="This tool is unavailable." />;
 }

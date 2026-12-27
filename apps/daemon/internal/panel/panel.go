@@ -20,6 +20,7 @@ import (
 	"tonimpanel/daemon/internal/contracts"
 	"tonimpanel/daemon/internal/instances"
 	"tonimpanel/daemon/internal/pilot"
+	"tonimpanel/daemon/internal/pluginadvisor"
 	"tonimpanel/daemon/internal/storage"
 	"tonimpanel/daemon/internal/telemetry"
 )
@@ -39,6 +40,8 @@ type Panel struct {
 	CPUFootprint            *instances.CPUFootprintSampler
 	Instances               *instances.Manager
 	Storage                 *instances.StorageSampler
+	PluginAdvisor           *pluginadvisor.Advisor
+	pluginScan              sync.Mutex
 	JavaPath                string
 	Console                 ConsoleSource
 	Hub                     telemetry.Hub

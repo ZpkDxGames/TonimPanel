@@ -190,3 +190,7 @@ maintenance are distinct gates; see [V9.5 release checklist](docs/V9_5_RELEASE.m
 ## V10.1 — operational studio (private candidate)
 
 Overview detects sustained, observed pressure; Metrics accesses five existing archive windows; notification stage grouping retains raw evidence. [Review, QA and release gates](docs/V10.1-REVIEW.md). No deployment or public release has been performed.
+
+## V10.2 — plugin lifecycle (private candidate)
+
+Bounded local inventory, explicit startup evidence, peer comparison and read-only reviewed metadata advisor are implemented. Staged update/rollback execution remains a future separately reviewed workflow. [Review and release gates](docs/V10.2-REVIEW.md). No publication or deployment.

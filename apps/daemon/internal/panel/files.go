@@ -174,6 +174,16 @@ func (p *Panel) workspace(w http.ResponseWriter, r *http.Request, id, route stri
 				e = j.Toggle(ws.Folder, b.Name)
 			}
 		case "POST upload":
+			if name == "server.jar" {
+				if q.Get("view") != "launcher" {
+					return files.Denied
+				}
+				if !ws.Offline {
+					return files.Conflict
+				}
+			} else if q.Has("view") {
+				return files.Denied
+			}
 			e = j.Upload(ws.Folder, name, http.MaxBytesReader(w, r.Body, files.JarLimit))
 		default:
 			return sql.ErrNoRows

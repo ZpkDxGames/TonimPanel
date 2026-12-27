@@ -60,6 +60,9 @@ func (p *Panel) instances(w http.ResponseWriter, r *http.Request) {
 	case !c.InstanceID.MatchString(id):
 		reject(w, 404)
 		return
+	case len(parts) == 2 && slices.Contains([]string{"plugins", "plugin-runtime", "plugin-advice"}, parts[1]):
+		p.pluginReview(w, r, id, parts[1])
+		return
 	case len(parts) == 2 && slices.Contains([]string{"files", "text", "settings", "eula", "mods", "toggle", "upload", "backups", "download"}, parts[1]):
 		p.workspace(w, r, id, parts[1])
 		return

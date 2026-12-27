@@ -391,3 +391,7 @@ data until actual production group/UUID review and separate activation.
 ## V10.1 candidate: observed state, not inferred completion
 
 Keep browser-session incidents, persistent daemon measurements and immutable audit separate. Exact new power/console correlations use an additive SQLite side table; never reconstruct pre-upgrade relationships from similar strings or timestamps. Use existing time-bucket and marker endpoints on demand, not a parallel telemetry service. The selected window owns its time axis, coverage and units. See [candidate review](docs/V10.1-REVIEW.md).
+
+## V10.2 candidate: local artifacts and remote metadata are different evidence
+
+Preserve jailed plugin file state, bounded exact descriptor/digest observations, and startup generations independently. No filename-based enabled=healthy inference and no guessed provider identity. A default-disabled read-only advisor binds reviewed artifact digests, exact configured target/platform, project/release IDs and release channel; pinned custom ports never query providers. Separate the existing stopped launcher action from plugin upload. See [review](docs/V10.2-REVIEW.md) and [provider policy](docs/PLUGIN-PROVIDER-MAPPING.md).
