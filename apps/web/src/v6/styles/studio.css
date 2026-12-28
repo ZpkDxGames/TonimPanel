@@ -240,9 +240,6 @@
 .studio-section-title h2 {
 	margin: 0;
 }
-.panel .studio-live-range {
-	margin-top: 0;
-}
 @media (max-width: 720px) {
 	.studio-workbench {
 		grid-template-columns: 1fr;

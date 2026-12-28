@@ -26,7 +26,7 @@ import (
 )
 
 // ReleaseVersion identifies the shipped panel, not game or plugin versions.
-const ReleaseVersion = "10.5.0"
+const ReleaseVersion = "11.0.0"
 
 type Panel struct {
 	WhitelistInstanceID     string

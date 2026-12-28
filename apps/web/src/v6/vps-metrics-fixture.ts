@@ -99,9 +99,6 @@ export function hostWindow(snapshot: Snapshot, window: VpsWindow): Row[] {
   });
   return Array.from(rows.values()).sort((a, b) => a.at - b.at);
 }
-export function seriesPoints(rows: Row[], key: VpsKey): ChartPoint[] {
-  return rows.map((row) => ({ at: row.at, value: row[key] }));
-}
 export function stats(points: readonly ChartPoint[]) {
   const n = points.flatMap(({ value }) => (value === null ? [] : [value]));
   const lows = points.flatMap(p => p.value === null ? [] : p.aggregated ? p.minimum == null ? [] : [p.minimum] : [p.value]);
@@ -113,6 +110,8 @@ export function stats(points: readonly ChartPoint[]) {
     peak: highs.length ? Math.max(...highs) : null,
     count: n.length,
     total: points.length,
+    lowCount: lows.length,
+    peakCount: highs.length,
   };
 }
 export function uptimeText(ms: number) {

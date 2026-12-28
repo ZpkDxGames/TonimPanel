@@ -99,7 +99,6 @@
 .directory-membership .link { justify-content:flex-start; text-align:start; white-space:normal; }
 .directory-notice { border:var(--line); background:var(--bg-recessed); border-inline-start:3px solid var(--warn); border-radius:var(--well); padding:var(--md); color:var(--text-primary); font:var(--label); }
 .directory-footer { margin-top:var(--md); }
-.directory-sheet .player-inspector-body { padding:0; }
 .directory-cards { list-style:none; margin:0; padding:0; }
 .directory-card { border-bottom:var(--line); padding:var(--md); display:grid; gap:var(--md); min-width:0; }
 .directory-card-head { display:flex; align-items:center; gap:var(--sm); min-width:0; }

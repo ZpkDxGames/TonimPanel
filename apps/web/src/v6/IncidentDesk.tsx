@@ -39,16 +39,15 @@ function Row({ incident: i, name }: { incident: Incident; name: string }) {
 		</a>
 	);
 }
-export function IncidentDesk({
-	data,
-	instances,
-}: {
-	data: Snapshot;
-	instances: SampledInstance[];
-}) {
-	const [open, set] = useState(false),
-		issues = (data.incidents ?? []).filter(
-			(i) => i.scope === "vps" || instances.some((s) => s.id === i.scope),
+export function incidentCoverage(
+	data: Snapshot,
+	instances: SampledInstance[],
+	identityIncomplete = false,
+) {
+	const issues = (data.incidents ?? []).filter(
+			(i) =>
+				i.phase !== "Resolved" &&
+				(i.scope === "vps" || instances.some((s) => s.id === i.scope)),
 		),
 		active = issues.filter((i) => i.phase === "Active").length;
 	const papers = instances.filter((i) => i.software.toLowerCase() === "paper"),
@@ -60,6 +59,7 @@ export function IncidentDesk({
 					i.state === "online"),
 		).length;
 	const uncertain =
+		identityIncomplete ||
 		!!data.hostData?.stale ||
 		!!data.instanceReadingsStale ||
 		!data.authoritative;
@@ -81,10 +81,125 @@ export function IncidentDesk({
 		];
 	const complete =
 		required.every((k) => keys.has(k)) && !warming && !uncertain && hasHost;
+	return {
+		issues,
+		active,
+		warming,
+		uncertain,
+		hasHost,
+		observed,
+		papers,
+		complete,
+	};
+}
+
+export function MobileIncidentSummary({
+	data,
+	instances,
+	identityIncomplete = false,
+}: {
+	data: Snapshot;
+	instances: SampledInstance[];
+	identityIncomplete?: boolean;
+}) {
+	const { issues, active, complete, uncertain, hasHost } = incidentCoverage(
+		data,
+		instances,
+		identityIncomplete,
+	);
+	const recovering = issues.filter((i) => i.phase === "Recovering").length;
+	const pending = issues.filter((i) => i.phase === "Pending").length;
+	const unconfirmed = issues.filter((i) => i.phase === "Unconfirmed").length;
+	return (
+		<div
+			className="atlas-mobile-incident"
+			data-signal={
+				active
+					? "active"
+					: unconfirmed
+						? "unconfirmed"
+						: recovering
+							? "recovering"
+							: pending
+								? "pending"
+								: "neutral"
+			}
+		>
+			<Icon name="activity" size={15} />
+			<span>
+				{active
+					? active + (active === 1 ? " active signal" : " active signals")
+					: unconfirmed
+						? unconfirmed +
+							(unconfirmed === 1
+								? " unconfirmed signal"
+								: " unconfirmed signals")
+						: recovering
+							? recovering +
+								(recovering === 1
+									? " recovering signal"
+									: " recovering signals")
+							: pending
+								? pending +
+									(pending === 1
+										? " signal being observed"
+										: " signals being observed")
+								: identityIncomplete
+									? "Identity coverage incomplete"
+									: complete
+										? "No open incidents"
+										: uncertain || !hasHost
+											? "Awaiting live evidence"
+											: "Gathering live evidence"}
+			</span>
+			{issues.length > 0 && !complete && (
+				<small>
+					{identityIncomplete
+						? "Identity coverage incomplete"
+						: "Coverage incomplete"}
+				</small>
+			)}
+		</div>
+	);
+}
+
+export function IncidentDesk({
+	data,
+	instances,
+	compact = false,
+	identityIncomplete = false,
+}: {
+	data: Snapshot;
+	instances: SampledInstance[];
+	compact?: boolean;
+	identityIncomplete?: boolean;
+}) {
+	const [open, set] = useState(false);
+	const {
+		issues,
+		active,
+		warming,
+		uncertain,
+		hasHost,
+		observed,
+		papers,
+		complete,
+	} = incidentCoverage(data, instances, identityIncomplete);
+	const recovered = data.events.filter(
+		(e) =>
+			String(e.id).startsWith("incident:") &&
+			e.level === "good" &&
+			(e.serverId === "vps" || instances.some((s) => s.id === e.serverId)),
+	).length;
 	const scope = (i: Incident) =>
 		instances.find((s) => s.id === i.scope)?.name ?? "VPS";
 	return (
-		<section className="panel incident-desk" aria-label="Incident centre">
+		<section
+			className={"panel incident-desk" + (compact ? " incident-compact" : "")}
+			aria-label="Incident centre"
+			data-evidence={complete ? "complete" : "pending"}
+			data-open-signals={issues.length > 0}
+		>
 			<div className="incident-heading">
 				<div>
 					<small className="studio-kicker">
@@ -114,11 +229,13 @@ export function IncidentDesk({
 					</span>
 					<div>
 						<strong>
-							{complete
-								? "No open incidents"
-								: uncertain || !hasHost
-									? "Awaiting live evidence"
-									: "Gathering live evidence"}
+							{identityIncomplete
+								? "Identity coverage incomplete"
+								: complete
+									? "No open incidents"
+									: uncertain || !hasHost
+										? "Awaiting live evidence"
+										: "Gathering live evidence"}
 						</strong>
 						<p>
 							{!data.authoritative
@@ -136,11 +253,18 @@ export function IncidentDesk({
 					{active} active
 				</span>
 				<small>
-					{warming
-						? warming + " in startup / transition"
-						: observed + "/" + papers.length + " Paper feeds"}{" "}
+					{identityIncomplete
+						? "Identity coverage incomplete"
+						: warming
+							? warming + " in startup / transition"
+							: observed + "/" + papers.length + " Paper feeds"}{" "}
 					· session only
 				</small>
+				{compact && recovered > 0 && (
+					<small>
+						{recovered} {recovered === 1 ? "recovery" : "recoveries"} recorded
+					</small>
+				)}
 			</footer>
 			{open && (
 				<Modal

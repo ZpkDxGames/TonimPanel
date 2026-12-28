@@ -4,8 +4,8 @@
 
 TonimPanel gives one operator a place to watch host and game-server health, supervise instances, work in their consoles, and manage worlds and backups. It targets Ubuntu 24.04 on ARM64, including ARM VPS deployments. The dashboard ships inside the Go daemon: you do not need a separate frontend service or Node.js in production. Shared desktop overlays and dropdowns use the same accessible control system across the workspace.
 
-> **V10.5.0 · Consolidated operational workspace**
-> Stable source promotion, runtime rollout and GitHub release publication are separate gates. [What's new](#whats-new-in-v105) · [Upgrade and rollback gate](docs/V10.5-RELEASE.md) · [Changelog](CHANGELOG.md)
+> **V11.0.0 · Network Atlas**
+> Stable source promoted from the verified V11.0.0-rc.1 candidate. CI, merge, native target smoke, runtime rollout and publication are separately verified gates. [Network Atlas](#network-atlas-v1100) · [Verification](docs/V11.0-VERIFICATION.md) · [Upgrade and rollback](docs/V11.0-RELEASE.md) · [Changelog](CHANGELOG.md)
 
 ## What you can do
 
@@ -23,6 +23,21 @@ TonimPanel gives one operator a place to watch host and game-server health, supe
 | **Dashboard Chat · optional** | With a compatible PlexonChats Paper plugin, read eligible public conversations grouped by sender and local date, with Universal and server-specific threads, session-only drafts, a compact composer, explicit delivery outcomes and direct player inspection. Send chat or announcements to participating servers. A destination-scoped roster deduplicates player IDs and labels partial or stale coverage. Private and restricted channels are excluded. |
 
 Paper's optional telemetry adapter adds details such as TPS, MSPT, loaded chunks and world observations where supported. Velocity routes players rather than hosting worlds; its loopback probe measures VPS-to-proxy latency, not player ping. The dashboard also supports [Bedrock instances](docs/v6/BEDROCK_INSTANCES.md) in the same Fleet. Enable a verified host profile before creating one. The independent private Bedrock pilot remains read-only with separate container accounting, no Java chat, and no claims of Paper-style TPS/MSPT or reliable player counts. Real managed Bedrock compatibility requires staging on the target host.
+
+## Network Atlas V11.0.0
+
+A desktop-first operational workspace with restrained matte content, floating navigation chrome, aligned resource evidence and responsive inspector flows. Every server-management action retains the existing authentication and safety boundaries.
+
+| Phase | Focus |
+| --- | --- |
+| [Atlas 1](docs/NETWORK-ATLAS-1.md) | Host pulse, evidence-aware incidents, map and compact list, exact selected-instance inspector. The map shows only manually configured browser-local annotations; it does not discover or verify routing. Independent Bedrock stays separate. |
+| [Atlas 2](docs/NETWORK-ATLAS-2.md) | Comparable Fleet workspace and coherent instance navigation across Console, Files, Plugins and Recovery. |
+| [Atlas 3](docs/NETWORK-ATLAS-3.md) | Chart-first live/archive Metrics and read-only Activity resource workbench with scope-aware accounting and PID-lifetime protection. |
+| [Atlas 4](docs/NETWORK-ATLAS-4.md) | Exact Players directory and accessible Chat conversations with local drafts, precise delivery outcomes and guarded context actions. |
+| [Atlas 5](docs/NETWORK-ATLAS-5.md) | Grouped device preferences, bounded contextual overlays, audit-aware notifications, owner sessions and responsive native/Google sign-in. |
+| Atlas 6 | Integrated verification, V10.6 audit cleanup, coordinated embedded release and rollback gates. |
+
+The underlying daemon/API, authentication scopes, optional providers, Bedrock behavior and SQLite schema 6 remain compatible with V10.5.0; see the [release gate](docs/V11.0-RELEASE.md) for the exact upgrade and recovery procedure. No new dependency or service.
 
 ## What's new in V10.5
 
@@ -77,7 +92,7 @@ The existing CI workflow is configured to execute the exact cross-built binary o
 ## Install on a VPS
 
 1. Follow the [Ubuntu ARM64 operator runbook](deploy/README.md). Verify the artifact digest, prepare Java and the private service configuration, and keep the backend listeners on loopback.
-2. On V9.5 → V10.5 upgrades, follow the [candidate upgrade/rollback runbook](docs/V10.5-RELEASE.md). Keep the independent Bedrock worker untouched. Check empty managed Java servers, active jobs, compatible SQLite state and an independently verified rollback copy. Preserve actual systemd configuration; the generic installer replaces the unit template and restarts the service, so do not invoke it blindly on an established customized VPS.
+2. On V10.5 → V11 upgrades, follow the [candidate upgrade/rollback runbook](docs/V11.0-RELEASE.md). The older [V9.5 → V10.5 runbook](docs/V10.5-RELEASE.md) remains historical. Keep the independent Bedrock worker untouched. Check empty managed Java servers, active jobs, compatible SQLite state and an independently verified rollback copy. Preserve actual systemd configuration; the generic installer replaces the unit template and restarts the service, so do not invoke it blindly on an established customized VPS.
 3. Run the installer from a trusted release checkout, using the absolute path to the verified artifact:
 
    ```bash
@@ -98,5 +113,5 @@ The existing CI workflow is configured to execute the exact cross-built binary o
 - [File Studio revision contract](docs/FILE-STUDIO-CONTROL.md): retain drafts on conflict; no guaranteed transaction against noncooperating SSHFS editors.
 - [Optional provider mapping](docs/PLUGIN-PROVIDER-MAPPING.md): explicit read-only metadata opt-in, exact reviewed identity and pinned custom builds.
 - [Optional external recovery catalogue](docs/RECOVERY-CATALOG-MANIFEST.md): operator-attested, read-only registered archive metadata, no automatic discovery or import.
-- [V10.5 release candidate](docs/V10.5-RELEASE.md) and [changelog](CHANGELOG.md)
+- [V11 Network Atlas release gates](docs/V11.0-RELEASE.md), [V10.5 release record](docs/V10.5-RELEASE.md), and [changelog](CHANGELOG.md)
 - [Engineering decisions](DECISIONS.md) and [repository guardrails](AGENTS.md)

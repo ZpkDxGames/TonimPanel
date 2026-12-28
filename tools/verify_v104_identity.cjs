@@ -66,12 +66,13 @@ const fixtureRoutes={'/api/auth/me':'api_auth_me','/api/vps/instances/runtime':'
   await inspect(a).click();await pane.getByText('42 ms',{exact:true}).waitFor();
   for(const [width,height]of [[1920,1080],[1024,768],[390,844]]){
    await page.setViewportSize({width,height});await page.waitForTimeout(200);await inspect(a).click();
-   pane=width>=1440?page.getByRole('complementary',{name:'Player inspector'}):page.getByRole('dialog',{name:'Player inspector'});
+   // Atlas 4 presents one inline inspector at narrow widths instead of a modal.
+   pane=page.getByRole('complementary',{name:'Player inspector'});
    await pane.getByText('42 ms',{exact:true}).waitFor();
    await pane.getByRole('region',{name:'Identity evidence'}).locator('.identity-evidence-heading').scrollIntoViewIfNeeded();
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth+1),false);
    await shot('identity-'+width);if(width===390){await pane.locator('.identity-evidence-card').last().scrollIntoViewIfNeeded();await shot('identity-390-sources');}
-   if(width<1440)await pane.getByRole('button',{name:'Close'}).click();
+   if(width<1440){await page.getByRole('button',{name:'Back to players',exact:true}).click();await inspect(a).waitFor();await page.waitForFunction(id=>document.activeElement?.getAttribute('aria-label')?.includes(id),a.id);}
   }
   await page.setViewportSize({width:1440,height:900});await inspect(a).click();pane=page.getByRole('complementary',{name:'Player inspector'});
   stale=true;await pane.getByText('Not verified',{exact:true}).first().waitFor({timeout:12000});

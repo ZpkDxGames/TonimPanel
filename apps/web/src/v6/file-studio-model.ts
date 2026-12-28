@@ -188,11 +188,6 @@ export function fromEditorDisplay(
 		? normalized.replace(/\n/g, "\r\n")
 		: normalized;
 }
-export const normalizeEditorInput = (
-	previous: string,
-	textarea: string,
-): string => fromEditorDisplay(textarea, previous);
-
 export type TokenKind =
 	| "plain"
 	| "key"

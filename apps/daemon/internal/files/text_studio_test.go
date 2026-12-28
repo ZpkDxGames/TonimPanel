@@ -339,8 +339,8 @@ func TestTextStudioSharedProtectedContentAndNames(t *testing.T) {
 		if e := j.WriteTextStudio(TextWrite{Path: safe.Path, Content: value, ExpectedRevision: safe.Revision}); !errors.Is(e, Denied) {
 			t.Fatal("protected contents inserted")
 		}
-		if e := j.Write(fmt.Sprintf("new-%d.txt", i), value); !errors.Is(e, Denied) {
-			t.Fatal("legacy writer inserted protected contents")
+		if e := j.WriteTextStudio(TextWrite{Path: fmt.Sprintf("new-%d.txt", i), Content: value, CreateIfAbsent: true}); !errors.Is(e, Denied) {
+			t.Fatal("explicit creation inserted protected contents")
 		}
 		protectedName := value + ".txt"
 		if e := os.WriteFile(filepath.Join(j.root.Name(), protectedName), []byte("ordinary"), 0600); e != nil {

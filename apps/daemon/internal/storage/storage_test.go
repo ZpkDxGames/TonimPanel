@@ -42,7 +42,8 @@ func TestReplayAndSettings(t *testing.T) {
 	}
 	now := time.Unix(1800000000, 0)
 	login := func() (string, error) {
-		return db.Login(context.Background(), name, pw, code(seed, now.Unix()/30), now)
+		token, _, err := db.LoginOwner(context.Background(), name, "", pw, code(seed, now.Unix()/30), now, "")
+		return token, err
 	}
 	var wg sync.WaitGroup
 	tokens := make(chan string, 2)

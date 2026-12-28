@@ -1,161 +1,210 @@
-import type { TaskHistoryData, TaskRowData as Task } from '../../contracts';
-import { clock } from '../model';
-import { useGraph } from '../Overlays';
-import { TelemetryChart } from '../TelemetryChart';
-import { bytes, memoryLabel, percent, reason, type ResourceMode } from './task-adapters';
+import type { TaskHistoryData, TaskRowData as Task } from "../../contracts";
+import { clock } from "../model";
+import { useGraph } from "../Overlays";
+import { TelemetryChart } from "../TelemetryChart";
+import {
+	bytes,
+	memoryLabel,
+	percent,
+	reason,
+	taskLifetimeHistory,
+	type ResourceMode,
+} from "./task-adapters";
 
-type Metric = 'cpu_host_percent' | 'memory_bytes' | 'rss_bytes' | 'read_bps' | 'write_bps';
-type Sample = TaskHistoryData['points'][number];
+type Metric =
+	| "cpu_host_percent"
+	| "memory_bytes"
+	| "rss_bytes"
+	| "read_bps"
+	| "write_bps";
+type Sample = TaskHistoryData["points"][number];
 
 function Trend({
-  row,
-  samples,
-  metric,
-  interval,
-  label,
+	row,
+	samples,
+	metric,
+	interval,
+	label,
 }: {
-  row: Task;
-  samples: Sample[];
-  metric: Metric;
-  interval: number;
-  label: string;
+	row: Task;
+	samples: Sample[];
+	metric: Metric;
+	interval: number;
+	label: string;
 }) {
-  const cpu = metric === 'cpu_host_percent';
-  const ram = metric === 'memory_bytes' || metric === 'rss_bytes';
-  const series = cpu ? 'cpu' : ram ? 'memory' : metric === 'read_bps' ? 'diskRead' : 'diskWrite';
-  const graphKey =
-    row.instance_id && (cpu || ram) ? `instance:${row.instance_id}:${series}` : `host:${series}`;
-  const graph = useGraph(graphKey, label, cpu ? 'accent' : ram ? 'memory' : 'towny', false);
-  const peak = Math.max(...samples.map((p) => p[metric] ?? 0));
-  const power = cpu ? 0 : Math.min(5, Math.floor(Math.log2(Math.max(peak, 1)) / 10));
-  const unit = cpu ? '%' : ` ${['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'][power]}${ram ? '' : '/s'}`;
-  // Preserve every sample in this process lifetime, with explicit outage gaps.
-  const points = samples.flatMap((p, i) => {
-    const at = Date.parse(p.observed_at);
-    const previous = samples[i - 1];
-    const previousAt = previous ? Date.parse(previous.observed_at) : at;
-    const sample = { at, value: p[metric] === null ? null : p[metric] / 1024 ** power };
-    return at - previousAt > interval * 1.5 ? [{at: previousAt + interval, value: null}, sample] : [sample];
-  });
-  const canPlot = points.some(p => p.value !== null);
-  const value = row[metric];
-  return (
-    <figure>
-      <figcaption>
-        {label}
-        <b data-tip={value === null ? reason(row) : undefined}>
-          {cpu ? percent(value) : bytes(value, !ram)}
-        </b>
-      </figcaption>
-      {canPlot ? (
-        <TelemetryChart
-          graph={graph}
-          label={label}
-          series={series}
-          points={points}
-          unit={unit}
-          digits={2}
-        />
-      ) : (
-        <p className="tv-no-trend">
-          {value === null ? reason(row) : 'Waiting for a resource sample.'}
-        </p>
-      )}
-    </figure>
-  );
+	const cpu = metric === "cpu_host_percent";
+	const ram = metric === "memory_bytes" || metric === "rss_bytes";
+	const series = cpu
+		? "cpu"
+		: ram
+			? "memory"
+			: metric === "read_bps"
+				? "diskRead"
+				: "diskWrite";
+	const graphKey =
+		row.instance_id && (cpu || ram)
+			? `instance:${row.instance_id}:${series}`
+			: `host:${series}`;
+	const graph = useGraph(
+		graphKey,
+		label,
+		cpu ? "accent" : ram ? "memory" : "towny",
+		false,
+	);
+	const peak = Math.max(...samples.map((p) => p[metric] ?? 0));
+	const power = cpu
+		? 0
+		: Math.min(5, Math.floor(Math.log2(Math.max(peak, 1)) / 10));
+	const unit = cpu
+		? "%"
+		: ` ${["B", "KiB", "MiB", "GiB", "TiB", "PiB"][power]}${ram ? "" : "/s"}`;
+	// Preserve every sample in this process lifetime, with explicit outage gaps.
+	const points = samples.flatMap((p, i) => {
+		const at = Date.parse(p.observed_at);
+		const previous = samples[i - 1];
+		const previousAt = previous ? Date.parse(previous.observed_at) : at;
+		const sample = {
+			at,
+			value: p[metric] === null ? null : p[metric] / 1024 ** power,
+		};
+		return at - previousAt > interval * 1.5
+			? [{ at: previousAt + interval, value: null }, sample]
+			: [sample];
+	});
+	const canPlot = points.some((p) => p.value !== null);
+	const value = row[metric];
+	return (
+		<figure>
+			<figcaption>
+				{label}
+				<b data-tip={value === null ? reason(row) : undefined}>
+					{cpu ? percent(value) : bytes(value, !ram)}
+				</b>
+			</figcaption>
+			{canPlot ? (
+				<TelemetryChart
+					graph={graph}
+					label={label}
+					series={series}
+					points={points}
+					unit={unit}
+					digits={2}
+				/>
+			) : (
+				<p className="tv-no-trend">
+					{value === null ? reason(row) : "Waiting for a resource sample."}
+				</p>
+			)}
+		</figure>
+	);
 }
 
 export function TaskResources({
-  row,
-  history,
-  error,
-  retry,
-  paused,
-  resource = 'overview',
+	row,
+	history,
+	error,
+	retry,
+	paused,
+	resource = "overview",
 }: {
-  row: Task;
-  resource?: ResourceMode;
-  history?: TaskHistoryData;
-  error: string | null;
-  retry: () => void;
-  paused: boolean;
+	row: Task;
+	resource?: ResourceMode;
+	history?: TaskHistoryData;
+	error: string | null;
+	retry: () => void;
+	paused: boolean;
 }) {
-  const ram = row.memory_bytes !== null ? 'memory_bytes' : 'rss_bytes';
-  const points = history?.points ?? [];
-  // A managed instance can keep its task ID across several process lifetimes.
-  let first = points.length;
-  while (first > 0) {
-    const p = points[first - 1];
-    if (!p || p.pid !== row.pid || p.start_ticks !== row.start_ticks) break;
-    first--;
-  }
-  const samples = points.slice(first);
-  const interval = history?.sample_interval_ms;
-  const overview: {metric: Metric; label: string}[] = [
-    {metric: 'cpu_host_percent', label: 'Host CPU'},
-    {metric: ram, label: memoryLabel(row)},
-    {metric: 'read_bps', label: 'Disk read'},
-    {metric: 'write_bps', label: 'Disk write'},
-  ];
-  const firstMetric = resource === 'memory' ? [ram] : resource === 'disk' ? ['read_bps', 'write_bps'] : ['cpu_host_percent'];
-  const charts = [...overview.filter(item => firstMetric.includes(item.metric)), ...overview.filter(item => !firstMetric.includes(item.metric))];
-  return (
-    <div className="tv-resources">
-      <p>
-        Last 60 seconds{interval && ` · ${interval / 1000}s sampling`}
-        {history?.stale && ' · Stale'}
-      </p>
-      {error ? (
-        <div role="alert">
-          {error}
-          <button type="button" className="link" onClick={retry}>
-            Retry history
-          </button>
-        </div>
-      ) : !history ? (
-        <p>{paused ? 'Resume to load history for this task.' : 'Loading history…'}</p>
-      ) : (
-        <>
-          {history.state !== 'tracked' && (
-            <p>
-              {history.state === 'exited'
-                ? 'Exited task'
-                : history.state === 'not_visible'
-                  ? 'Task not visible'
-                  : 'History unavailable'}
-            </p>
-          )}
-          {charts.map(({metric, label}) => <Trend key={metric} row={row} metric={metric} label={label}
-              samples={samples} interval={history.sample_interval_ms} />)}
-          {samples.length > 0 && (
-            <details>
-              <summary>View samples as a table</summary>
-              <table aria-label="Resource samples">
-                <thead>
-                  <tr>
-                    <th>Time</th>
-                    <th>CPU</th>
-                    <th>RAM</th>
-                    <th>Read</th>
-                    <th>Write</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {samples.map((p) => (
-                    <tr key={p.observed_at}>
-                      <td>{clock(Date.parse(p.observed_at))}</td>
-                      <td>{percent(p.cpu_host_percent)}</td>
-                      <td>{bytes(p[ram])}</td>
-                      <td>{bytes(p.read_bps, true)}</td>
-                      <td>{bytes(p.write_bps, true)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </details>
-          )}
-        </>
-      )}
-    </div>
-  );
+	const ram = row.memory_bytes !== null ? "memory_bytes" : "rss_bytes";
+	const samples = taskLifetimeHistory(row, history);
+	const interval = history?.sample_interval_ms;
+	const overview: { metric: Metric; label: string }[] = [
+		{ metric: "cpu_host_percent", label: "Host CPU" },
+		{ metric: ram, label: memoryLabel(row) },
+		{ metric: "read_bps", label: "Disk read" },
+		{ metric: "write_bps", label: "Disk write" },
+	];
+	const firstMetric =
+		resource === "memory"
+			? [ram]
+			: resource === "disk"
+				? ["read_bps", "write_bps"]
+				: ["cpu_host_percent"];
+	const charts =
+		resource === "overview"
+			? overview
+			: overview.filter((item) => firstMetric.includes(item.metric));
+	return (
+		<div className="tv-resources">
+			<p>
+				Reported history · last 60 seconds
+				{interval && ` · ${interval / 1000}s sampling`}
+				{history?.stale && " · Stale"}
+				{paused && " · Frozen"}
+				{row.pid === null && " · No native PID evidence"}
+			</p>
+			{error ? (
+				<div role="alert">
+					{error}
+					<button type="button" className="link" onClick={retry}>
+						Retry history
+					</button>
+				</div>
+			) : !history ? (
+				<p>
+					{paused
+						? "Resume to load history for this task."
+						: "Loading history…"}
+				</p>
+			) : (
+				<>
+					{history.state !== "tracked" && (
+						<p>
+							{history.state === "exited"
+								? "Exited task"
+								: history.state === "not_visible"
+									? "Task not visible"
+									: "History unavailable"}
+						</p>
+					)}
+					{charts.map(({ metric, label }) => (
+						<Trend
+							key={metric}
+							row={row}
+							metric={metric}
+							label={label}
+							samples={samples}
+							interval={history.sample_interval_ms}
+						/>
+					))}
+					{samples.length > 0 && (
+						<details>
+							<summary>View samples as a table</summary>
+							<table aria-label="Resource samples">
+								<thead>
+									<tr>
+										<th>Time</th>
+										<th>CPU</th>
+										<th>RAM</th>
+										<th>Read</th>
+										<th>Write</th>
+									</tr>
+								</thead>
+								<tbody>
+									{samples.map((p) => (
+										<tr key={p.observed_at}>
+											<td>{clock(Date.parse(p.observed_at))}</td>
+											<td>{percent(p.cpu_host_percent)}</td>
+											<td>{bytes(p[ram])}</td>
+											<td>{bytes(p.read_bps, true)}</td>
+											<td>{bytes(p.write_bps, true)}</td>
+										</tr>
+									))}
+								</tbody>
+							</table>
+						</details>
+					)}
+				</>
+			)}
+		</div>
+	);
 }

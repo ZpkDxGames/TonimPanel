@@ -30,7 +30,7 @@ func TestRevisionAndStaging(t *testing.T) {
 	if string(b) != locked+"motd=second\n" {
 		t.Fatal("changed controls")
 	}
-	if j.Write("huge.txt", strings.Repeat("x", TextLimit+1)) != Invalid {
+	if j.WriteTextStudio(TextWrite{Path: "huge.txt", Content: strings.Repeat("x", TextLimit+1), CreateIfAbsent: true}) != Invalid {
 		t.Fatal("text cap")
 	}
 	if j.Upload("mods", "x.jar", strings.NewReader("PK\x03\x04bad")) != Invalid {

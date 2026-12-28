@@ -30,14 +30,14 @@ func TestJail(t *testing.T) {
 	}
 	for _, name := range []string{"../outside.txt", "%2e%2e/outside.txt", "/outside.txt", "test\x00.txt", "link.txt", "hard.txt", "management.p12", "server.properties", "eula.txt", "a//b.txt", "a/./b.txt"} {
 		_, e := j.Text(name)
-		if !errors.Is(e, Denied) || !errors.Is(j.Write(name, "bad"), Denied) || !errors.Is(j.Delete(name, true), Denied) {
+		if !errors.Is(e, Denied) || !errors.Is(j.WriteTextStudio(TextWrite{Path: name, Content: "bad", CreateIfAbsent: true}), Denied) || !errors.Is(j.Delete(name, true), Denied) {
 			t.Fatal(name)
 		}
 	}
 	if b, e := os.ReadFile(external); e != nil || string(b) != "safe" {
 		t.Fatal("escaped jail")
 	}
-	if e := j.Write("test.txt", "hello"); e != nil {
+	if e := j.WriteTextStudio(TextWrite{Path: "test.txt", Content: "hello", CreateIfAbsent: true}); e != nil {
 		t.Fatal(e)
 	}
 	if e := j.Delete("test.txt", false); !errors.Is(e, Denied) {
@@ -47,7 +47,7 @@ func TestJail(t *testing.T) {
 func TestVelocityForwardingSecret(t *testing.T) {
 	j := fixture(t)
 	for _, n := range []string{"forwarding.secret", "velocity.toml", "forwarding.secret.txt"} {
-		if _, e := j.Text(n); e != Denied || j.Write(n, "x") != Denied || j.Delete(n, true) != Denied {
+		if _, e := j.Text(n); e != Denied || j.WriteTextStudio(TextWrite{Path: n, Content: "x", CreateIfAbsent: true}) != Denied || j.Delete(n, true) != Denied {
 			t.Fatal(n)
 		}
 	}

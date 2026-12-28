@@ -58,15 +58,6 @@ export function nearestPoint<T extends { at: number }>(
 		right = points[lo];
 	return left && right && at - left.at < right.at - at ? left : right;
 }
-export function yMax(points: readonly ChartPoint[], series: string) {
-	const floor =
-		series === "cpu" || series === "disk" ? 100 : series === "players" ? 4 : 1;
-	const m = Math.max(floor, ...points.map((p) => p.value ?? 0));
-	const unit = 10 ** Math.floor(Math.log10(m / 4));
-	const step =
-		[1, 2, 2.5, 5, 10].map((n) => n * unit).find((n) => n >= m / 4) || m / 4;
-	return Math.ceil(m / step) * step;
-}
 export function chartPaths(
 	points: readonly ChartPoint[],
 	positions: ReadonlyMap<number, Coordinate>,

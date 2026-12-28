@@ -32,10 +32,13 @@ import { PromptProvider } from './UI';
 import { Operations } from './Operations';
 import { Tools } from './Tools';
 import { Overview } from './Overview';
+import { emptyAtlasView, parseAtlasRouting, type AtlasViewState } from './atlas-topology';
 import {FileStudioSession} from './FileStudioSession';
+import {InstanceWorkspaceSession} from './InstanceWorkspaceSession';
 import { Fleet, Detail, type FleetViewState } from './Fleet';
 import { PilotDetail } from './Pilot';
 import { Metrics } from './Metrics';
+import {initialMetricsView,type MetricsViewState} from './metrics-view';
 import { Activity, defaultActivityView, type ActivityViewState } from './Activity';
 import { Chat, defaultChatView, type ChatViewState } from './Chat';
 import { Players, defaultPlayersView, type PlayersViewState, type PlayerInspectorRequest } from './Players';
@@ -52,6 +55,21 @@ import './styles/overlays.css';
 import './styles/foundation.css';
 import './styles/players.css';
 import './styles/studio.css';
+import './styles/atlas-foundation.css';
+import './styles/atlas-topology.css';
+import './styles/atlas-overview.css';
+import './styles/atlas-fleet.css';
+import './styles/atlas-instance.css';
+import './styles/atlas-instance-tools.css';
+import './styles/atlas-metrics.css';
+import './styles/atlas-activity.css';
+import './styles/atlas-analysis-skeleton.css';
+import './styles/atlas-players.css';
+import './styles/atlas-chat.css';
+import './styles/atlas-people-skeleton.css';
+import './styles/atlas-shell-controls.css';
+import './styles/atlas-overlays.css';
+import './styles/atlas-auth.css';
 
 function Navigation({ page }: { page: string }) {
   const index = destinations.findIndex(([id]) => page === id);
@@ -108,6 +126,15 @@ function WorkspaceQueries({children}:{children:React.ReactNode}) {
 }
 const light = matchMedia('(prefers-color-scheme:light)');
 type DemoSource={initial:Snapshot;advance:(snapshot:Snapshot)=>Snapshot};
+// This is a local presentation preference, not actual Velocity configuration or
+// authorization. Only exact software/identity-validated mappings are drawn.
+const atlasPresentationKey='orbit-atlas-presentation-v1';
+function restoreAtlasView():AtlasViewState {
+  const raw:unknown=restore(atlasPresentationKey);
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return emptyAtlasView();
+  const stored=raw as Record<string,unknown>;
+  return {...emptyAtlasView(),mode:stored.mode==='list'?'list':'map',routing:parseAtlasRouting(stored.routing)};
+}
 function App({preview}:{preview?:DemoSource}) {
   const demo=!!preview;
   const [hash, route] = useState(readWorkspaceRoute),
@@ -118,10 +145,13 @@ function App({preview}:{preview?:DemoSource}) {
     [series, change] = useState<Series>('cpu'),
     [range, resize] = useState(60);
   const [fleetView, setFleetView] = useState<FleetViewState>({ filter: 'all' });
+  const [atlasView, changeAtlasView]=useState<AtlasViewState>(restoreAtlasView);
+  useEffect(()=>{save(atlasPresentationKey,{mode:atlasView.mode,routing:atlasView.routing})},[atlasView.mode,atlasView.routing]);
   const [playersView,setPlayersView] = useState<PlayersViewState>({...defaultPlayersView});
   const [requestedPlayer,setRequestedPlayer] = useState<PlayerInspectorRequest>();
   const [chatView,setChatView] = useState<ChatViewState>(()=>({...defaultChatView}));
   const [activityView,setActivityView] = useState<ActivityViewState>(defaultActivityView);
+  const [metricsView,setMetricsView] = useState<MetricsViewState>(initialMetricsView);
   const [positions] = useState(() => new RoutePositions());
   const main = useRef<HTMLElement>(null);
   const previousHash = useRef(hash);
@@ -135,7 +165,7 @@ function App({preview}:{preview?:DemoSource}) {
   }, [hash, positions]);
   const [page='', id='', tab=''] = hash.slice(1).split('/');
   useEffect(()=>{if(page!=='players')setRequestedPlayer(undefined)},[page]);
-  const live=useLiveWorkspace({instanceId:page==='server'?id:undefined,enabled:!demo,cadence:prefs.cadence});
+  const live=useLiveWorkspace({instanceId:page==='server'?id:undefined,instanceTab:page==='server'?tab:undefined,enabled:!demo,cadence:prefs.cadence});
   const pilot = usePilotFeed(!demo && !!live.owner, prefs.cadence === 'paused');
   const [localOptions, setLocalOptions]=useState(readInstanceOptions);
   const liveData=useMemo(()=>loadOptions(live.snapshot,localOptions),[live.snapshot,localOptions]);
@@ -207,10 +237,12 @@ function App({preview}:{preview?:DemoSource}) {
     if (out || (!demo && live.phase === 'signed-out')) {
       positions.clear();
       setFleetView({ filter: 'all' });
+      changeAtlasView(current=>current.selectedId===undefined?current:{...current,selectedId:undefined});
       setPlayersView({...defaultPlayersView});
       setRequestedPlayer(undefined);
       setChatView({...defaultChatView});
       setActivityView(defaultActivityView());
+      setMetricsView(initialMetricsView());
     }
   }, [demo, live.phase, out, positions]);
   function openPlayer(player:PlayerInspectorRequest) {
@@ -271,7 +303,7 @@ function App({preview}:{preview?:DemoSource}) {
       <ToastProvider>
         <PromptProvider>
           <ContextMenu patch={patch}>
-            <Operations data={data} update={setDemo} live={demo?undefined:live} onLocalOption={(id,patch)=>setLocalOptions(saveInstanceOptions(id,patch))}><FileStudioSession>
+            <Operations data={data} update={setDemo} live={demo?undefined:live} onLocalOption={(id,patch)=>setLocalOptions(saveInstanceOptions(id,patch))}><FileStudioSession><InstanceWorkspaceSession>
               <button type="button"
                 className="skip"
                 onClick={(e) => {
@@ -322,7 +354,7 @@ function App({preview}:{preview?:DemoSource}) {
                     ) : page === 'players' ? (
                       <Players instances={live.live.instances} enabled={!demo} ready={live.writeReady} connecting={live.phase==='connecting'||live.phase==='checking'} privatePilot={!!independentPilot} view={playersView} change={setPlayersView} requestedPlayer={requestedPlayer} requestHandled={()=>setRequestedPlayer(undefined)}/>
                     ) : page === 'metrics' ? (
-                      <Metrics {...workspace} />
+                      <Metrics {...workspace} view={metricsView} onViewChange={setMetricsView}/>
                     ) : page === 'activity' ? (
                       <Activity {...workspace} view={activityView} change={setActivityView}/>
                     ) : page === 'chat' ? (
@@ -332,14 +364,14 @@ function App({preview}:{preview?:DemoSource}) {
                     ) : page === 'create' ? (
                       demo ? <p>Creating instances is available only on a connected TonimPanel.</p> : <Suspense fallback={<section className="panel"><SkeletonRows label="Loading instance setup…"/></section>}><CreateInstance /></Suspense>
                     ) : (
-                      <Overview {...workspace} {...{ range, resize, series, change }} changeDensity={density => patch({density})} />
+                      <Overview {...workspace} {...{ range, resize, series, change, atlasView, changeAtlasView }} changeDensity={density => patch({density})} />
                     )}
                   </div>
                 </main>
               </div>
               <SurfaceDepth />
               <Tooltip />
-            </FileStudioSession></Operations>
+            </InstanceWorkspaceSession></FileStudioSession></Operations>
           </ContextMenu>
         </PromptProvider>
       </ToastProvider>

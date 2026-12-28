@@ -57,7 +57,7 @@ func TestJavaRecoveryPreservesIntent(t *testing.T) {
 	if err := m.Create(c); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Action(c.ID, "start", false, 0); err != nil {
+	if err := m.ActionConfirmed(c.ID, "start", false, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	first := waitState(t, m, c.ID, "online")
@@ -75,7 +75,7 @@ func TestJavaRecoveryPreservesIntent(t *testing.T) {
 		t.Fatal("not a new tracked process")
 	}
 	next.restoreJava(context.Background(), 0)
-	if err := next.Action(c.ID, "stop", false, 0); err != nil {
+	if err := next.ActionConfirmed(c.ID, "stop", false, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	waitState(t, next, c.ID, "offline")
@@ -161,7 +161,7 @@ func TestJavaRecoveryLegacyAndPendingStop(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if err := next.Action(b.ID, "stop", false, 0); err != nil {
+	if err := next.ActionConfirmed(b.ID, "stop", false, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	<-done
@@ -188,7 +188,7 @@ func TestJavaRecoveryFailedLaunchAndBusyPort(t *testing.T) {
 	if err := os.WriteFile(path, []byte("server-port=1"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Action(c.ID, "start", false, 0); err == nil {
+	if err := m.ActionConfirmed(c.ID, "start", false, 0, nil); err == nil {
 		t.Fatal("invalid configuration launched")
 	}
 	if desired(t, m, c.ID) {
@@ -197,7 +197,7 @@ func TestJavaRecoveryFailedLaunchAndBusyPort(t *testing.T) {
 	if err := os.WriteFile(path, good, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Action(c.ID, "start", false, 0); err != nil {
+	if err := m.ActionConfirmed(c.ID, "start", false, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	waitState(t, m, c.ID, "online")
@@ -221,7 +221,7 @@ func TestJavaRecoveryFailedLaunchAndBusyPort(t *testing.T) {
 	if err := m.db.QueryRow("SELECT count(*) FROM audit_logs WHERE instance_id=? AND action='instance.recover' AND outcome='failure'", c.ID).Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
-	if err := next.Action(c.ID, "stop", false, 0); err != nil {
+	if err := next.ActionConfirmed(c.ID, "stop", false, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	if desired(t, next, c.ID) {
@@ -258,7 +258,7 @@ func TestJavaRecoveryAbruptDaemonExitHelper(t *testing.T) {
 	if err := m.Create(c); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Action(c.ID, "start", false, 0); err != nil {
+	if err := m.ActionConfirmed(c.ID, "start", false, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	waitState(t, m, c.ID, "online")

@@ -1,0 +1,427 @@
+/* Network Atlas 2: consistent matte instance workspace surfaces and dense terminal. */
+.atlas-instance-workspace {
+	min-width: 0;
+}
+.atlas-instance-header {
+	display: grid;
+	gap: 12px;
+	margin-bottom: 16px;
+	min-width: 0;
+}
+.atlas-instance-crumb {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	color: var(--text-tertiary);
+	font: var(--label);
+	flex-wrap: wrap;
+}
+.atlas-instance-crumb .link {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.atlas-instance-banner.panel {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: center;
+	gap: 16px 20px;
+	padding: 16px 18px;
+	min-width: 0;
+	border-inline-start: 3px solid var(--tone, var(--accent));
+}
+.atlas-instance-identity {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	flex: 1 1 290px;
+}
+.atlas-instance-identity .tile {
+	width: 47px;
+	height: 47px;
+	border-radius: 12px;
+	flex: none;
+}
+.atlas-instance-name {
+	min-width: 0;
+}
+.atlas-instance-name h1 {
+	font: 650 26px / 1.2 var(--heading);
+	letter-spacing: -0.04em;
+	overflow-wrap: anywhere;
+	margin: 0;
+}
+.atlas-instance-name p {
+	margin: 3px 0 0;
+	color: var(--text-secondary);
+	font: var(--label);
+	overflow-wrap: anywhere;
+}
+.atlas-instance-status {
+	min-width: 0;
+	display: grid;
+	gap: 4px;
+	justify-items: start;
+	margin-inline-start: 5px;
+}
+.atlas-instance-status small {
+	font-size: 11px;
+	color: var(--text-secondary);
+}
+.atlas-instance-controls {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	min-width: 0;
+}
+.atlas-instance-controls .address {
+	min-width: 0;
+	max-width: 100%;
+	gap: 8px;
+}
+.atlas-instance-controls .address span {
+	overflow-wrap: anywhere;
+	text-align: start;
+	white-space: normal;
+}
+.atlas-power-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.atlas-power-actions > * {
+	min-height: 36px;
+}
+.atlas-instance-header .atlas-instance-tabs {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: stretch;
+	gap: 4px;
+	max-width: 100%;
+	min-width: 0;
+	overflow-x: auto;
+	margin: 0;
+	padding: 4px;
+	border: var(--strong);
+	background: var(--bg-recessed);
+	border-radius: 10px;
+	scrollbar-width: thin;
+}
+.atlas-instance-tabs a {
+	flex: 0 0 auto;
+	border-radius: 7px;
+	border: 1px solid transparent;
+	color: var(--text-secondary);
+	padding: 9px 14px;
+	white-space: nowrap;
+	min-height: 37px;
+	font-weight: 600;
+}
+.atlas-instance-tabs a:hover {
+	background: var(--bg-hover);
+	color: var(--text-primary);
+}
+.atlas-instance-tabs a[aria-current="page"] {
+	border: 1px solid var(--atlas-nav-edge);
+	background: var(--atlas-nav-active);
+	color: var(--text-primary);
+}
+.atlas-instance-tabs a:focus-visible {
+	outline-offset: -2px;
+}
+.atlas-instance-content {
+	min-width: 0;
+}
+.atlas-instance-kpis.panel {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 0;
+	padding: 12px 0;
+}
+.atlas-instance-kpis .atlas-instance-kpi {
+	padding: 5px 16px;
+	border-inline-end: var(--strong);
+	height: auto;
+	min-height: 84px;
+	min-width: 0;
+	background: transparent;
+	box-shadow: none;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 5px;
+}
+.atlas-instance-kpis .atlas-instance-kpi:last-child {
+	border-inline-end: 0;
+}
+.atlas-instance-kpis .atlas-instance-kpi b {
+	overflow-wrap: anywhere;
+	font-variant-numeric: tabular-nums;
+}
+.atlas-instance-kpis .atlas-instance-kpi .kpi-name {
+	flex-wrap: wrap;
+}
+.atlas-instance-kpis .atlas-instance-kpi .kpi-name small {
+	margin-left: auto;
+}
+.atlas-instance-kpis .atlas-instance-kpi .meter {
+	margin-block: 1px;
+}
+.atlas-terminal > .row {
+	gap: 8px 12px;
+}
+.atlas-cockpit-grid {
+	grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+	gap: 12px;
+	margin-top: 12px;
+	align-items: stretch;
+}
+.atlas-cockpit-grid > * {
+	min-width: 0;
+	padding: 15px;
+}
+.atlas-cockpit-grid .performance {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.atlas-cockpit-grid .performance .row {
+	gap: 8px;
+	justify-content: flex-start;
+}
+.atlas-cockpit-grid .performance .row .graph-heading {
+	margin-right: auto;
+}
+.atlas-cockpit-grid .performance .plot {
+	min-height: 170px;
+	height: 170px;
+	flex: 1 0 auto;
+}
+.atlas-cockpit-grid .runtime dl {
+	display: grid;
+	gap: 0;
+	margin-top: 10px;
+}
+.atlas-cockpit-grid .runtime dd {
+	max-width: 100%;
+	text-align: end;
+}
+.atlas-terminal {
+	min-width: 0;
+	color: var(--text-primary);
+}
+.atlas-full-console.panel {
+	padding: 16px;
+}
+.atlas-terminal-title {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+}
+.atlas-terminal-title > svg {
+	color: var(--text-tertiary);
+	flex: none;
+}
+.atlas-terminal-title h2 {
+	margin: 0;
+}
+.atlas-terminal-title small {
+	display: block;
+	color: var(--text-secondary);
+	margin-top: 2px;
+}
+.atlas-log-meta {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 11px;
+	font-size: 11px;
+	color: var(--text-tertiary);
+	flex-wrap: wrap;
+}
+.atlas-terminal .log-frame {
+	border: var(--line);
+	border-radius: 9px;
+	margin-block: 5px 12px;
+	padding-block: 7px;
+}
+.atlas-terminal .log {
+	font: 400 12px / 1.65 var(--mono);
+	padding-inline: 8px;
+}
+.atlas-full-console .log {
+	/* Leave room for the command composer and quick-command rail. */
+	height: clamp(240px, calc(100dvh - 530px), 650px);
+	max-height: 60dvh;
+}
+.atlas-terminal.mini-console .log {
+	height: 174px;
+	max-height: 174px;
+}
+.atlas-terminal .console-log-row {
+	gap: 8px;
+	grid-template-columns: 65px 54px minmax(0, 1fr);
+	padding-inline: 6px;
+	min-height: 24px;
+	border-radius: 4px;
+}
+.atlas-terminal .console-log-row:hover {
+	background: var(--bg-hover);
+}
+.atlas-terminal .console-log-row time {
+	color: var(--text-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+.atlas-terminal .command .field {
+	min-height: 42px;
+	width: 100%;
+	gap: 9px;
+}
+.atlas-terminal .command input {
+	min-width: 0;
+}
+.atlas-terminal .command .square {
+	background: var(--atlas-nav-active);
+	border-color: var(--atlas-nav-edge);
+}
+.atlas-terminal .presets {
+	gap: 6px;
+}
+.atlas-quick-label {
+	font: var(--label);
+	color: var(--text-secondary);
+	margin-right: 3px;
+}
+.atlas-terminal .presets small {
+	margin-left: auto;
+	text-align: end;
+}
+.atlas-pilot-workspace .pilot-inspector {
+	border: var(--strong);
+	border-radius: var(--panel);
+	padding: 16px;
+	background: var(--bg-surface);
+}
+@container workspace (max-width: 1020px) {
+	.atlas-cockpit-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.atlas-instance-banner.panel {
+		align-items: flex-start;
+	}
+	.atlas-instance-controls {
+		justify-content: flex-start;
+	}
+}
+@container workspace (max-width: 740px) {
+	.atlas-instance-kpis.panel {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		padding: 0;
+	}
+	.atlas-instance-kpis .atlas-instance-kpi {
+		padding: 12px;
+	}
+	.atlas-instance-kpis .atlas-instance-kpi:nth-child(2n) {
+		border-inline-end: 0;
+	}
+	.atlas-instance-kpis .atlas-instance-kpi:nth-child(-n + 4) {
+		border-bottom: var(--strong);
+	}
+	.atlas-instance-kpis .atlas-instance-kpi .kpi-name small {
+		margin-left: 0;
+	}
+	.atlas-instance-tabs a {
+		padding: 8px 11px;
+	}
+	.atlas-cockpit-grid .performance .plot {
+		min-height: 180px;
+		height: 180px;
+	}
+	.atlas-full-console .log {
+		min-height: 220px;
+	}
+}
+@container workspace (max-width: 450px) {
+	.atlas-instance-header {
+		gap: 9px;
+	}
+	.atlas-instance-banner.panel {
+		padding: 12px;
+		gap: 12px;
+	}
+	.atlas-instance-identity {
+		flex-wrap: wrap;
+		gap: 9px;
+	}
+	.atlas-instance-identity .tile {
+		width: 42px;
+		height: 42px;
+	}
+	.atlas-instance-name h1 {
+		font-size: 22px;
+	}
+	.atlas-instance-status {
+		margin: 0;
+		flex-basis: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+	}
+	.atlas-instance-controls {
+		gap: 7px;
+		width: 100%;
+	}
+	.atlas-instance-controls .address {
+		width: 100%;
+		justify-content: space-between;
+	}
+	.atlas-power-actions {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		width: 100%;
+	}
+	.atlas-power-actions > * {
+		min-width: 0;
+		padding-inline: 3px;
+		font-size: 11px;
+		gap: 3px;
+	}
+	.atlas-instance-kpis .atlas-instance-kpi b {
+		font-size: 18px;
+	}
+	.atlas-instance-kpis .atlas-instance-kpi b small {
+		font-size: 11px;
+	}
+	.atlas-instance-kpis .atlas-instance-kpi {
+		min-height: 94px;
+	}
+	.atlas-cockpit-grid > *,
+	.atlas-full-console.panel {
+		padding: 10px;
+	}
+	.atlas-terminal .console-log-row {
+		grid-template-columns: 50px 42px minmax(0, 1fr);
+		gap: 4px;
+		padding-inline: 2px;
+		font-size: 10px;
+	}
+	.atlas-terminal .log {
+		padding-inline: 4px;
+	}
+	.atlas-terminal .presets small {
+		margin-left: 0;
+		flex-basis: 100%;
+		text-align: start;
+	}
+}
+
+@container workspace (max-width: 740px) {
+	.atlas-instance-kpis .atlas-instance-kpi:last-child {
+		grid-column: 1 / -1;
+		min-height: 64px;
+	}
+}

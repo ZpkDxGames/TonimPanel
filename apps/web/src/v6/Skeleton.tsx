@@ -61,18 +61,27 @@ function PanelSkeleton({ chart = false, children }: { chart?: boolean; children?
   </section>;
 }
 
-/** The same table/inspector silhouette as the V9.4 process workbench. */
+/** Passive analytical workspace geometry matches the live Atlas strips and charts. */
+function AnalysisStripSkeleton({count=4}:{count?:number}) {
+  return <section className="panel sk-analysis-strip" data-cells={count}>{slots.slice(0,count).map(slot=><div key={slot}><SkeletonLine width="medium"/><SkeletonLine width="short" size="value"/><SkeletonLine width="long"/></div>)}</section>;
+}
+function MetricsGeometry() {
+  return <div className="sk-atlas-metrics"><AnalysisStripSkeleton count={5}/><div className="sk-analysis-toolbar"><SkeletonLine width="medium"/><SkeletonLine width="medium" size="control"/></div><div className="sk-analysis-charts">{slots.slice(0,4).map(slot=><section key={slot} className="panel sk-analysis-chart"><div><SkeletonLine width="medium"/><SkeletonLine width="short" size="control"/></div><SkeletonLine width="short" size="value"/><div className="sk-chart"/><SkeletonLine width="long"/></section>)}</div><section className="panel sk-analysis-ledger"><SkeletonLine width="medium"/><div>{slots.slice(0,2).map(slot=><div key={slot}><SkeletonLine width="long"/><SkeletonLine width="full"/><SkeletonLine width="medium"/></div>)}</div></section></div>;
+}
 function ActivityGeometry() {
-  return <section className="panel sk-activity-workbench">
+  return <div className="sk-atlas-activity"><AnalysisStripSkeleton/><section className="panel sk-activity-workbench">
     <div className="sk-activity-tools"><SkeletonLine width="medium" size="control"/><SkeletonLine width="medium" size="control"/></div>
     <div className="sk-activity-split"><div className="sk-activity-table"><SkeletonRows label="Loading task observations…" rows={5}/></div><div className="sk-activity-inspector"><SkeletonLine width="long" size="value"/><SkeletonLine width="full"/><SkeletonLine width="medium"/><div className="sk-chart"/></div></div>
-    <div className="sk-activity-summary">{slots.slice(0,4).map(slot=><div key={slot}><SkeletonLine width="medium"/><SkeletonLine size="value" width="long"/><SkeletonLine width="full"/></div>)}</div>
-  </section>;
+    <div className="sk-loading-coverage"><SkeletonLine width="long"/><SkeletonLine width="short"/></div>
+  </section></div>;
+}
+function PlayersGeometry() {
+  return <div className="sk-atlas-players"><AnalysisStripSkeleton/><section className="panel sk-player-scope"><SkeletonLine width="medium"/><div>{slots.slice(0,4).map(slot=><span key={slot}><SkeletonLine width="long"/><SkeletonLine width="short"/></span>)}</div></section><div className="sk-player-workbench"><section className="panel sk-player-directory"><div className="sk-player-tools"><SkeletonLine width="medium" size="control"/><SkeletonLine width="full" size="control"/></div><SkeletonRows label="Loading player observations." rows={5}/></section><aside className="panel sk-player-inspector"><div className="sk-identity"><SkeletonLine size="avatar"/><span><SkeletonLine width="long" size="value"/><SkeletonLine width="short"/></span></div><SkeletonLine width="full" size="control"/><div className="sk-player-evidence">{slots.slice(0,4).map(slot=><div key={slot}><SkeletonLine width="medium"/><SkeletonLine width="long" size="value"/></div>)}</div><SkeletonLine width="full"/><SkeletonLine width="full" size="control"/></aside></div></div>;
 }
 function ChatGeometry() {
-  return <section className="panel sk-chat-panel">
-    <div className="sk-chat-list"><SkeletonLine width="medium"/><div className="sk-chat-recent">{slots.slice(0,4).map(slot=><div key={slot}><SkeletonLine size="avatar"/><span><SkeletonLine width="long"/><SkeletonLine width="medium"/></span></div>)}</div></div>
-    <div className="sk-chat-thread"><div className="sk-chat-heading"><SkeletonLine size="avatar"/><span><SkeletonLine width="medium"/><SkeletonLine width="long"/></span></div><ChatSkeleton/><div className="sk-chat-compose"><SkeletonLine width="full" size="control"/><SkeletonLine size="avatar"/></div></div>
+  return <section className="panel sk-chat-panel sk-atlas-chat">
+    <div className="sk-chat-list"><SkeletonLine width="medium"/><div className="sk-chat-recent">{slots.slice(0,4).map(slot=><div key={slot}><SkeletonLine size="avatar"/><span><SkeletonLine width="long"/><SkeletonLine width="medium"/></span></div>)}</div><div className="sk-chat-roster"><SkeletonLine width="medium"/>{slots.slice(0,3).map(slot=><div key={slot}><SkeletonLine size="avatar"/><SkeletonLine width="long"/></div>)}</div></div>
+    <div className="sk-chat-thread"><div className="sk-chat-heading"><SkeletonLine size="avatar"/><span><SkeletonLine width="medium"/><SkeletonLine width="long"/></span></div><ChatSkeleton/><div className="sk-chat-compose-area"><div className="sk-chat-compose-tools"><SkeletonLine width="short" size="control"/><SkeletonLine width="short" size="control"/></div><div className="sk-chat-compose"><SkeletonLine width="full" size="control"/><SkeletonLine size="avatar"/></div><SkeletonLine width="long"/></div></div>
   </section>;
 }
 
@@ -81,9 +90,9 @@ function PageGeometry({ page }: { page: string }) {
     case 'fleet':
       return <><KpiSkeleton /><div className="split sk-split"><div className="sk-fleet"><SkeletonLine width="medium" /><div className="instances">{slots.slice(0, 4).map(slot => <InstanceSkeleton key={slot}/>)}</div></div><PanelSkeleton><SkeletonLine width="long" size="value" /><div className="sk-chart" /></PanelSkeleton></div></>;
     case 'metrics':
-      return <><KpiSkeleton count={5}/><div className="pair sk-split"><PanelSkeleton/><PanelSkeleton/></div><div className="pair sk-split"><PanelSkeleton chart/><PanelSkeleton chart/></div></>;
+      return <MetricsGeometry/>;
     case 'players':
-      return <><KpiSkeleton/><div className="sk-forms"><PanelSkeleton/></div><div className="split sk-split"><PanelSkeleton/><PanelSkeleton/></div></>;
+      return <PlayersGeometry/>;
     case 'activity':
       return <ActivityGeometry/>;
     case 'chat':
@@ -95,9 +104,13 @@ function PageGeometry({ page }: { page: string }) {
     case 'create':
       return <div className="sk-forms"><PanelSkeleton/><PanelSkeleton/><PanelSkeleton/></div>;
     default:
-      return <><KpiSkeleton/><div className="hero overview-hero sk-split"><PanelSkeleton chart/><PanelSkeleton/></div>
-        <div className="section"><SkeletonLine width="short" /></div>
-        <div className="instances overview-instances sk-overview" data-wide-fleet="true">{slots.slice(0, 5).map(slot => <InstanceSkeleton key={slot}/>)}</div></>;
+      return <div className="atlas-layout sk-atlas-overview">
+        <div className="panel atlas-host-strip">{slots.slice(0,4).map(slot=><div className="atlas-host-cell" key={slot}><SkeletonLine width="medium"/><SkeletonLine size="value" width="short"/><SkeletonLine width="long"/></div>)}</div>
+        <div className="atlas-topology-region"><section className="panel atlas-skeleton-map"><SkeletonLine width="medium"/><div className="atlas-skeleton-nodes">{slots.slice(0,5).map(slot=><InstanceSkeleton key={slot}/>)}</div></section></div>
+        <aside className="panel atlas-inspector atlas-skeleton-inspector"><SkeletonLine width="medium"/><div className="sk-identity"><SkeletonLine size="avatar"/><span><SkeletonLine size="value" width="medium"/><SkeletonLine width="long"/></span></div><SkeletonLine size="control" width="full"/><div className="atlas-inspector-metrics"><PanelSkeleton/><PanelSkeleton/></div><SkeletonLine width="full"/><SkeletonLine width="full"/><PanelSkeleton/><SkeletonLine width="full" size="control"/></aside>
+        <section className="panel atlas-pulse atlas-skeleton-pulse"><SkeletonLine width="medium"/><div className="sk-chart plot"/></section>
+        <section className="panel atlas-incident atlas-skeleton-incident"><SkeletonLine width="long"/></section>
+      </div>;
   }
 }
 

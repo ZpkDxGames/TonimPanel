@@ -370,9 +370,6 @@ func (m *Manager) operationStage(id, action, summary, outcome string, requestID 
 	}
 	return requestID, tx.Commit()
 }
-func (m *Manager) Action(id, action string, confirm bool, countdown int) error {
-	return m.ActionConfirmed(id, action, confirm, countdown, nil)
-}
 
 // ActionConfirmed checks optional typed confirmation inside the supervisor lock.
 // Older clients still use the existing explicit confirmation flag.

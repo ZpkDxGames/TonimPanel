@@ -13,9 +13,3 @@
 .v6-admin :is(input:not([type="checkbox"], [type="hidden"]), textarea) { width: 100%; min-width: 0; color: var(--text-primary); background: var(--bg-recessed); border: var(--strong); border-radius: var(--control); padding: var(--sm); font: inherit; min-height: 40px; }
 .v6-admin textarea { resize: vertical; font: var(--metric); }
 .v6-admin .actions { flex-wrap: wrap; align-items: center; }
-.v6-admin-list { list-style: none; margin: 0; padding: 0; }
-.v6-admin-list li { display: flex; min-width: 0; gap: var(--sm); align-items: center; justify-content: space-between; padding-block: var(--sm); border-bottom: var(--line); }
-.v6-admin-list button { flex: none; }
-@media (max-width: 480px) {
-  .v6-admin-list li { align-items: start; }
-}

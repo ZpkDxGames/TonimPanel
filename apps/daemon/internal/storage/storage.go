@@ -202,15 +202,6 @@ const Lifetime = 90 * 24 * time.Hour
 const Idle = 30 * 24 * time.Hour
 
 func hash(token string) []byte { x := sha256.Sum256([]byte(token)); return x[:] }
-func (s *Store) Login(ctx context.Context, name, password, otp string, now time.Time, agents ...string) (string, error) {
-	agent := ""
-	if len(agents) > 0 {
-		agent = agents[0]
-	}
-	token, _, err := s.LoginOwner(ctx, name, "", password, otp, now, agent)
-	return token, err
-}
-
 func (s *Store) verifyLocalOwner(ctx context.Context, name, alias, password, otp string, now time.Time, sessionBound bool) (string, int64, error) {
 	var username string
 	var salt, stored, seed []byte
