@@ -121,7 +121,7 @@ All colors, radii, shadows, spacing and durations MUST come from CSS variables. 
 ### Surface rules
 - NEVER use `#000000` as a background.
 - Card: `--bg-surface`, `1px solid var(--line-subtle)`, `--r-lg`, `--shadow-1`, padding `--s-6` (`--s-4` below 640px).
-- Hero/control header: `--r-xl`, `--shadow-2`, plus ONE faint status wash: `linear-gradient(105deg, var(--status-soft), transparent 45%)` over `--bg-surface`. Set `--status-soft` from server state.
+- Shallow panoramic artwork is permitted in Network and game-instance Summary as a separate decorative strip, using original local optimized assets; it is not evidence of runtime state or the current world. Keep all KPIs, labels, controls and charts outside the image. Neutral Velocity and analytical/operation pages do not need scenic imagery.
 - Menus and popovers: `--bg-raised`, `--line-default`, `--r-md`, `--shadow-3`.
 - Glass (`backdrop-filter: blur(12px)` with `--bg-glass`) is allowed ONLY on the sticky top bar, command palette and floating toolbars. NEVER on data cards or the console.
 - Nesting: at most one inset well inside a card. No card inside a card.
@@ -130,7 +130,7 @@ All colors, radii, shadows, spacing and durations MUST come from CSS variables. 
 ### Color rules
 - `--ok`: online, healthy, optimal TPS. `--warn`: load warnings, memory pressure, transitional states. `--crit`: destructive actions, crash, unexpected offline, critical thresholds. `--accent`: active nav, focus, links, neutral telemetry.
 - A server stopped on purpose is `--idle`, not `--crit`.
-- Color MUST NEVER be the only signal. Pair it with text and an icon or shape.
+- Color MUST NEVER be the only signal. Pair it with text and an icon or shape. Desktop status in the selected sidebar uses an accessible state label, and the collapsed mobile context exposes the same meaning; do not duplicate the status in the page header.
 - Healthy metrics keep the primary text token values with a small status mark. Do not paint every good number green.
 
 ### Health thresholds (define once in config, never inline)
@@ -181,40 +181,75 @@ All colors, radii, shadows, spacing and durations MUST come from CSS variables. 
 
 ## 4. Layout and Visual Hierarchy
 
-### Shell
-- The accepted v6/v7 shell uses a 60px sticky top bar: owner profile at left, centered tab navigation by default, search/notifications at right. Optional persisted expanded (220px) and compact (64px) sidebar modes remain available; no permanent bottom host pill or footer. Mobile uses a floating bottom dock with safe-area clearance. Activity uses labelled task cards at the 768px inspector-drawer breakpoint; keep the original grouping, sort and measured virtualization. A focused Chat composer may temporarily hide the dock only when the visual viewport confirms a keyboard, retaining the draft and accessible send controls.
-- Keep a single active marker, local SVG icons and accessible names; command navigation and notifications remain reachable. Preserve the approved profile identity.
-- **Page:** shared content cap in V8.2 is up to 1600px on wide screens with responsive gutters and the existing compact-density preference. A visible desktop Overview density control uses the same persisted preference; five complete cards fit in a row when their container can support them. Do not create per-page width jumps.
-- Console uses available width and height within the same workspace.
+### Nightfall shell — owner-approved server-first workspace
 
-### Bento grid
-- 12 columns. One dominant region per screen, visibly larger than its neighbors.
-- **Instance dashboard order:**
-  1. Control header, 12 cols: state, name, software/version badge, uptime, Start/Restart/Stop, overflow with Kill.
-  2. Connection bar, 12 cols: address in mono, copy, public/private state, exposure control.
-  3. KPI row, 4 × 3 cols: TPS, MSPT, Players, Memory. Each with trend.
-  4. Performance chart 8 cols + resource rings (CPU, RAM, Disk) 4 cols.
-  5. Live console 8 cols + players and recent events 4 cols.
-- **Node overview order:** node switcher and health summary; CPU load and per-core (8) + RAM/swap rings (4); network ingress/egress (6) + disk I/O and capacity (6); all-instances aggregate table with state, players, TPS, CPU, RAM and row sparkline.
-- **Instance library:** cards with `repeat(auto-fill, minmax(300px, 1fr))`: state, name, version, players, memory bar, one primary action. Offer a dense table view above 8 instances. Include search, state filter and sort.
-- **Other pages:**
-  - Players: virtualized table with search; kick, ban, op in a row menu.
-  - Worlds/Backups: size, last backup, verification result, restore and delete.
-  - Mods/Plugins: list plus detail drawer; version, compatibility, enabled state, "restart required".
-  - Settings: grouped forms with labels, help text, inline validation, sticky unsaved-changes bar with diff summary, raw-file view in mono.
+- A fixed desktop navigation column (~220px, optional compact rail) is the stable
+  spine of the application. Group Network and Host workspaces, discovered Java
+  runtimes (proxy then backends), managed Bedrock and independent Bedrock, other
+  supported runtimes, then Network chat and Settings. Never infer routing or add
+  fabricated servers. Exact instance identities, not display names, determine
+  available links and state.
+- The fixed top bar presents brand, command search and tools (notifications and
+  owner identity). The selected instance is named once visually in the sidebar.
+  Show one authoritative state marker per desktop instance with exact accessible
+  text (including stale or unverified); on narrow screens expose the marker in
+  the contextual selector when the sidebar is concealed. Do not use an extra
+  global "live" label followed by an identical online status count.
+- The default appearance replaces the former centered tab navigation and Atlas
+  landing map. Maintain a coherent dark-first, deep graphite/navy material
+  palette, restrained teal accents and intentional selected-state contrast.
+  Material highlights should follow shared tokens, not per-card random
+  gradients. Light mode, owner appearance choices and the shared green RAM
+  role remain supported.
+- **Page:** shared content width, consistent alignment/gutters and reserved
+  scrollbar geometry across routes. The Network/instance Summary may have one
+  separate decorative shallow panorama. Layout must not repeat chart information
+  as decorative meters.
+- **Contextual tabs:** Summary, Console, Files, Players, Backups and Settings
+  where capabilities support them; Events, Worlds, Mods/Plugins and Gamerules
+  remain reachable through contextual group tabs and direct links.
+- Preserve existing command search, notifications, recovery, owner sessions and
+  appearance preferences. Keep legacy canonical hashes accepted. Do not remove
+  existing protections or route content to simplify styling.
+
+### Page hierarchy
+
+- **Network:** inventory comparison and trustworthy Java sessions are the main
+  operational region; host/player history, incidents and related events remain
+  visible. Explicitly scope independent Bedrock and disclose coverage gaps.
+  Operator-authored Atlas mapping can remain in a deliberate collapsed secondary
+  disclosure; it must stay presentation-only.
+- **Host:** resource monitor with CPU, memory, storage and network measurements
+  plus read-only process and service workspaces. Retain resource/accounting
+  meanings, measured virtualization, selected task lifetime and coverage.
+- **Instance Summary:** contextual actions and connection information, observed
+  capacity-aware KPIs, a dominant performance plot, roster/runtime details and
+  recent events/console preview. Use the existing live data and exact capability
+  distinctions; missing values remain missing.
+- **Console:** no panorama; favor available width and height, virtualized log
+  stream, searchable/filterable output, explicit follow/pause, quick supported
+  actions and command audit. Preserve all destructive safeguards.
+- **Other pages:** keep existing Fleet search, filters, sort and inspector;
+  Players identity/access, Worlds and Backups (including optional Drive),
+  Mods/Plugins, File Studio, structured Settings and recovery capabilities.
+  Contextual placement changes presentation only, not authorization.
+- **Chat:** retain conversation-first native-feeling layout, actual destination,
+  draft/scroll continuity, roster and explicit delivery history.
 
 ### Responsive
+
 | Width | Behavior |
 |---|---|
-| ≥ 1280 | Full grid; respect chosen top bar or sidebar |
-| 1024–1279 | Compact navigation where needed; stack pairs when needed; KPIs fit without overflow |
-| 640–1023 | Compact top navigation; KPIs 2-up; charts full width |
-| < 640 | KPIs 2-up (1-up below 360); power controls in sticky bottom bar; tables become row cards |
+| ≥ 1280 | Expanded desktop sidebar; aligned workbench grids |
+| 1024–1279 | Compact rail where useful, panels stack as available space demands |
+| 640–1023 | Responsive navigation disclosure; charts and ledgers reflow |
+| < 640 | Mobile disclosure; 1-up or 2-up KPIs where they fit; table rows reflow; controls accessible |
 
-- Use container queries for card internals.
 - No page-level horizontal scroll. Console long lines wrap by default on mobile.
 - Never hide state, the primary action or connection loss on small screens.
-- Touch targets ≥ 44×44px; respect `env(safe-area-inset-bottom)`.
+- Touch targets ≥ 44×44px; respect safe areas and the visual viewport.
+- Keep focus visible and restore mobile disclosure focus on dismissal; retain
+  existing route continuity and reduced-motion behavior.
 
 ---
 
@@ -363,9 +398,9 @@ Run this before reporting any UI task as done. Verify in a rendered browser when
 - [ ] Offline, starting, stopping, crashed, stale and reconnecting states render correctly.
 
 **Hierarchy and craft**
-- [ ] A screenshot at 50% size still shows the state and the focal region.
+- [ ] A screenshot at 50% size still shows the state and the focal region; the selected instance identity and state appear once in primary desktop navigation.
 - [ ] One dominant region; spacing and radii come from tokens.
-- [ ] Neither slop nor bare: depth, sparklines and designed idle states are present.
+- [ ] Neither slop nor bare: intentional depth and designed idle states; no duplicate status, decorative gauges, gratuitous gradients or oversized imagery.
 
 **Data**
 - [ ] `tabular-nums` on all live numbers; no jitter across short and long values.

@@ -3,19 +3,36 @@ import { describe, expect, it } from 'vitest';
 import { InitialWorkspaceSkeleton, SkeletonRows, WorkspaceSkeleton } from './Skeleton';
 import { RoutePositions } from './view-continuity';
 
-describe('V9 workspace loading contract', () => {
-  it('uses passive Network Atlas overview silhouette',()=>{
+describe('Nightfall workspace loading contract', () => {
+  it('uses passive Nightfall Network comparison and roster silhouette',()=>{
     const html=renderToStaticMarkup(<WorkspaceSkeleton page="overview"/>);
-    expect(html).toContain('sk-atlas-overview');expect(html).toContain('atlas-host-strip');expect(html).toContain('atlas-skeleton-map');expect(html).toContain('atlas-skeleton-inspector');expect(html).toContain('atlas-skeleton-pulse');expect(html).toContain('atlas-skeleton-incident');expect(html).not.toMatch(/<button|<input|<a |Running|GiB/);
+    for (const marker of ['nf-sk-panorama','nf-sk-tabs','nf-sk-network','nf-sk-comparison','nf-sk-roster','nf-sk-chart','nf-sk-events']) {
+      expect(html).toContain(marker);
+    }
+    expect(html).not.toContain('atlas-skeleton-map');
+    expect(html.match(/class="sk-line"/g)?.length ?? 0).toBeGreaterThan(6);
+    expect(html).not.toMatch(/<button|<input|<a |Running|GiB/);
   });
-  it.each(['overview', 'fleet', 'players', 'metrics', 'activity', 'chat', 'server', 'bedrock', 'preferences', 'create'])('renders passive %s geometry', page => {
+  it.each(['overview', 'fleet', 'players', 'metrics', 'activity', 'processes', 'services', 'events', 'chat', 'server', 'bedrock', 'preferences', 'create', 'recovery'])('renders passive %s geometry', page => {
     const html = renderToStaticMarkup(<WorkspaceSkeleton page={page} />);
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('Loading workspace…');
     expect(html).toContain('aria-hidden="true"');
     expect(html).not.toMatch(/<button|<input|<a |[0-9]+%|GiB|Online|Healthy/);
   });
-  it('keeps conversation and Atlas analytical skeleton geometry passive',()=>{
+  it('removes the panorama from non-Summary instance loading',()=>{
+    const summary=renderToStaticMarkup(<WorkspaceSkeleton page="server"/>);
+    const console=renderToStaticMarkup(<WorkspaceSkeleton page="server" tab="console"/>);
+    const files=renderToStaticMarkup(<WorkspaceSkeleton page="server" tab="files"/>);
+    expect(summary).toContain('nf-sk-panorama');
+    for (const html of [console,files]) {
+      expect(html).toContain('nf-sk-instance');
+      expect(html).toContain('nf-sk-tabs');
+      expect(html).not.toContain('nf-sk-panorama');
+      expect(html).not.toMatch(/<button|<a |<input|Online|Running/);
+    }
+  });
+  it('keeps conversation and analytical skeleton geometry passive',()=>{
     const chat=renderToStaticMarkup(<WorkspaceSkeleton page="chat"/>);
     const activity=renderToStaticMarkup(<WorkspaceSkeleton page="activity"/>);
     expect(chat).toContain('sk-chat-recent');expect(chat).toContain('sk-chat-roster');expect(chat).toContain('sk-chat-compose');
@@ -38,6 +55,7 @@ describe('V9 workspace loading contract', () => {
   it('does not expose identity or interactive actions before session confirmation', () => {
     const html = renderToStaticMarkup(<InitialWorkspaceSkeleton page="overview" retry={() => undefined} />);
     expect(html).toContain('Connecting to the TonimPanel daemon');
+    expect(html).toContain('nf-sk-sidebar');
     expect(html).not.toMatch(/<button|<a |<input/);
   });
   it('uses one descriptive loading state for local skeleton rows', () => {

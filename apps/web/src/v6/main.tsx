@@ -11,7 +11,6 @@ import { loadOptions, readInstanceOptions, saveInstanceOptions } from './Instanc
 import type { Series,Snapshot } from './fixtures';
 import {
   interval,
-  destinations,
   readPrefs,
   readInstances,
   prefsKey,
@@ -20,7 +19,6 @@ import {
   sessionKey,
   type Prefs,
 } from './model';
-import { Icon } from './Icon';
 import {
   SurfaceDepth,
   Preferences,
@@ -30,16 +28,17 @@ import {
 } from './Overlays';
 import { PromptProvider } from './UI';
 import { Operations } from './Operations';
-import { Tools } from './Tools';
+import { Tools, WorkspacePreferences } from './Tools';
+import { NightfallBrand, NightfallNavigation, AreaTabs, workspaceArea } from './NightfallShell';
 import { Overview } from './Overview';
-import { emptyAtlasView, parseAtlasRouting, type AtlasViewState } from './atlas-topology';
+import { emptyAtlasView, parseAtlasRouting, selectableAtlasInstances, type AtlasViewState } from './atlas-topology';
 import {FileStudioSession} from './FileStudioSession';
 import {InstanceWorkspaceSession} from './InstanceWorkspaceSession';
 import { Fleet, Detail, type FleetViewState } from './Fleet';
 import { PilotDetail } from './Pilot';
 import { Metrics } from './Metrics';
 import {initialMetricsView,type MetricsViewState} from './metrics-view';
-import { Activity, defaultActivityView, type ActivityViewState } from './Activity';
+import { Activity, EventHistory, defaultActivityView, type ActivityViewState } from './Activity';
 import { Chat, defaultChatView, type ChatViewState } from './Chat';
 import { Players, defaultPlayersView, type PlayersViewState, type PlayerInspectorRequest } from './Players';
 import { InitialWorkspaceSkeleton, SkeletonRows, WorkspaceSkeleton } from './Skeleton';
@@ -57,7 +56,7 @@ import './styles/players.css';
 import './styles/studio.css';
 import './styles/atlas-foundation.css';
 import './styles/atlas-topology.css';
-import './styles/atlas-overview.css';
+import './styles/fleet-inspector.css';
 import './styles/atlas-fleet.css';
 import './styles/atlas-instance.css';
 import './styles/atlas-instance-tools.css';
@@ -70,49 +69,8 @@ import './styles/atlas-people-skeleton.css';
 import './styles/atlas-shell-controls.css';
 import './styles/atlas-overlays.css';
 import './styles/atlas-auth.css';
+import './styles/nightfall.css';
 
-function Navigation({ page }: { page: string }) {
-  const index = destinations.findIndex(([id]) => page === id);
-  return (
-    <nav
-      aria-label="Workspace"
-      className="tabs"
-      style={{'--nav-count':destinations.length} as React.CSSProperties}
-      onKeyDown={(e) => {
-        const links = e.currentTarget.querySelectorAll('a'),
-          i = Array.from(links).indexOf(e.target as HTMLAnchorElement);
-        const next = (
-          {
-            ArrowLeft: i + links.length - 1,
-            ArrowUp: i + links.length - 1,
-            ArrowRight: i + 1,
-            ArrowDown: i + 1,
-            Home: 0,
-            End: links.length - 1,
-          } as Record<string, number>
-        )[e.key];
-        if (next !== undefined && !e.altKey) {
-          e.preventDefault();
-          links[next % links.length]?.focus();
-        }
-      }}
-    >
-      <span className="marker" style={{ '--i': index } as React.CSSProperties} />
-      {destinations.map(([id, name, icon]) => (
-        <a
-          href={'#' + id}
-          aria-current={id === page ? 'page' : undefined}
-          key={id}
-          data-tip={name}
-          aria-label={name}
-        >
-          <Icon name={icon} size={19} />
-          <span>{name}</span>
-        </a>
-      ))}
-    </nav>
-  );
-}
 const RecoveryCentre=lazy(()=>import('./RecoveryCentre').then(module=>({default:module.RecoveryCentre})));
 const OwnerSessions=lazy(()=>import('./WorkspaceTools').then(module=>({default:module.OwnerSessions})));
 const CreateInstance=lazy(()=>import('./WorkspaceTools').then(module=>({default:module.CreateInstance})));
@@ -142,7 +100,7 @@ function App({preview}:{preview?:DemoSource}) {
     [system, setSystem] = useState(light.matches);
   const [out, sign] = useState(() => demo && restore(sessionKey, true) === true);
   const [demoData, tick] = useState(() => preview ? loadOptions(preview.initial) : null),
-    [series, change] = useState<Series>('cpu'),
+    [series, change] = useState<Series>('players'),
     [range, resize] = useState(60);
   const [fleetView, setFleetView] = useState<FleetViewState>({ filter: 'all' });
   const [atlasView, changeAtlasView]=useState<AtlasViewState>(restoreAtlasView);
@@ -173,13 +131,12 @@ function App({preview}:{preview?:DemoSource}) {
   const setDemo:React.Dispatch<React.SetStateAction<NonNullable<typeof demoData>>> = update=>{
     if(demo)tick(current=>current?(typeof update==='function'?update(current):update):current);
   };
-  const active =
-    page === 'server' || page === 'create' || page === 'bedrock' || page==='recovery' ? 'fleet' : destinations.some(([key]) => key === page) ? page : 'overview';
   const theme = prefs.theme === 'system' ? (system ? 'light' : 'dark') : prefs.theme;
   const patch = (next: Partial<Prefs>) => set((p) => ({ ...p, ...next }));
   useLayoutEffect(() => {
     Object.assign(document.documentElement.dataset, {
       theme,
+      nightfall: "",
       density: prefs.density,
       cadence: prefs.cadence,
       navigation: prefs.navigation,
@@ -281,7 +238,7 @@ function App({preview}:{preview?:DemoSource}) {
       </main>
     );
   if(!demo&&live.phase==='signed-out')return <LiveLogin login={live.login}/>;
-  if(!demo&&(!live.owner||!data))return <InitialWorkspaceSkeleton page={page} error={live.error} retry={live.retry}/>;
+  if(!demo&&(!live.owner||!data))return <InitialWorkspaceSkeleton page={page} tab={page==="bedrock"?id:tab} error={live.error} retry={live.retry}/>;
   if(!data)return null;
   const visible = {
     ...data,
@@ -292,11 +249,25 @@ function App({preview}:{preview?:DemoSource}) {
   };
   const all = readInstances(visible);
   const independentPilot = all.some(s => s.id === 'tonimbedrock') ? null : pilot;
-  const workspace = { data: visible, all, pilot, scopeLabel: inventoryScope(all.length, !!independentPilot, !!visible.instanceReadingsStale) };
-  const needsInventory = ['overview','fleet','players','metrics','server','create','recovery'].includes(page);
+  const verifiedInventory=selectableAtlasInstances(all);
+  const scopeLabel=verifiedInventory.length!==all.length?verifiedInventory.length+' eligible managed identities · inventory unverified':inventoryScope(all.length, !!independentPilot, !!visible.instanceReadingsStale);
+  const workspace = { data: visible, all, pilot, scopeLabel };
+  const needsInventory = ['overview','fleet','players','metrics','activity','processes','services','events','server','create','recovery'].includes(page);
   const loadingInventory = !demo && needsInventory && live.initialInventoryPending;
   const lastHostSample=visible.hostData?.rows.at(-1);
   const inventoryFailure = !demo && needsInventory ? live.initialInventoryError : null;
+  const area=workspaceArea(page);
+  const areaTabs=area==='network'&&page!=='overview'?
+    [{href:'#overview',label:'Overview',active:false},{href:'#players',label:'Players',active:page==='players'},{href:'#events',label:'Events',active:page==='events'},{href:'#fleet',label:'Fleet details',active:page==='fleet'}]:
+    area==='host'?
+    [{href:'#metrics',label:'Resources',active:page==='metrics'},{href:'#processes',label:'Processes',active:page==='activity'||page==='processes'},{href:'#services',label:'Services',active:page==='services'}]:
+    area==='settings'?
+    [{href:'#preferences',label:'Preferences & account',active:page==='preferences'},{href:'#recovery',label:'Recovery centre',active:page==='recovery'},...(data.authoritative?[{href:'#create',label:'Create instance',active:page==='create'}]:[])] : null;
+  function changeActivity(next:ActivityViewState){
+    setActivityView(next);
+    if(page==='services' && next.scope!=='service')location.hash=next.scope==='process'?'#processes':'#activity';
+    else if(page==='processes' && next.scope!=='process')location.hash=next.scope==='service'?'#services':'#activity';
+  }
   return (
     <WorkspaceQueries key={demo?'preview':live.owner?.username}>
     <Preferences.Provider value={prefs}>
@@ -313,36 +284,23 @@ function App({preview}:{preview?:DemoSource}) {
               >
                 Skip to content
               </button>
-              <header className="bar glass">
+              <header className="bar glass nf-topbar">
                 <div className="inner">
                   <Tools prefs={prefs} patch={patch} data={visible} owner={demo?undefined:live.owner??undefined} signOut={demo?()=>session(true):live.logout}>
-                    <div className="navigation">
-                      <Navigation page={active} />
-                      {prefs.navigation !== 'top' && (
-                        <button type="button"
-                          className="square side-button"
-                          aria-label={
-                            prefs.navigation === 'sidebar' ? 'Collapse sidebar' : 'Expand sidebar'
-                          }
-                          onClick={() =>
-                            patch({
-                              navigation: prefs.navigation === 'sidebar' ? 'compact' : 'sidebar',
-                            })
-                          }
-                        >
-                          <Icon name={prefs.navigation === 'sidebar' ? 'collapse' : 'expand'} />
-                        </button>
-                      )}
-                    </div>
+                    <NightfallBrand/>
                   </Tools>
                 </div>
               </header>
               <div className="frame">
+                <NightfallNavigation {...{page,id,all,pilot}}/>
                 <main id="content" tabIndex={-1} ref={main}>
+                  {demo&&<output className="nf-demo-banner">Local preview · simulated data, no live server connected.</output>}
+                  {areaTabs&&<AreaTabs tabs={areaTabs} label={area+" sections"}/>}
+                  {!demo&&page!=="overview"&&!live.inventoryIdentityValid&&<p className="warning" role="alert">Instance inventory has missing or ambiguous identities. Write actions are paused until the registry is verified.</p>}
                   {!demo&&!loadingInventory&&!inventoryFailure&&(live.phase!=='connected'||visible.instanceReadingsStale)&&<output className="panel" style={{padding:'12px',marginBottom:'12px',display:'block'}}>{live.error??(live.phase==='connecting'?'Connecting to the daemon…':live.phase==='connected'?'Managed instance readings are unavailable or stale. Power controls are disabled.':'Live connection interrupted. Showing only the last reported readings.')} {live.reconnectAttempt > 0 && <>Attempt {live.reconnectAttempt}. </>}{lastHostSample && <>Last sample: {new Date(lastHostSample.at).toLocaleTimeString()}. </>}<button type="button" className="button" onClick={live.retry}>Retry connection</button></output>}
                   <div key={page + id} className="route">
                     {loadingInventory || inventoryFailure ? (
-                      <WorkspaceSkeleton page={page} label="Loading instance inventory…" error={inventoryFailure} retry={live.retry}/>
+                      <WorkspaceSkeleton page={page} tab={page==="bedrock"?id:tab} label="Loading instance inventory…" error={inventoryFailure} retry={live.retry}/>
                     ) : page === 'bedrock' && data.authoritative ? (
                       <PilotDetail consoleView={id === 'console'} />
                     ) : page === 'server' ? (
@@ -355,16 +313,18 @@ function App({preview}:{preview?:DemoSource}) {
                       <Players instances={live.live.instances} enabled={!demo} ready={live.writeReady} connecting={live.phase==='connecting'||live.phase==='checking'} privatePilot={!!independentPilot} view={playersView} change={setPlayersView} requestedPlayer={requestedPlayer} requestHandled={()=>setRequestedPlayer(undefined)}/>
                     ) : page === 'metrics' ? (
                       <Metrics {...workspace} view={metricsView} onViewChange={setMetricsView}/>
-                    ) : page === 'activity' ? (
-                      <Activity {...workspace} view={activityView} change={setActivityView}/>
+                    ) : page === 'events' ? (
+                      <EventHistory {...workspace}/>
+                    ) : page === 'activity' || page === 'processes' || page==='services' ? (
+                      <Activity {...workspace} view={page==='services'?{...activityView,scope:'service'}:page==='processes'?{...activityView,scope:'process'}:activityView} change={changeActivity}/>
                     ) : page === 'chat' ? (
                       <Chat instances={live.live.instances} enabled={!demo} writeReady={live.writeReady} scopeLabel={workspace.scopeLabel} privatePilot={!!independentPilot} view={chatView} change={setChatView} openPlayer={openPlayer} />
                     ) : page === 'preferences' ? (
-                      demo ? <p>This preview has no signed-in sessions.</p> : <Suspense fallback={<section className="panel"><SkeletonRows label="Loading sessions…"/></section>}><OwnerSessions /></Suspense>
+                      <><WorkspacePreferences {...{prefs,patch}}/>{demo ? <p>This preview has no signed-in sessions.</p> : <Suspense fallback={<section className="panel"><SkeletonRows label="Loading sessions…"/></section>}><OwnerSessions /></Suspense>}</>
                     ) : page === 'create' ? (
                       demo ? <p>Creating instances is available only on a connected TonimPanel.</p> : <Suspense fallback={<section className="panel"><SkeletonRows label="Loading instance setup…"/></section>}><CreateInstance /></Suspense>
                     ) : (
-                      <Overview {...workspace} {...{ range, resize, series, change, atlasView, changeAtlasView }} changeDensity={density => patch({density})} />
+                      <Overview {...workspace} {...{ range, resize, series, change, atlasView, changeAtlasView }} changeDensity={density => patch({density})} openPlayer={openPlayer}/>
                     )}
                   </div>
                 </main>

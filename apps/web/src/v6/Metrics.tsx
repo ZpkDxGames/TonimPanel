@@ -516,7 +516,7 @@ export function Metrics({
 	return (
 		<div className="atlas-metrics" data-metrics-mode={mode}>
 			<PageHeader
-				title="Metrics"
+				title="Resources"
 				subtitle={scopeLabel ?? "Host compute, memory, storage & traffic"}
 			>
 				<span className="live">

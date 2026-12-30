@@ -28,3 +28,8 @@ export function inventoryScope(registered: number, pilot: boolean, stale = false
     ? `${prefix}${registered + 1} instances · ${registered} managed + 1 private pilot`
     : `${prefix}${registered} managed instance${registered === 1 ? '' : 's'}`;
 }
+
+/** An empty confirmed registry may create instances, but an ambiguous or malformed registry cannot authorize a write. */
+export function uniqueInventoryIdentities(ids: readonly string[]): boolean {
+  return ids.every(id => /^[a-z0-9][a-z0-9_-]{0,62}$/.test(id)) && new Set(ids).size === ids.length;
+}

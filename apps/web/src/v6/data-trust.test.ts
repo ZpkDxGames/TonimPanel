@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cpuText, hostCPU, inventoryScope, measuredSum } from './data-trust';
+import { cpuText, hostCPU, inventoryScope, measuredSum, uniqueInventoryIdentities } from './data-trust';
 import { healthyInstance, healthUnknown, totals, readInstances, type SampledInstance } from './model';
 import type { Snapshot } from './fixtures';
 
@@ -9,6 +9,14 @@ const server: SampledInstance = {
   diskCapacity: 10, players: 0, capacity: 20, tps: 20, mspt: .1, ping: null,
 };
 describe('V8.1 reporting semantics', () => {
+  it('never authorizes writes when inventory contains ambiguous or malformed identities',()=>{
+    expect(uniqueInventoryIdentities([])).toBe(true);
+    expect(uniqueInventoryIdentities(['lobby','tonim-smp','towny','velocity'])).toBe(true);
+    expect(uniqueInventoryIdentities(['lobby','lobby'])).toBe(false);
+    expect(uniqueInventoryIdentities(['lobby','../towny'])).toBe(false);
+    expect(uniqueInventoryIdentities(['Lobby'])).toBe(false);
+    expect(uniqueInventoryIdentities(['a'.repeat(64)])).toBe(false);
+  });
   it.each([[6.76,4,1.69],[0,4,0],[400,4,100],[100,1,100],[1,null,null],[null,4,null],[4,0,null],[4,2.5,null],[900,4,null],[-1,4,null]])('normalizes %j / %j -> %j', (raw,cores,want) => {
     expect(hostCPU(raw,cores)).toBe(want);
   });

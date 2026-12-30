@@ -4,8 +4,8 @@
 
 TonimPanel gives one operator a place to watch host and game-server health, supervise instances, work in their consoles, and manage worlds and backups. It targets Ubuntu 24.04 on ARM64, including ARM VPS deployments. The dashboard ships inside the Go daemon: you do not need a separate frontend service or Node.js in production. Shared desktop overlays and dropdowns use the same accessible control system across the workspace.
 
-> **V11.0.0 · Network Atlas**
-> Stable source promoted from the verified V11.0.0-rc.1 candidate. CI, merge, native target smoke, runtime rollout and publication are separately verified gates. [Network Atlas](#network-atlas-v1100) · [Verification](docs/V11.0-VERIFICATION.md) · [Upgrade and rollback](docs/V11.0-RELEASE.md) · [Changelog](CHANGELOG.md)
+> **V11.1.0 · Nightfall desktop workspace**
+> Server-first navigation and a new visual identity, designed around the existing single-owner control plane. [Workspace design](docs/NIGHTFALL_WORKSPACE.md) · [Upgrade and rollback](docs/V11.1-RELEASE.md) · [Changelog](CHANGELOG.md)
 
 ## What you can do
 

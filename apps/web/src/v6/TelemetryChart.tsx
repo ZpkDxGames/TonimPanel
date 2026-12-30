@@ -21,7 +21,7 @@ export function TelemetryChart({
   label,
   unit,
   digits = 1,
-  capacity = null,
+  capacity = null, threshold,
   markers=[], windowEnd,
 }: {
   markers?: readonly {id:string;at:number;label:string;kind:string}[];
@@ -33,6 +33,7 @@ export function TelemetryChart({
   unit: string;
   digits?: number;
   capacity?: number | null;
+  threshold?: number;
 }) {
   const id = useId(),
     box = useRef<HTMLDivElement>(null);
@@ -57,12 +58,13 @@ export function TelemetryChart({
     : null;
   const factor = rate?.factor ?? 1;
   const format = (n: number | null) => n === null ? 'Not collected' : rate ? formatRate(n) : fmt(n, unit, digits);
-  const canZoom = series === "cpu" || series === "disk" || series === "tps" || (capacity ?? 0) > 0;
+  const limit = Number.isFinite(threshold) && (threshold??0)>0 ? threshold : undefined;
+  const canZoom = !limit && (series === "cpu" || series === "disk" || series === "tps" || (capacity ?? 0) > 0);
   const ticks = telemetryTicks(
     rate
       ? rows.map((row) => ({ ...row, value: row.value == null ? null : row.value * factor, maximum: row.maximum == null ? null : row.maximum * factor }))
       : rows,
-    series, zoom, capacity,
+    series, limit ? false : zoom, limit ? Math.max(capacity??0,limit) : capacity,
   );
   const left = rate ? 54 : unit === '%' ? 48 : 36,
     right = w - 20,
@@ -102,7 +104,7 @@ export function TelemetryChart({
   return (
     <div className="plot" ref={box} {...graph.plot}>
       <div className="chart-tools">
-        <small className="chart-scale">{zoom ? 'Zoomed' : canZoom ? 'Full scale' : 'Observed scale'} · 0–{ticks.at(-1)}{rate ? ' ' + rate.unit : unit}</small>
+        <small className="chart-scale">{zoom ? 'Zoomed' : canZoom || limit ? 'Full scale' : 'Observed scale'} · 0–{ticks.at(-1)}{rate ? ' ' + rate.unit : unit}</small>
         <div>
           {canZoom && <button type="button" className="link chart-action" aria-pressed={zoom} disabled={!hasSamples}
              aria-label={label + (zoom ? ' reset full scale' : ' zoom to readings')}
@@ -123,7 +125,7 @@ export function TelemetryChart({
           'aria-valuenow': clamp(focus?.at ?? lastReading, first, lastReading),
           'aria-valuetext': focus ? stamp(focus.at) + ' ' + value + (focus.aggregated ? ' bucket average' : '') : value,
         } : {})}
-        aria-description={zoom ? 'Zoomed scale' : canZoom ? 'Full scale' : 'Observed scale'}
+        aria-description={zoom ? 'Zoomed scale' : canZoom || limit ? 'Full scale' : 'Observed scale'}
         onPointerMove={(e) => {
           if (interactive && !pinned && e.pointerType === 'mouse')
             move(select(e.currentTarget, e.clientX, e.clientY)?.at ?? null);
@@ -187,7 +189,7 @@ export function TelemetryChart({
           </g>
         ))}
         {Array.from({ length: first===last?1:n }, (_, i) => {
-          const at = first + ((last - first) * i) / (n - 1);
+          const at = first === last ? first : first + ((last - first) * i) / (n - 1);
           return (
             <text
               key={`axis-${x(at)}-${at}-${i===0?'start':i===n-1?'end':'middle'}`}
@@ -199,6 +201,7 @@ export function TelemetryChart({
             </text>
           );
         })}
+        {limit && <line className="nf-budget-line" x1={left} x2={right} y1={axisY(limit)} y2={axisY(limit)} stroke="var(--warning, #dfad53)" strokeWidth={1.5} strokeDasharray="5 6"><title>{label} reference: {format(limit)}</title></line>}
         {markers.filter(m=>m.at>=first&&m.at<last).map(m=><g key={m.id} className="studio-marker"><title>{stamp(m.at)} · {m.label}</title><path d={'M'+x(m.at)+' '+top+'V'+floor}/><circle cx={x(m.at)} cy={top} r="3"/></g>)}
         {rows.flatMap(row => {
           if (row.value === null || !row.aggregated || (row.minimum == null && row.maximum == null)) return [];

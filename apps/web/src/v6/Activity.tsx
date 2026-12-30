@@ -50,7 +50,7 @@ export function EventHistory({ data, all, source }: Workspace & { source?: strin
   return (
     <>
       <PageHeader
-        title={source ? 'Events' : 'Activity'}
+        title={source ? 'Events' : 'Network events'}
         subtitle={source ? 'Instance event history' : 'Instance and VPS events'}
       >
         <span className="live">

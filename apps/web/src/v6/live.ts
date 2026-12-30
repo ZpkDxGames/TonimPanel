@@ -15,6 +15,7 @@ import {hostReadings,paperReadings,IncidentBook,type Incident} from './incidents
 import type { Frame, Instance } from './live-adapters';
 import { BoundedReads } from './bounded-reads';
 import { rosterGeneration, validRosterId } from './player-directory';
+import { uniqueInventoryIdentities } from './data-trust';
 
 type Phase = 'checking' | 'signed-out' | 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
 type Power = z.infer<typeof ApiInstanceActionRequest>['action'];
@@ -328,7 +329,8 @@ export function useLiveWorkspace({ enabled, instanceId, instanceTab, cadence }: 
     queryFn:({signal})=>api(InstanceStorageList,'/api/vps/instances/storage',{signal}),
     enabled:signedIn,refetchInterval:30_000,staleTime:15_000,
   },liveClient);
-  const realInstance = instancesQuery.data?.find((entry) => entry.id === rawId);
+  const matchingInstances=instancesQuery.data?.filter(entry=>entry.id===rawId)??[];
+  const realInstance=matchingInstances.length===1?matchingInstances[0]:undefined;
   const detailReads=detailReadScope(instanceTab);
   const backupId=detailReads.backups?rawId:undefined;
   const rosterQuery = useQuery(rosterOptions(rawId,signedIn&&realInstance?.edition==='java',cadence!=='paused',rosterGeneration(realInstance)),liveClient);
@@ -406,7 +408,8 @@ export function useLiveWorkspace({ enabled, instanceId, instanceTab, cadence }: 
     logs: consoleState?.logs ?? noLogs, now: Date.now(), stale, instancesStale: instanceReadingsStale,
   }), [frame, rows, instances, audit, roster, inventory, rollup, pressure, incidents, observedSignals, runtime, storage, details, rawId, consoleState, stale, instanceReadingsStale]);
 
-  const writeReady = authorized && transportPhase === 'connected' && !stale
+  const identityValid = uniqueInventoryIdentities(instances.map(instance=>instance.id));
+  const writeReady = identityValid && authorized && transportPhase === 'connected' && !stale
     && !instanceReadingsStale && instancesQuery.isSuccess && !instancesQuery.isRefetchError;
   const phase: Phase = session.isError ? 'disconnected' : session.isPending ? 'checking'
     : !authorized ? 'signed-out' : transportPhase === 'connected' && stale ? 'reconnecting' : transportPhase;
@@ -438,6 +441,7 @@ export function useLiveWorkspace({ enabled, instanceId, instanceTab, cadence }: 
     reconnectAttempt,
     error,
     writeReady,
+    inventoryIdentityValid: identityValid,
     inventoryError: inventoryQuery.isError ? liveErrorMessage(inventoryQuery.error) : null,
     rosterError: rosterQuery.isError ? liveErrorMessage(rosterQuery.error) : null,
     inventory,
@@ -526,7 +530,7 @@ export function usePilotFeed(enabled: boolean, paused: boolean) {
   const remaining = expires - Date.now();
   return {
     sample: !query.isError && remaining > 0 && remaining <= 18_000 ? sample ?? null : null,
-    stale: !!sample && !query.isError,
+    stale: !sample || query.isError || remaining <= 0 || remaining > 18_000,
     refresh: () => void query.refetch(),
     busy: query.isFetching,
   };

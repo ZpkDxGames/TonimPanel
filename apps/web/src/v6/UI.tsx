@@ -661,7 +661,7 @@ export function EventRow({
 			data-tip={e.message}
 			className="event"
 			href={
-				brief ? eventTarget(e.serverId) + "/events" : eventTarget(e.serverId)
+				brief ? (e.serverId==="vps"?"#events":eventTarget(e.serverId) + "/events") : eventTarget(e.serverId)
 			}
 		>
 			<Signal event={e} />

@@ -153,6 +153,7 @@ export function PilotDetail({ consoleView }: { consoleView: boolean }) {
 		>
 			<InstanceWorkspaceHeader
 				name="TonimBedrock"
+				panorama="bedrock"
 				subtitle={
 					"Bedrock" +
 					(sample ? " " + sample.version : "") +
@@ -204,7 +205,7 @@ export function PilotInspector({
 			style={tone("survival")}
 			aria-label="Bedrock pilot details"
 		>
-			<PilotIdentity feed={feed} />
+			{consoleView === undefined && <PilotIdentity feed={feed} />}
 			{!s && (
 				<p>
 					{feed.stale

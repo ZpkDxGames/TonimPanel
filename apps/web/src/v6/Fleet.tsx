@@ -76,7 +76,7 @@ function BedrockPlayers({ s }: { s: SampledInstance }) {
 	const ops = useOperations();
 	const ask = usePrompt();
 	const [name, edit] = useState("");
-	const ready = !!ops.live?.writeReady && running(s);
+	const ready = !!ops.live?.writeReady && !s.telemetryStale && running(s);
 	const target = name.trim();
 	const valid = /^[A-Za-z0-9_][A-Za-z0-9_ ]{0,15}$/.test(target);
 	async function submit(action: string) {
@@ -156,7 +156,7 @@ function BedrockPlayers({ s }: { s: SampledInstance }) {
 function Players({ s, data }: ServerView) {
 	const ops = useOperations(),
 		menu = useMenu();
-	const online = data.players.filter((p) => running(s) && p.serverId === s.id);
+	const online = data.players.filter((p) => !s.telemetryStale && running(s) && p.serverId === s.id);
 	return (
 		<section className="panel">
 			<div className="row">
@@ -233,13 +233,18 @@ type ServerView = { s: SampledInstance; data: Snapshot };
 function Console({ data, s, mini = false }: ServerView & { mini?: boolean }) {
 	const prefs = usePrefs(),
 		ops = useOperations(),
-		menu = useMenu();
+		menu = useMenu(),
+		ask = usePrompt();
 	const [filter, level] = useState("all"),
 		[paused, pause] = useState<Log[] | null>(null);
+	const [search, searchFor] = useState("");
+	const [autoFollow, setAutoFollow] = useState<boolean | null>(null);
+	const auto = autoFollow ?? prefs.autoScrollConsole;
+	const query = search.trim().toLocaleLowerCase();
 	const [input, set] = useConsoleDraft(s.id);
 	const box = useRef<HTMLDivElement>(null);
 	const rows = (paused ?? data.logs).filter(
-		(l) => l.serverId === s.id && (filter === "all" || filter === l.level),
+		(l) => l.serverId === s.id && (filter === "all" || filter === l.level) && (!query || renderLog(l).toLocaleLowerCase().includes(query)),
 	);
 	const virtual = useVirtualizer({
 		count: rows.length,
@@ -254,28 +259,41 @@ function Console({ data, s, mini = false }: ServerView & { mini?: boolean }) {
 	useLayoutEffect(() => {
 		following.current = true;
 		setBehind(false);
-	}, [filter, prefs.autoScrollConsole]);
+	}, [filter, auto, query]);
 	const latest = rows.at(-1)?.id;
-	const ready = running(s) && (!ops.live || ops.live.writeReady);
+	const ready = running(s) && !s.telemetryStale && (!ops.live || ops.live.writeReady);
 	useLayoutEffect(() => {
 		if (
 			latest &&
-			prefs.autoScrollConsole &&
+			auto &&
 			!paused &&
 			following.current &&
 			rows.length
 		)
 			virtual.scrollToIndex(rows.length - 1, { align: "end" });
-	}, [latest, prefs.autoScrollConsole, paused, rows.length, virtual]);
+	}, [latest, auto, paused, rows.length, virtual]);
 	function send(line: string) {
 		if (!ready || !line.trim()) return;
 		following.current = true;
 		setBehind(false);
 		pause(null);
 		level("all");
+		searchFor("");
 		set("");
 		ops.command(s, line);
 	}
+	function copyVisible() {
+		ops.copy(virtual.getVirtualItems().flatMap(item => {const row=rows[item.index];return row ? [renderLog(row)] : []}).join("\n"), "Visible logs");
+	}
+	async function preset(command: string) {
+		if (!ready) return;
+		if (command === "save-all") {
+			const consent = await ask({title:`Save all worlds on ${s.name}?`, detail:"Request a save-all command. The server console reports its result.", accept:"Save worlds"});
+			if (consent === null) return;
+		}
+		send(command);
+	}
+	const commands: readonly (readonly [string,string])[] = s.bedrock ? [["list", "Player list"],["allowlist list", "Allowlist"],["help","Help"]] : s.proxy ? [["status","Proxy status"],["list","Player list"],["help","Help"]] : [["tps","Tick performance"],["save-all","Save worlds"],["list","Player list"]];
 	function actions(line: Log) {
 		return menu([
 			{
@@ -308,7 +326,7 @@ function Console({ data, s, mini = false }: ServerView & { mini?: boolean }) {
 			})),
 		]);
 	}
-	return (
+	const terminal = (
 		<section
 			className={
 				"panel terminal atlas-terminal" +
@@ -319,7 +337,7 @@ function Console({ data, s, mini = false }: ServerView & { mini?: boolean }) {
 				<div className="atlas-terminal-title">
 					<Icon name="console" size={17} />
 					<div>
-						<h2>Console</h2>
+						<h2>{mini ? "Console" : "Log stream"}</h2>
 						<small>
 							{paused
 								? "Output paused"
@@ -343,6 +361,9 @@ function Console({ data, s, mini = false }: ServerView & { mini?: boolean }) {
 							value={filter}
 							change={level}
 						/>
+						<label className="field nf-console-search"><Icon name="search" size={16}/><input aria-label="Find in logs" placeholder="Find in logs..." value={search} onChange={e=>searchFor(e.target.value)} maxLength={120}/></label>
+						<button type="button" className="button" aria-pressed={auto} onClick={()=>setAutoFollow(!auto)}>Auto-follow {auto ? "on" : "off"}</button>
+						<button type="button" className="square" onClick={copyVisible} disabled={!rows.length} aria-label="Copy visible logs"><Icon name="copy" size={16}/></button>
 						<button
 							type="button"
 							className="button"
@@ -366,7 +387,7 @@ function Console({ data, s, mini = false }: ServerView & { mini?: boolean }) {
 				<span>
 					{behind
 						? "Viewing earlier output"
-						: prefs.autoScrollConsole && !paused
+						: auto && !paused
 							? "Auto-follow enabled"
 							: "Auto-follow paused"}
 				</span>
@@ -487,36 +508,30 @@ function Console({ data, s, mini = false }: ServerView & { mini?: boolean }) {
 					</button>
 				</div>
 			</form>
-			<div className="presets">
+			{mini && <div className="presets">
 				<span className="atlas-quick-label">Quick commands</span>
-				{(s.bedrock
-					? ["list", "allowlist list", "help"]
-					: s.proxy
-						? ["status", "list", "help"]
-						: ["tps", "save-all", "list"]
-				).map((c) => (
-					<button
-						type="button"
-						key={c}
-						className="button"
-						disabled={!ready}
-						onClick={() => send(c)}
-					>
-						{c}
-					</button>
-				))}
-				<small>
-					{data.authoritative ? "Live console" : "Simulation"}
-					{ops.live?.live.droppedConsole
-						? " · " +
-							ops.live.live.droppedConsole +
-							" earlier lines unavailable"
-						: ""}
-				</small>
+				{commands.map(([command]) => <button type="button" key={command} className="button" disabled={!ready} onClick={()=>void preset(command)}>{command}</button>)}
+			</div>}
+			<div className="nf-console-footer">
+				<small>{data.authoritative ? "Live console" : "Simulation"}{ops.live?.live.droppedConsole ? ` · ${ops.live.live.droppedConsole} earlier lines unavailable` : ""}</small>
 			</div>
 		</section>
 	);
+	if (mini) return terminal;
+	const audit = data.events.filter(e => e.serverId === s.id && (e.operation?.action === "instance.command" || e.title.toLowerCase() === "instance command")).slice(0,4);
+	return <div className="nf-console-layout">
+		{terminal}
+		<aside className="panel nf-console-rail" aria-label="Console tools">
+			<div className="nf-panel-head"><h2><Icon name="console" size={18}/> Quick commands</h2></div>
+			<div className="nf-quick-commands">{commands.map(([command,label])=><button type="button" className="button" key={command} onClick={()=>void preset(command)} disabled={!ready}><span>{label}</span><code>{command}</code></button>)}</div>
+			<div className="nf-panel-head"><h2><Icon name="system" size={18}/> Runtime</h2></div>
+			<dl><div><dt>Software</dt><dd>{s.software} {s.version}</dd></div><div><dt>{s.proxy?"Advertised slots":"Players"}</dt><dd>{metric(s.telemetryStale?null:s.players)} / {metric(s.capacity)}</dd></div><div><dt>{s.proxy?"Proxy RTT":s.bedrock?"UDP RTT":"TPS"}</dt><dd>{s.proxy||s.bedrock?metric(s.telemetryStale?null:s.ping," ms",2):metric(s.telemetryStale?null:s.tps," TPS",1)}</dd></div></dl>
+			<div className="nf-panel-head"><h2><Icon name="activity" size={18}/> Command audit</h2><a className="link" href={"#server/"+s.id+"/events"}>Events</a></div>
+			{audit.length?audit.map(e=><EventRow key={e.id} event={e} brief/>):<p>No command audit entries reported.</p>}
+		</aside>
+	</div>;
 }
+
 function ManagedWorkspaceHeader({
 	s,
 	data,
@@ -524,12 +539,16 @@ function ManagedWorkspaceHeader({
 	current,
 }: ServerView & { tabs: string[]; current: string }) {
 	const ops = useOperations(),
+		menu = useMenu(),
 		active = running(s);
 	const base = "#server/" + s.id;
+	const panorama = s.bedrock ? "bedrock" : s.proxy ? undefined : /^(smp|tonimsmp|survival)$/i.test(s.id) ? "smp" : /^(tonim)?lobby$/i.test(s.id) ? "lobby" : /^(tonim)?towny$/i.test(s.id) ? "towny" : undefined;
 	const stale = !!data.instanceReadingsStale || !!s.telemetryStale;
+	const extra = menu([{label:"Change instance icon",icon:"layers",run:()=>ops.configure({server:s,kind:"icon"})},{label:"Disk warning reference",icon:"disk",run:()=>ops.configure({server:s,kind:"disk"})}]);
 	return (
 		<InstanceWorkspaceHeader
 			name={s.name}
+			panorama={panorama}
 			subtitle={
 				s.software +
 				" " +
@@ -573,7 +592,7 @@ function ManagedWorkspaceHeader({
 						type="button"
 						className="button"
 						disabled={
-							(!!ops.live && !ops.live.writeReady) ||
+							(!!ops.live && !ops.live.writeReady) || stale ||
 							busy(s) ||
 							(!active && !!s.runtimeIssue)
 						}
@@ -587,7 +606,7 @@ function ManagedWorkspaceHeader({
 						type="button"
 						className="button"
 						disabled={
-							(!!ops.live && !ops.live.writeReady) ||
+							(!!ops.live && !ops.live.writeReady) || stale ||
 							!active ||
 							!!s.runtimeIssue
 						}
@@ -606,7 +625,7 @@ function ManagedWorkspaceHeader({
 						<button
 							type="button"
 							className="button"
-							disabled={busy(s)}
+							disabled={busy(s) || stale}
 							onClick={() => ops.snapshot(s)}
 							data-tip="Choose a world in Backups"
 						>
@@ -614,6 +633,7 @@ function ManagedWorkspaceHeader({
 							Snapshot
 						</button>
 					)}
+					<button type="button" className="square" aria-label="Instance presentation options" aria-haspopup="menu" onClick={extra.onContextMenu}><Icon name="more" size={18}/></button>
 				</div>
 			}
 			notice={
@@ -636,328 +656,61 @@ function ManagedWorkspaceHeader({
 		/>
 	);
 }
-type Metric = "tps" | "cpu" | "memory" | "ping";
+type Metric = "mspt" | "tps" | "cpu" | "memory" | "ping";
 function Cockpit({ s, data }: ServerView) {
 	const localPing = s.bedrock || s.proxy;
 	const rttLabel = s.bedrock ? "Local UDP RTT" : "VPS-to-proxy RTT";
-	const [series, choose] = useState<Metric>(localPing ? "ping" : "tps");
-	const prefs = usePrefs(),
-		active = running(s);
-	const { history, windowSeconds, setWindow } = useOperations();
-	const points = history.map(({ at, servers }) => ({
-		at,
-		value: servers.find((v) => v.id === s.id)?.[series] ?? null,
-	}));
-	const [title, unit, digits] = (
-		{
-			tps: ["Tick rate", " TPS", 1],
-			cpu: ["CPU · host capacity", "%", 1],
-			memory: ["Memory", " GiB", 2],
-			ping: [rttLabel, " ms", 2],
-		} as const
-	)[series];
-	const graph = useGraph(
-		"instance:" + s.id + ":" + series,
-		title,
-		instanceRole(s),
-		series === "cpu" || (series === "memory" && !s.bedrock && !!s.allocated),
-	);
-	const backup = data.backups.find((b) => b.serverId === s.id);
-	const memoryBand = usageBand(s.memory, s.allocated ?? 0);
+	const [series, choose] = useState<Metric>(localPing ? "ping" : "mspt");
+	const prefs = usePrefs(), active = running(s);
+	const { history, windowSeconds, setWindow, live } = useOperations();
 	const stale = !!data.instanceReadingsStale || !!s.telemetryStale;
-	return (
-		<>
-			<section
-				className="panel kpis cockpit-kpis atlas-instance-kpis"
-				aria-label={
-					stale
-						? "Instance measurements · Last reported"
-						: "Instance measurements"
-				}
-			>
-				<article
-					className="kpi atlas-instance-kpi"
-					data-tip={
-						s.bedrock
-							? "Local Bedrock discovery round trip on the VPS"
-							: s.proxy
-								? "RTT measured from the VPS to Velocity; not player latency"
-								: "Paper-reported TPS (1 minute) · target 20"
-					}
-				>
-					<div className="kpi-name">
-						<Icon name="activity" size={16} />
-						{localPing ? rttLabel : "World TPS"}
-					</div>
-					<b
-						className={
-							stale || !active || localPing || s.tps == null
-								? ""
-								: s.tps < 19
-									? "warn"
-									: "healthy"
-						}
-					>
-						{localPing ? metric(s.ping, " ms", 2) : metric(s.tps, "", 1)}
-						{!localPing && s.tps != null && <small> / 20.0</small>}
-					</b>
-					<small>
-						{s.telemetryStale
-							? "Last reported"
-							: localPing
-								? "Loopback status probe"
-								: metric(s.mspt, " ms per tick (mean)", 1)}
-					</small>
-				</article>
-				<article
-					className="kpi atlas-instance-kpi"
-					data-tip={
-						s.proxy ? "Advertised player slots" : "Current player occupancy"
-					}
-				>
-					<div className="kpi-name">
-						<Icon name="users" size={16} />
-						{s.proxy ? "Advertised slots" : "Players"}
-					</div>
-					<b>
-						{metric(s.players)}
-						{s.capacity != null && <small> / {s.capacity}</small>}
-					</b>
-					{s.capacity ? (
-						<Bar value={s.players ?? Number.NaN} limit={s.capacity} />
-					) : (
-						<small>Player capacity unavailable</small>
-					)}
-				</article>
-				<article
-					className="kpi atlas-instance-kpi"
-					data-usage={stale ? "unavailable" : usageBand(s.cpu)}
-				>
-					<div className="kpi-name">
-						<Icon name="cpu" size={16} />
-						CPU · host capacity
-					</div>
-					<b>
-						<HostCpuMetric
-							value={stale ? null : s.cpu}
-							coreValue={stale ? null : s.cpuPerCore}
-						/>
-					</b>
-					<small>
-						{stale
-							? "Current usage unconfirmed"
-							: s.cpu == null
-								? "Not collected"
-								: "Share of all host cores"}
-					</small>
-				</article>
-				<article
-					className="kpi atlas-instance-kpi"
-					data-usage={stale ? "unavailable" : memoryBand}
-					style={tone("lobby")}
-					data-tip={
-						s.bedrock
-							? "Resident process memory on the VPS"
-							: "Process resident memory (RSS) compared with configured JVM heap; not GC pressure"
-					}
-				>
-					<div className="kpi-name">
-						<Icon name="ram" size={16} />
-						Memory{" "}
-						<small>
-							{stale
-								? "Last reported"
-								: !active
-									? "Idle"
-									: s.bedrock
-										? "Resident"
-										: memoryBand === "critical"
-											? "Warning"
-											: memoryBand === "high"
-												? "High usage"
-												: memoryBand === "elevated"
-													? "Elevated"
-													: s.memory == null || !Number.isFinite(s.memory)
-														? "Not collected"
-														: data.authoritative
-															? "RSS / heap"
-															: "GC stable"}
-						</small>
-					</div>
-					<b>
-						{metric(s.memory, "", 1)}
-						<small>
-							{s.bedrock ? " GiB" : " / " + metric(s.allocated, " GiB", 1)}
-						</small>
-					</b>
-					{!s.bedrock && (
-						<Bar
-							value={s.memory ?? Number.NaN}
-							limit={s.allocated ?? Number.NaN}
-						/>
-					)}
-				</article>
-				<article
-					className="kpi atlas-instance-kpi"
-					data-tip="Elapsed time since the process started"
-				>
-					<div className="kpi-name">
-						<Icon name="clock" size={16} />
-						Uptime
-					</div>
-					<b>
-						{active
-							? data.authoritative
-								? s.uptimeSeconds == null
-									? "—"
-									: uptimeText(s.uptimeSeconds * 1000)
-								: uptimeText(Math.max(0, data.updatedAt - bootTime(s)))
-							: "—"}
-					</b>
-					{s.proxy && (
-						<small>VPS-to-proxy RTT {metric(s.ping, " ms", 2)}</small>
-					)}
-				</article>
+	const configured = !stale ? live?.live.instances.find(instance => instance.id === s.id)?.game_metrics.configured_tick_rate : null;
+	const target = configured && configured > 0 ? configured : 20;
+	const budget = 1000 / target;
+	const points = history.map(({at,servers})=>({at,value:servers.find(v=>v.id===s.id)?.[series]??null}));
+	const [title,unit,digits] = ({mspt:["Tick time"," ms",1],tps:["Tick rate"," TPS",1],cpu:["CPU · host capacity","%",1],memory:["Memory"," GiB",2],ping:[rttLabel," ms",2]} as const)[series];
+	const graph = useGraph("instance:"+s.id+":"+series,title,series==="memory"?"memory":series==="cpu"?"accent":instanceRole(s),series==="cpu"||(series==="memory"&&!s.bedrock&&!!s.allocated));
+	const backup = data.backups.find(b=>b.serverId===s.id);
+	const memoryBand = usageBand(s.memory,s.allocated??0);
+	const players = data.players.filter(p=>!stale&&running(s)&&p.serverId===s.id);
+	const runtime: [string,React.ReactNode][] = [
+		["Software",s.software+" "+s.version],
+		["Uptime", active?(data.authoritative?s.uptimeSeconds==null?"—":uptimeText(s.uptimeSeconds*1000):uptimeText(Math.max(0,data.updatedAt-bootTime(s)))):"—"],
+		["Instance storage",metric(s.disk," GiB",2)],
+		["Runtime driver",data.authoritative?s.runtime??"Not available":"Local process"],
+		...(s.bedrock ? [["Edition","Bedrock Dedicated Server"],["Network","UDP · IPv4 and IPv6"]] as [string,string][] : [
+			["Java version",data.authoritative?s.javaVersion??"Not available":"25"],
+			["JVM launch flags",data.authoritative?s.jvmLaunchFlags?.join(" · ")||"Not available":"-Xmx"+Math.round((s.allocated??0)*1024)+"M · G1GC"],
+		] as [string,string][]),
+		["Node binding",address(s)],
+		["Latest backup",data.authoritative?<a key="latest-backup" className="link" href={"#server/"+s.id+"/backups"}>View VPS backups</a>:backup?new Date(backup.at).toLocaleString():"No snapshots"],
+	];
+	return <div className="nf-summary">
+		<section className="panel performance" style={tone(series==="memory"?"memory":instanceRole(s))}>
+			<div className="nf-panel-head"><h2><Icon name="chart" size={19}/> Performance</h2><div className="actions">
+				<SegmentedControl<Metric> label="Instance series" options={localPing?[["ping",s.bedrock?"UDP RTT":"Proxy RTT"],["cpu","CPU"],["memory","RAM"]]:[["mspt","Tick time"],["tps","TPS"],["cpu","CPU"],["memory","RAM"]]} value={series} change={choose}/>
+				<Picker label="Time window" items={WINDOWS.map(w=>[String(w.ms/1000),w.label])} value={String(windowSeconds)} change={v=>setWindow(Number(v))}/>
+			</div></div>
+			<section className="nf-performance-kpis" aria-label={stale?"Instance measurements · Last reported":"Instance measurements"}>
+				<article className="kpi"><div className="kpi-name"><Icon name="activity" size={16}/>{localPing?rttLabel:"World TPS"}</div><b className={!localPing&&!stale&&active&&s.tps!=null?(s.tps<target*.95?"warn":"healthy"):""}>{localPing?metric(s.ping," ms",2):metric(s.tps,"",1)}{!localPing&&s.tps!=null&&<small> / {target.toFixed(1)}</small>}</b><small>{stale?"Last reported":localPing?"Loopback status probe":metric(s.mspt," ms per tick (mean)",1)}</small></article>
+				<article className="kpi" data-usage={stale?"unavailable":usageBand(s.cpu)}><div className="kpi-name"><Icon name="cpu" size={16}/> CPU · host capacity</div><b><HostCpuMetric value={stale?null:s.cpu} coreValue={stale?null:s.cpuPerCore}/></b><small>{stale?"Current usage unconfirmed":s.cpu==null?"Not collected":"Share of all host cores"}</small></article>
+				<article className="kpi" style={tone("memory")} data-usage={stale?"unavailable":memoryBand} data-tip={s.bedrock?"Resident process memory on the VPS":"Process resident memory (RSS) compared with configured JVM heap; not GC pressure"}><div className="kpi-name"><Icon name="ram" size={16}/> Memory</div><b>{metric(s.memory,"",1)}<small>{s.bedrock?" GiB":" / "+metric(s.allocated," GiB",1)}</small></b>{!s.bedrock&&<Bar value={s.memory??Number.NaN} limit={s.allocated??Number.NaN}/>}<small>{stale?"Last reported":s.bedrock?"Resident RAM":s.memory==null?"Not collected":"RSS / heap"}</small></article>
 			</section>
-			<div className="cockpit-grid atlas-cockpit-grid">
-				<section
-					className="panel performance"
-					style={tone(instanceRole(s))}
-					data-usage={
-						series === "cpu"
-							? usageBand(s.cpu)
-							: series === "memory"
-								? memoryBand
-								: undefined
-					}
-				>
-					<div className="row">
-						<div className="graph-heading">
-							<h2>Instance telemetry</h2>
-							{graph.button}
-						</div>
-						<Picker
-							label="Time window"
-							items={WINDOWS.map((w) => [String(w.ms / 1000), w.label])}
-							value={String(windowSeconds)}
-							change={(v) => setWindow(Number(v))}
-						/>
-						<SegmentedControl<Metric>
-							label="Instance series"
-							options={[
-								[
-									localPing ? "ping" : "tps",
-									s.bedrock ? "UDP RTT" : s.proxy ? "Proxy RTT" : "TPS",
-								],
-								["cpu", "CPU · host"],
-								["memory", "Memory"],
-							]}
-							value={series}
-							change={choose}
-						/>
-					</div>
-					<TelemetryChart
-						graph={graph}
-						key={series}
-						points={points}
-						label={title}
-						unit={unit}
-						digits={digits}
-						series={series}
-						capacity={series === "memory" && !s.bedrock ? s.allocated : null}
-					/>
-					<div className="caption">
-						<i className="dot" style={graph.style} />
-						{title}
-						<b>{metric(s[series], unit, digits)}</b>
-						<small>
-							{stale
-								? "Last reported"
-								: prefs.cadence === "paused"
-									? "Paused"
-									: prefs.cadence + " refresh"}{" "}
-							· <time>{clock(data.updatedAt)}</time>
-						</small>
-					</div>
-				</section>
-				<Console data={data} s={s} mini />
-				<section className="panel runtime">
-					<h2>Runtime</h2>
-					<dl>
-						{[
-							["Software", s.software + " " + s.version],
-							[
-								"Runtime driver",
-								data.authoritative
-									? (s.runtime ?? "Not available")
-									: "Local process",
-							],
-							...(s.bedrock
-								? [
-										["Edition", "Bedrock Dedicated Server"],
-										["Network", "UDP · IPv4 and IPv6"],
-									]
-								: [
-										[
-											"Java version",
-											data.authoritative
-												? (s.javaVersion ?? "Not available")
-												: "25",
-										],
-										[
-											"JVM launch flags",
-											data.authoritative
-												? s.jvmLaunchFlags?.join(" · ") || "Not available"
-												: "-Xmx" +
-													Math.round((s.allocated ?? 0) * 1024) +
-													"M · G1GC",
-										],
-									]),
-							["Node binding", address(s)],
-							[
-								"Latest backup",
-								data.authoritative ? (
-									<a
-										key="vault"
-										className="link"
-										href={"#server/" + s.id + "/backups"}
-									>
-										View VPS backups
-									</a>
-								) : backup ? (
-									new Date(backup.at).toLocaleString("en", {
-										month: "short",
-										day: "numeric",
-										hour: "2-digit",
-										minute: "2-digit",
-										second: "2-digit",
-										hour12: false,
-									})
-								) : (
-									"No snapshots"
-								),
-							],
-						].map(([k, v]) => (
-							<div key={String(k)}>
-								<dt>{k}</dt>
-								<dd>{v}</dd>
-							</div>
-						))}
-					</dl>
-				</section>
-				<section className="panel recent-panel">
-					<div className="row">
-						<h2>Recent events</h2>
-						<a className="link" href={"#server/" + s.id + "/events"}>
-							View all
-							<Icon name="arrow" size={15} />
-						</a>
-					</div>
-					<Recent data={data} id={s.id} heading={false} />
-				</section>
-			</div>
-		</>
-	);
+			<div className="nf-chart-line"><strong>{title}</strong>{graph.button}{series==="mspt"&&<span className="warn">{budget.toFixed(1)} ms {configured?"budget":"reference budget"} at {target} TPS</span>}</div>
+			<TelemetryChart graph={graph} key={series} points={points} label={title} unit={unit} digits={digits} series={series} capacity={series==="memory"&&!s.bedrock?s.allocated:null} threshold={series==="mspt"?budget:undefined}/>
+			<div className="caption"><i className="dot" style={graph.style}/>{title}<b>{metric(s[series],unit,digits)}</b><small>{stale?"Last reported":prefs.cadence==="paused"?"Paused":prefs.cadence+" refresh"} · <time>{clock(data.updatedAt)}</time></small></div>
+		</section>
+		<section className="panel nf-summary-roster runtime">
+			<div className="nf-panel-head"><h2><Icon name="users" size={19}/> {s.proxy?"Advertised slots":"Players"}</h2><strong>{metric(stale?null:s.players)} / {metric(s.capacity)}</strong></div>
+			{players.slice(0,5).map((p,i)=><div className="nf-session" key={p.id??p.name+"-"+i}><PlayerSkin player={p} network={data.authoritative}/></div>)}
+			{!players.length&&<p>{s.proxy?"See individual world rosters.":stale?"Current roster unavailable.":data.authoritative?"No roster entries reported.":"No players online."}</p>}
+			<a className="link nf-roster-link" href={"#server/"+s.id+"/players"}>Open players <Icon name="arrow" size={14}/></a>
+			<div className="nf-panel-head"><h2>Runtime</h2></div>
+			<dl>{runtime.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+		</section>
+		<Console data={data} s={s} mini/>
+		<section className="panel recent-panel"><div className="nf-panel-head"><h2><Icon name="activity" size={19}/> Recent events</h2><a className="link" href={"#server/"+s.id+"/events"}>View all <Icon name="arrow" size={15}/></a></div><Recent data={data} id={s.id} heading={false}/></section>
+	</div>;
 }
 export function Detail({
 	data,

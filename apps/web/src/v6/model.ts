@@ -130,16 +130,19 @@ export const ago = (at: number) => {
 export const eventId = (e: Event) => typeof e.id + ':' + e.id;
 export const eventTarget = (id: string) => (id === 'vps' ? '#metrics' : '#server/' + id);
 export const destinations = [
-  ['overview', 'Overview', 'home'],
-  ['fleet', 'Fleet', 'server'],
+  ['overview', 'Network', 'home'],
+  ['fleet', 'Fleet details', 'server'],
   ['players', 'Players', 'users'],
-  ['metrics', 'Metrics', 'chart'],
-  ['activity', 'Activity', 'activity'],
-  ['chat', 'Chat', 'chat'],
+  ['metrics', 'Host resources', 'chart'],
+  ['activity', 'Host processes', 'activity'],
+  ['events', 'Events', 'activity'],
+  ['services', 'Host services', 'system'],
+  ['preferences', 'Settings', 'settings'],
+  ['recovery', 'Recovery centre', 'shield'],
+  ['chat', 'Network chat', 'chat'],
 ] as const;
 export const options = {
   navigation: [
-    ['top', 'Top bar'],
     ['sidebar', 'Sidebar'],
     ['compact', 'Rail'],
   ],
@@ -181,7 +184,7 @@ export const switches = {
 };
 export type Prefs = Selection & Record<keyof typeof switches, boolean> & { graphColors: GraphColors; accentColor: string | null };
 export const defaults: Prefs = {
-  navigation: 'top',
+  navigation: 'sidebar',
   theme: 'dark',
   treatment: 'balanced',
   cadence: '2s',
@@ -221,6 +224,7 @@ export function readPrefs(): Prefs {
     raw.cadence = (
       { 1000: '1s', 2000: '2s', 2400: '2s', 5000: '5s', 10000: '5s' } as Record<number, string>
     )[raw.cadence];
+  if (raw.navigation === 'top') raw.navigation = 'sidebar';
   if (raw.cadence === '10s') raw.cadence = '5s';
   const valid = Object.entries(raw).filter(([k, v]) =>
     Object.hasOwn(options, k)

@@ -85,7 +85,7 @@ function ChatGeometry() {
   </section>;
 }
 
-function PageGeometry({ page }: { page: string }) {
+function PageGeometry({ page, tab }: { page: string; tab?:string }) {
   switch (page) {
     case 'fleet':
       return <><KpiSkeleton /><div className="split sk-split"><div className="sk-fleet"><SkeletonLine width="medium" /><div className="instances">{slots.slice(0, 4).map(slot => <InstanceSkeleton key={slot}/>)}</div></div><PanelSkeleton><SkeletonLine width="long" size="value" /><div className="sk-chart" /></PanelSkeleton></div></>;
@@ -94,28 +94,32 @@ function PageGeometry({ page }: { page: string }) {
     case 'players':
       return <PlayersGeometry/>;
     case 'activity':
+    case 'processes':
+    case 'services':
       return <ActivityGeometry/>;
     case 'chat':
       return <ChatGeometry/>;
     case 'server':
     case 'bedrock':
-      return <><PanelSkeleton/><KpiSkeleton/><div className="split sk-split"><PanelSkeleton chart/><PanelSkeleton/></div></>;
+      return <>
+        {(!tab||tab==='overview')&&<div className="nf-sk-panorama" />}
+        <div className="nf-sk-tabs"><SkeletonLine width="medium" size="control"/><SkeletonLine width="medium" size="control"/></div>
+        <div className="nf-sk-instance">{tab==='console'?<><PanelSkeleton><div className="sk-chart"/>{slots.map(slot=><SkeletonLine key={slot} width="full"/>)}</PanelSkeleton><PanelSkeleton/></>:tab&&tab!=='overview'?<><PanelSkeleton/><PanelSkeleton/></>:<><PanelSkeleton chart/><PanelSkeleton/><PanelSkeleton/><PanelSkeleton/></>}</div>
+      </>;
     case 'preferences':
     case 'create':
       return <div className="sk-forms"><PanelSkeleton/><PanelSkeleton/><PanelSkeleton/></div>;
+    case 'events':
+      return <PanelSkeleton><SkeletonRows label="Loading events…" rows={6}/></PanelSkeleton>;
     default:
-      return <div className="atlas-layout sk-atlas-overview">
-        <div className="panel atlas-host-strip">{slots.slice(0,4).map(slot=><div className="atlas-host-cell" key={slot}><SkeletonLine width="medium"/><SkeletonLine size="value" width="short"/><SkeletonLine width="long"/></div>)}</div>
-        <div className="atlas-topology-region"><section className="panel atlas-skeleton-map"><SkeletonLine width="medium"/><div className="atlas-skeleton-nodes">{slots.slice(0,5).map(slot=><InstanceSkeleton key={slot}/>)}</div></section></div>
-        <aside className="panel atlas-inspector atlas-skeleton-inspector"><SkeletonLine width="medium"/><div className="sk-identity"><SkeletonLine size="avatar"/><span><SkeletonLine size="value" width="medium"/><SkeletonLine width="long"/></span></div><SkeletonLine size="control" width="full"/><div className="atlas-inspector-metrics"><PanelSkeleton/><PanelSkeleton/></div><SkeletonLine width="full"/><SkeletonLine width="full"/><PanelSkeleton/><SkeletonLine width="full" size="control"/></aside>
-        <section className="panel atlas-pulse atlas-skeleton-pulse"><SkeletonLine width="medium"/><div className="sk-chart plot"/></section>
-        <section className="panel atlas-incident atlas-skeleton-incident"><SkeletonLine width="long"/></section>
-      </div>;
+      return <><div className="nf-sk-panorama"/><div className="nf-sk-tabs"><SkeletonLine width="medium" size="control"/></div>
+        <div className="nf-sk-network"><section className="panel sk-panel nf-sk-comparison"><SkeletonLine width="medium"/><SkeletonRows label="Loading instances…" rows={5}/></section><section className="panel sk-panel nf-sk-roster"><SkeletonLine width="medium"/><SkeletonRows label="Loading player observations…" rows={4}/></section><section className="panel sk-panel nf-sk-chart"><SkeletonLine width="medium"/><div className="sk-chart"/></section><section className="panel sk-panel nf-sk-events"><SkeletonRows label="Loading recent events…" rows={4}/></section></div>
+      </>;
   }
 }
 
-export function WorkspaceSkeleton({ page, label = 'Loading workspace…', error, retry }: {
-  page: string; label?: string; error?: string | null; retry?: () => void;
+export function WorkspaceSkeleton({ page, tab, label = 'Loading workspace…', error, retry }: {
+  page: string; tab?:string; label?: string; error?: string | null; retry?: () => void;
 }) {
   return <div className="workspace-skeleton" data-loading-page={page} aria-busy={!error}>
     <div className="page-head sk-heading">
@@ -123,23 +127,23 @@ export function WorkspaceSkeleton({ page, label = 'Loading workspace…', error,
         <p role={error ? 'alert' : 'status'}>{error ?? label}</p></div>
       {error && retry ? <button type="button" className="button" onClick={retry}>Retry connection</button> : <span className="sk-header-control"><SkeletonLine size="control" width="full"/></span>}
     </div>
-    {!error && <div aria-hidden="true"><PageGeometry page={page}/></div>}
+    {!error && <div aria-hidden="true"><PageGeometry page={page} tab={tab}/></div>}
   </div>;
 }
 
 /** The unauthenticated session check does not display identity, data or clickable controls. */
-export function InitialWorkspaceSkeleton({ page, error, retry }: {
-  page: string; error?: string | null; retry: () => void;
+export function InitialWorkspaceSkeleton({ page, tab, error, retry }: {
+  page: string; tab?:string; error?: string | null; retry: () => void;
 }) {
   return <>
-    <div className="bar glass sk-shell" aria-hidden="true">
+    <div className="bar glass nf-topbar sk-shell" aria-hidden="true">
       <div className="inner"><div className="sk-profile"><SkeletonLine size="avatar" /><SkeletonLine width="medium"/></div>
         <div className="sk-nav"><SkeletonLine width="full" size="control"/></div>
         <div className="sk-tools"><SkeletonLine size="avatar"/><SkeletonLine size="avatar"/></div>
       </div>
     </div>
-    <div className="frame"><main id="content" tabIndex={-1}>
-      <WorkspaceSkeleton page={page} label="Connecting to the TonimPanel daemon…" error={error} retry={retry}/>
+    <div className="frame"><aside className="nf-navigation nf-sk-sidebar" aria-hidden="true"><div className="nf-sidebar">{slots.map(slot=><div className="nf-nav-item" key={slot}><SkeletonLine size="avatar"/><SkeletonLine width="medium"/></div>)}</div></aside><main id="content" tabIndex={-1}>
+      <WorkspaceSkeleton page={page} tab={tab} label="Connecting to the TonimPanel daemon…" error={error} retry={retry}/>
     </main></div>
   </>;
 }
