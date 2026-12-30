@@ -18,6 +18,16 @@ describe('single v6 dashboard entry',()=>{
  });
 });
 
+describe('Nightfall preserves deep links and the new scoped workspace views',()=>{
+ it.each([
+  '#overview','#fleet','#metrics','#activity','#processes','#services','#events','#players','#chat',
+  '#server/test','#server/test/console','#server/test/files','#server/test/mods','#server/test/worlds',
+  '#server/test/backups','#server/test/events','#server/test/players','#server/test/settings',
+  '#server/test/gamerules','#bedrock','#bedrock/console','#preferences','#recovery','#create','#history',
+ ])('retains %s without redirecting to unrelated content', hash=>expect(routeFor('/',hash)).toBe(hash));
+ it.each(['#server/test/console/extra','#server/test%2Fescape','#server/%00','#server/UPPER','#bedrock/commands','#server/test/unavailable'])('rejects malformed or unrecognized route %s', hash=>expect(routeFor('/',hash)).toBe('#overview'));
+});
+
 describe('instance capability deep-link guard',()=>{
  it('exposes Java admin tabs while restricting Velocity and Bedrock',()=>{
   expect(instanceAdminTabs(false,false)).toEqual(['Settings','Gamerules','Mods','Files']);

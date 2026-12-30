@@ -211,7 +211,7 @@ export function TaskView({
 	if (!data.authoritative)
 		return (
 			<PageHeader
-				title="Activity"
+				title="Processes & services"
 				subtitle="Host tasks require a live connection."
 			>
 				{null}
@@ -404,7 +404,7 @@ function Monitor({
 			data-inspector-drawer={layout.drawer}
 		>
 			<PageHeader
-				title="Activity"
+				title="Processes & services"
 				subtitle={`${scopeLabel ? `${scopeLabel} · ` : ""}${ready ? `${status} host tasks · ${paused ? "Snapshot frozen" : ageText}` : status}`}
 			>
 				{ready && stamp && (

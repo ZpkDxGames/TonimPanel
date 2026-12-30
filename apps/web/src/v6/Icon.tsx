@@ -1,5 +1,6 @@
 import type { ReactNode, CSSProperties } from 'react';
 const glyphs: Record<string, ReactNode> = {
+  brand: <path d="M4 3h3v4h3V3h4v4h3V3h3v8l-3 2v8h-4v-5h-2v5H7v-8l-3-2z" fill="currentColor" strokeWidth=".75" strokeLinejoin="round"/> ,
   folder: <path d="M3 6h7l2 2h9v12H3z" />,
   file: <path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6" />,
   'chat-info': <><circle cx="12" cy="12" r="9" /><path d="M12 10v6m0-9h.01" /></>,

@@ -18,6 +18,7 @@ import {
 	cascadeAnchor,
 	dockSafeBounds,
 } from "./shell-overlay-geometry";
+import { selectableAtlasInstances } from "./atlas-topology";
 import { ColorSchemeEditor } from "./ColorSchemeEditor";
 import {
 	readInstances,
@@ -91,7 +92,8 @@ function Palette({ data, dismiss }: { data: Snapshot; dismiss: () => void }) {
 		};
 	}, []);
 	const ops = useOperations();
-	const commands = readInstances(data).flatMap((s) => {
+	const safe=selectableAtlasInstances(readInstances(data));
+	const commands = safe.flatMap((s) => {
 		if (busy(s) || (ops.live && !ops.live.writeReady)) return [];
 		const power = running(s)
 			? (["Stop", "Restart", "Kill task"] as const)
@@ -125,7 +127,7 @@ function Palette({ data, dismiss }: { data: Snapshot; dismiss: () => void }) {
 			icon,
 			group: "Workspace",
 		})),
-		...data.servers.flatMap((s) => [
+		...safe.flatMap((s) => [
 			{ href: "#server/" + s.id, name: s.name, icon: s.id, group: "Instance" },
 			...["Players", "Worlds", "Backups", "Events"].map((group) => ({
 				href: "#server/" + s.id + "/" + group.toLowerCase(),
@@ -322,7 +324,7 @@ const preferenceGroups = [
 	keys: readonly (keyof Selection)[];
 }[];
 const tiles: Partial<Record<keyof Selection, string[]>> = {
-	navigation: ["top", "sidebar", "rail"],
+	navigation: ["sidebar", "rail"],
 	theme: ["system", "moon", "sun"],
 };
 function AccountPortrait({
@@ -857,7 +859,7 @@ export function Tools({ children, data, prefs, patch, signOut, owner }: Props) {
 					>
 						<Icon name="search" size={19} />
 						<span aria-hidden="true" className="desktop-search-label">
-							Search
+							Search anything...
 						</span>
 						<kbd className="desktop-search-shortcut">
 							{typeof navigator !== "undefined" &&
@@ -872,4 +874,26 @@ export function Tools({ children, data, prefs, patch, signOut, owner }: Props) {
 			</div>
 		</>
 	);
+}
+
+
+// Use the same preferences model and controls in the full settings workspace.
+export function WorkspacePreferences({prefs,patch}:Pick<Props,"prefs"|"patch">){
+	const toast=useToast();
+	return <section className="panel nf-settings">
+		<header className="nf-panel-head"><h1>Workspace preferences</h1><small>Saved on this device</small></header>
+		<div className="nf-settings-grid">{preferenceGroups.map(group=><section className="atlas-pref-group" key={group.id}>
+			<div className="atlas-pref-group-head"><h2>{group.title}</h2><small>{group.detail}</small></div>
+			{group.keys.map(key=><div className="preference" key={key} data-pref={key}>
+				<span><Icon name={prefIcons[key]} size={16}/>{labels[key]}</span>
+				<SegmentedControl<Selection[keyof Selection]> label={labels[key]} icons={tiles[key]} options={options[key]} value={prefs[key]} change={v=>patch({[key]:v})}/>
+			</div>)}
+			{group.id==="appearance"&&<ColorSchemeEditor {...{prefs,patch}}/>}
+			{group.id==="telemetry"&&<button type="button" role="switch" aria-checked={prefs.autoScrollConsole} className="switch-row" onClick={()=>patch({autoScrollConsole:!prefs.autoScrollConsole})}><Icon name={prefIcons.autoScrollConsole} size={16}/>{switches.autoScrollConsole}<i/></button>}
+		</section>)}
+		<section className="atlas-pref-group"><div className="atlas-pref-group-head"><h2>Notifications &amp; safety</h2><small>Local display and operation preferences</small></div>
+		{(Object.keys(switches) as (keyof typeof switches)[]).filter(key=>key!=="autoScrollConsole").map(key=><button type="button" key={key} role="switch" aria-checked={prefs[key]} className="switch-row" onClick={()=>patch({[key]:!prefs[key]})}><Icon name={prefIcons[key]} size={16}/>{switches[key]}<i/></button>)}
+		<button type="button" className="link" onClick={()=>{patch(defaults);toast({title:"Defaults restored",detail:"Preferences reset for this browser."})}}>Reset defaults</button>
+		</section></div>
+	</section>;
 }

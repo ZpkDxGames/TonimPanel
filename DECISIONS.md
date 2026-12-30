@@ -413,3 +413,26 @@ Consolidate the stacked features without widening operator authority. Reset owne
 ## V11 Network Atlas: operational design and local annotations
 
 The single-owner embedded dashboard retains V10.5 API contracts, schema 6 and existing operation boundaries. The approved Atlas topology is a browser-local operator annotation over validated instance IDs, not inferred or discovered routing. An unconfigured or incomplete inventory cannot imply a connected topology or healthy incident coverage; Bedrock is independent. Keep workspace preferences local, retain immutable audit, exact identities and fail-closed operation confirmation. The optional external providers and Drive authorization remain separate and unchanged. Stable source is promoted from the verified RC; the [release gate](docs/V11.0-RELEASE.md) still separates artifact verification, deployment and publication.
+
+
+## Nightfall workspace — proposed V11.1 visual direction
+
+**Status:** Owner-approved design and isolated implementation; release verification
+and promotion remain separate. The server-first desktop navigation replaces the
+Atlas landing map and floating top navigation. Network, Host and each exact
+discovered runtime have persistent navigation; instance work is contextual.
+Use shallow original local decorative panoramas only on Network and eligible
+instance Summary, never over telemetry. A single state indicator describes
+observed runtime state and coverage; no decorative repeated live labels or
+fabricated measurements. Keep Atlas route annotations as explicit local,
+secondary presentation only.
+
+Preserve the V11.0 operation/API/auth boundaries: schema 6, same-origin owner
+sessions, no new runtime or credentials, shared cache/stream, path jail, exact
+identity, access and system operation confirmations, immutable audit, independent
+Bedrock, Drive scope, no automatic retries for uncertain mutation. Old route
+hashes continue to reach existing capabilities. The candidate does not authorize
+daemon configuration, new integrations, plugin changes or data migration.
+The proposed version must be selected by the release owner after successful CI,
+exact artifact ARM64 and rollback checks. See the
+[Nightfall workspace specification](docs/NIGHTFALL_WORKSPACE.md).

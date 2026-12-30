@@ -26,7 +26,7 @@ This repository contains a full-stack **Minecraft Server Management & VPS Teleme
 │   ├── mcpanel.service.example
 │   └── .env.example          # Runtime environment contract (never commit real .env)
 ├── AGENTS.md                 # Architectural constitution (this file)
-├── SKILL.md                  # Visual & UX engineering playbook (finalized)
+├── SKILL.md                  # Visual & UX engineering playbook (Nightfall design direction)
 ├── PROJECT.md                # System overview & locked stack manifest
 ├── ROADMAP.md                # Ordered vertical execution slices (Slice 1 -> Slice 6)
 ├── DECISIONS.md              # Architectural Decision Records (ADRs)
@@ -39,7 +39,7 @@ This repository contains a full-stack **Minecraft Server Management & VPS Teleme
 3. **Native Protocol First, Plugin Second:** Use the native Minecraft Server Management Protocol (JSON-RPC 2.0 over localhost WebSocket configured in `server.properties`) for structured player lists, allowlists, bans, operators, gamerules, and live settings. The optional `mc-adapter` plugin must remain strictly additive (TPS/MSPT histograms, chunk/entity counts) and degrade gracefully (`null` -> `—` "Not collected" state per `SKILL.md`) when absent.
 4. **Golden Fixture Contract Parity:** Every REST response, request envelope, and WebSocket message frame has a canonical example in `contracts/fixtures/`. Both `apps/daemon` (`go test`) and `apps/web` (Vitest + Zod) MUST validate against these exact fixture files. Never modify a payload field on one side without updating the fixture and passing both test suites.
 5. **Same-Origin Reverse Proxy:** Caddy terminates TLS and proxies `/` (embedded SPA) plus `/api/*` and `/ws/*` to the Go daemon bound strictly to `127.0.0.1`. Never bind management HTTP/WS listeners to `0.0.0.0`.
-6. **Single-Owner & Single-Node Clarity:** Do not build multi-tenant user registration, invites, or RBAC tables. Keep authentication strictly single-owner (Argon2id password hash + mandatory TOTP 2FA initialized on the VPS). In single-VPS mode, display the local host node cleanly in the breadcrumb and bottom host pill without rendering dead/disabled multi-node switcher buttons (per `SKILL.md` anti-pattern #16).
+6. **Single-Owner & Single-Node Clarity:** Do not build multi-tenant user registration, invites, or RBAC tables. Keep authentication strictly single-owner (Argon2id password hash + mandatory TOTP 2FA initialized on the VPS). In single-VPS mode, provide a persistent, explicit Host workspace in the navigation without rendering dead/disabled multi-node switcher buttons (per `SKILL.md` anti-pattern #16). Keep the existing authority boundary.
 
 ---
 

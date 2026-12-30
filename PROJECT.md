@@ -15,18 +15,26 @@ A private, self-hosted, single-owner full-stack web platform for managing multip
 - **Reverse Proxy & Process Management:** Caddy (automatic HTTPS, same-origin proxy) + `systemd` unprivileged unit.
 - **Contracts:** Canonical golden JSON fixtures in `contracts/fixtures/` verified by both Go and TypeScript test suites.
 
-## Primary Views
+## Primary Views — Nightfall workspace candidate
+
 1. **Login / 2FA Gate:** Single-owner login (password + 6-digit TOTP, linked Google identity when configured).
-2. **VPS Host Overview:** Health summary, live host CPU/load + per-core breakdown, RAM (available-based) & swap radial gauges, disk I/O + capacity bars, network ingress/egress charts, historical charts (`15m`, `1h`, `6h`, `24h`, `7d`) with gap & restart markers, and aggregate instances table with row sparklines.
-3. **Instance Library:** Responsive card grid (plus dense table view above 8 instances) with search, state filter, sort, status pills, memory bars, and quick actions.
-4. **Instance Workspace:**
-   - **Dashboard:** Control header with status wash and confirmed Start/Restart/Stop + hold-to-Kill, one-click IP copy bar, KPI sparkline row (Players, Memory, CPU/Uptime, and TPS/MSPT showing real data or designed "Not collected" state), performance chart + resource rings, and live console + players/recent events panel.
-   - **Full Console:** Full-height virtualized 10,000-line log stream, level filters, collapsible stack traces, repeat collapsing (`×N`), search, pause-autoscroll, ANSI/`§` safe parsing, and sticky command input with history.
-   - **Players:** Virtualized roster, allowlist, operators, bans (via native Management Protocol).
-   - **Worlds & Backups:** Snapshot triggers, backup archive list, verification metadata, typed-name restore/delete.
-   - **Mods / Plugins & Settings:** Path-jailed browser, toggle/upload with "restart required" badge, grouped `server.properties` editor with sticky unsaved-changes diff bar and raw mono view.
-   - **Activity & Preferences:** v7 read-only host Task View; persisted audit history is in Notifications and per-instance Events. Includes appearance preferences and owner sessions.
-   - **Chat:** Configured Java chat bridge targets, delivery receipts and announcements. Independent Bedrock is not a chat destination.
+2. **Network:** Server-first fixed sidebar, instance comparison, scoped Java roster, measured host/player trends and recent operational evidence. Independent Bedrock is clearly separate; optional local Atlas mapping is secondary and never implies verified routing.
+3. **Host:** CPU/load + per-core breakdown, available-based RAM and swap, disk I/O/capacity, network ingress/egress and historical time windows with gaps/restart markers. Read-only process and service workspaces preserve coverage and accounting scope.
+4. **Instance Workspace:** Summary, Console, Files, Players, Backups and Settings with capability-aware secondary sections. Selected server identity and status appear in navigation; optional shallow original world-inspired panorama is decorative, not runtime evidence.
+   - **Summary:** Confirmed power operations, connection information, actual performance/KPIs, player roster, runtime details and recent events/console preview.
+   - **Console:** Virtualized searchable/filterable log stream, explicit follow/pause, guarded command input with history, quick commands and audit.
+   - **Players:** Native roster and allowlist/operator/ban management; optional separately authorized provider integration with exact identity safeguards.
+   - **Files, Worlds & Backups:** Path-jailed File Studio and revision-guarded saves, snapshots, verification metadata, typed-name restore/delete and optional authorized Drive transfers.
+   - **Mods / Plugins & Settings:** Bounded local inventory, file actions, reviewed optional metadata, structured settings/gamerules, confirmations and recovery.
+5. **Fleet details, Players directory, Events, Chat and Settings:** Keep historical entry points and existing controls; Chat routes to actual Java destinations; Settings includes recovery, appearance and account/session controls.
 
 ## Release state
-V6 is published; V7 Activity Task View, overlays and optional Drive support have been deployed in the existing installation. Real owner Drive consent and archive-copy acceptance are separate from the V8 rollout. V8.5 consolidates V8.1–V8.4 with release identification, verification and upgrade guidance. It is a review candidate until owner approval, controlled production activation and post-deploy verification. The private Bedrock worker remains independent and read-only, excluded from managed totals and Java chat. See ROADMAP.md, DECISIONS.md and docs/V8_5_RELEASE.md.
+
+V11.0.0 remains the prior stable source and rollback reference. The Nightfall
+workspace is an isolated candidate for a proposed V11.1 visual release; no
+deployment, public release or verification is asserted here. Preserve V11 API
+contracts, schema 6, single embedded daemon and existing runtime boundaries.
+The independent private Bedrock worker remains excluded from managed totals
+and Java chat. Real owner Drive consent and upload acceptance remain separate.
+See ROADMAP.md, DECISIONS.md, docs/V11.0-RELEASE.md and
+docs/NIGHTFALL_WORKSPACE.md.

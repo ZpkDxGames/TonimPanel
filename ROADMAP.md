@@ -212,3 +212,16 @@ Consolidate the four stacked V10 slices and address integrated release blockers 
 ## V11.0.0 - Network Atlas stable source
 
 Consolidate the V10.6 audit and five approved Atlas design checkpoints without new major features. Review complete UI, evidence and operation boundaries, measure the exact build, test synthetic V10.5 upgrade/rollback, and record [release gates](docs/V11.0-RELEASE.md). Stable source is promoted from the verified RC; exact CI/native ARM64 smoke, merge, actual rollout and publication remain distinct gates.
+
+
+## Nightfall — V11 visual workspace candidate
+
+**Status:** `[ ] In progress; unverified`. Owner approved an isolated,
+server-first navigation and visual identity replacement. Recompose Network,
+Host, instance Summary/Console and contextual navigation while preserving
+all V11 capabilities and security/data contracts. Existing paths remain valid;
+keep old stable source and verified rollback. Worktree, frozen frontend checks,
+Go fixture/race/vet, exact embedded ARM64 artifact, browser parity and guarded
+production rollout are separate gates. No automatic inference of release
+completion, production readiness or version promotion. Refer to
+[workspace mapping and QA checklist](docs/NIGHTFALL_WORKSPACE.md).

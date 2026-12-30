@@ -2,6 +2,14 @@
 
 All entries below describe panel behavior independently of Minecraft runtime builds and optional plugins.
 
+## 11.1.0 — Nightfall desktop workspace
+
+- Replaces the previous landing and navigation layout with a persistent server-first workspace, contextual instance tools, Network comparison, Host resources and task views, and a dedicated Console.
+- Adds original lightweight, decorative world panoramas for Network and the game-instance summaries; imagery is separate from measured data. No live world image generation or fabricated runtime readings.
+- Consolidates chart-first telemetry, RAM gauges, real roster/coverage, recent events and existing operational controls into distinct workspaces. The optional operator-defined topology remains explicitly scoped, not verified routing.
+- Preserves the existing Go API, authentication, SQLite schema, owner-only action confirmations, local file revision/path guards, optional provider scopes, backup/recovery and independent Bedrock limitations. No new runtime dependency or service.
+- See [workspace contract](docs/NIGHTFALL_WORKSPACE.md) and [release and rollback gates](docs/V11.1-RELEASE.md). Source identity alone does not assert a live deployment.
+
 ## 11.0.0 — Network Atlas
 
 Promoted from the verified V11.0.0-rc.1 candidate. Stable-source CI, native final artifact smoke, merge, production activation and publication remain separate verification gates.
